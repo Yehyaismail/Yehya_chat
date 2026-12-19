@@ -1,4 +1,4 @@
-(function () {
+((function () {
   "use strict";
 
   const cfg = window.APP_CONFIG;
@@ -183,7 +183,10 @@
       window.ChatPro.render($("#mainContent"), { sb, state, toast, switchView });
       return;
     }
-    if (sec.id === "memories") { switchView("media"); return; }
+    if (sec.id === "memories" && window.MemoriesPro) {
+      window.MemoriesPro.render($("#mainContent"), { sb, state, toast, switchView });
+      return;
+    }
 
     const tableMap = {
       calendar: "calendar_events",
@@ -430,6 +433,7 @@
     if (mainEl) mainEl.classList.remove("chat-active");
     if (appEl) appEl.classList.remove("chat-active");
     if (window.ChatPro && window.ChatPro.cleanup) window.ChatPro.cleanup();
+    if (window.MemoriesPro && window.MemoriesPro.cleanup) window.MemoriesPro.cleanup();
 
     $$(".drawer-item").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
 
@@ -455,7 +459,6 @@
     showAuthPanel("login");
   }
 
-  // Drawer events
   const openBtn = $("#openDrawerBtn");
   if (openBtn) openBtn.onclick = openDrawer;
   const closeBtn = $("#closeDrawerBtn");
