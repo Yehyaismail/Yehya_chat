@@ -2,12 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ChatPro — Our World</title>
-  <link rel="stylesheet" href="css/app.css?v=5">
+  <link rel="stylesheet" href="css/app.css?v=9">
 </head>
 <body>
 
+  <!-- شاشة الدخول / إنشاء حساب / استعادة كلمة المرور -->
   <div id="authView" class="auth-wrap">
     <div class="phone-shell">
       <div class="logo-area">
@@ -74,7 +75,7 @@
 
         <form id="signupForm">
           <div class="field">
-            <input type="text" id="signupName" placeholder="الاسم الظاهر (مثال: حبيبتي)" required autocomplete="name">
+            <input type="text" id="signupName" placeholder="الاسم الظاهر" required autocomplete="name">
             <span class="icon">👤</span>
           </div>
 
@@ -130,125 +131,65 @@
     </div>
   </div>
 
-  <!-- تطبيق المستخدم -->
+  <!-- تطبيق المستخدم (بدون شريط سفلي) -->
   <div id="appView" class="app-wrap hidden">
     <header class="topbar">
-      <div class="topbar-brand">
-        <h1 id="appName">ChatPro</h1>
-        <span id="appTagline">Our World Together 💗</span>
+      <div class="topbar-right">
+        <button id="openDrawerBtn" class="menu-btn" aria-label="القائمة">☰</button>
+        <div class="topbar-brand">
+          <h1 id="appName">ChatPro</h1>
+          <span id="appTagline">Our World Together 💗</span>
+        </div>
       </div>
       <div class="topbar-user">
-        <button id="adminShortcut" class="btn-secondary hidden">الإدارة</button>
         <div class="avatar" id="avatarCircle">Y</div>
       </div>
     </header>
 
     <main id="mainContent" class="page-section"></main>
+  </div>
 
-    <nav class="bottom-nav">
-      <button class="nav-btn active" data-nav="home">
-        <span>🏠</span>
-        <span>الرئيسية</span>
+  <!-- القائمة الجانبية -->
+  <div id="drawerOverlay" class="drawer-overlay hidden"></div>
+  <aside id="sideDrawer" class="side-drawer" aria-hidden="true">
+    <div class="drawer-top">
+      <div class="drawer-brand">
+        <strong id="drawerAppName">ChatPro</strong>
+        <small id="drawerTagline">Our World Together 💗</small>
+      </div>
+      <button id="closeDrawerBtn" class="drawer-close" aria-label="إغلاق">✕</button>
+    </div>
+
+    <div class="drawer-user">
+      <div class="avatar" id="drawerAvatar">Y</div>
+      <div style="min-width:0;">
+        <div class="drawer-username" id="drawerUsername">المستخدم</div>
+        <div class="drawer-role" id="drawerRole">عضو</div>
+      </div>
+    </div>
+
+    <nav class="drawer-nav">
+      <button class="drawer-item active" data-nav="home">
+        <span>🏠</span> الرئيسية
       </button>
-      <button class="nav-btn" data-nav="admin">
-        <span>⚙️</span>
-        <span>الإدارة</span>
+      <button class="drawer-item" data-nav="media">
+        <span>🖼️</span> الوسائط
       </button>
-      <button class="nav-btn" data-nav="media">
-        <span>🖼️</span>
-        <span>الوسائط</span>
+      <button class="drawer-item admin-only hidden" data-nav="admin">
+        <span>⚙️</span> لوحة الإدارة
       </button>
-      <button class="nav-btn" data-nav="logout">
-        <span>🚪</span>
-        <span>خروج</span>
+      <button class="drawer-item danger" data-nav="logout">
+        <span>🚪</span> تسجيل الخروج
       </button>
     </nav>
-  </div>
+  </aside>
 
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=5"></script>
-  <script src="js/cloudinary.js?v=5"></script>
-  <script src="js/chat.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
-
-  <!-- سكربت احتياطي مدمج: يعمل حتى لو كان app.js قديماً في الكاش -->
-  <script>
-  (function () {
-    function setPanel(name) {
-      var ids = { login: "loginPanel", signup: "signupPanel", forgot: "forgotPanel" };
-      Object.keys(ids).forEach(function (k) {
-        var el = document.getElementById(ids[k]);
-        if (el) el.classList.toggle("hidden", k !== name);
-      });
-      var err = document.getElementById("authError");
-      if (err) { err.classList.add("hidden"); err.textContent = ""; }
-    }
-
-    document.addEventListener("click", function (e) {
-      var a = e.target && e.target.closest ? e.target.closest("a") : null;
-      if (!a) return;
-      if (a.id === "showSignupLink") { e.preventDefault(); setPanel("signup"); }
-      else if (a.id === "showForgotLink") { e.preventDefault(); setPanel("forgot"); }
-      else if (a.id === "backToLoginLink1" || a.id === "backToLoginLink2") { e.preventDefault(); setPanel("login"); }
-    });
-
-    document.addEventListener("submit", async function (e) {
-      if (!e.target || e.target.id !== "signupForm") return;
-      var form = e.target;
-      if (form.onsubmit) return; // app.js الجديد موجود وتولى الربط
-      e.preventDefault();
-
-      var errBox = document.getElementById("authError");
-      function show(msg, ok) {
-        if (!errBox) return;
-        errBox.textContent = msg;
-        errBox.classList.remove("hidden");
-        errBox.style.background = ok ? "#d1fae5" : "#fee2e2";
-        errBox.style.color = ok ? "#065f46" : "#991b1b";
-      }
-
-      var name = (document.getElementById("signupName") || {}).value || "";
-      var email = ((document.getElementById("signupEmail") || {}).value || "").trim();
-      var pass = (document.getElementById("signupPassword") || {}).value || "";
-      var confirm = (document.getElementById("signupConfirm") || {}).value || "";
-
-      if (pass.length < 6) return show("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
-      if (pass !== confirm) return show("كلمتا المرور غير متطابقتين");
-
-      var btn = document.getElementById("signupBtn");
-      if (btn) { btn.disabled = true; btn.textContent = "جاري الإنشاء..."; }
-
-      try {
-        var sb = window.supabase.createClient(window.APP_CONFIG.supabase.url, window.APP_CONFIG.supabase.key);
-        var res = await sb.auth.signUp({
-          email: email,
-          password: pass,
-          options: { data: { display_name: name } }
-        });
-        if (res.error) throw res.error;
-
-        if (res.data && res.data.session) {
-          show("تم إنشاء الحساب بنجاح! جاري الدخول...", true);
-          setTimeout(function () { location.reload(); }, 900);
-        } else {
-          show("تم إنشاء الحساب! يمكنك تسجيل الدخول الآن.", true);
-          setPanel("login");
-          if (btn) { btn.disabled = false; btn.textContent = "إنشاء الحساب"; }
-        }
-      } catch (err) {
-        show("فشل إنشاء الحساب: " + (err.message || err));
-        if (btn) { btn.disabled = false; btn.textContent = "إنشاء الحساب"; }
-      }
-    });
-  })();
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=7"></script>
-  <script src="js/cloudinary.js?v=7"></script>
-  <script src="js/chat.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
-
+  <script src="js/config.js?v=9"></script>
+  <script src="js/cloudinary.js?v=9"></script>
+  <script src="js/chat.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>
