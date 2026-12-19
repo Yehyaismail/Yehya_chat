@@ -8,7 +8,7 @@
 </head>
 <body>
 
-  <!-- شاشة الدخول -->
+  <!-- شاشة الدخول / إنشاء حساب / استعادة كلمة المرور -->
   <div id="authView" class="auth-wrap">
     <div class="phone-shell">
       <div class="logo-area">
@@ -26,36 +26,109 @@
         <p id="authTagline">Our World Together 💗</p>
       </div>
 
-      <div class="auth-welcome">
-        <h2 data-i18n="login.title">مرحباً بك مجدداً</h2>
-        <p data-i18n="login.subtitle">عدنا لنكمل حكايتنا الجميلة 💗</p>
-      </div>
-
+      <!-- رسالة الخطأ / النجاح -->
       <div id="authError" class="auth-error hidden"></div>
 
-      <form id="loginForm">
-        <div class="field">
-          <input type="email" id="emailInput" data-i18n-placeholder="login.email" placeholder="البريد الإلكتروني" required autocomplete="email">
-          <span class="icon">✉️</span>
+      <!-- 1) نموذج تسجيل الدخول -->
+      <div id="loginPanel">
+        <div class="auth-welcome">
+          <h2 data-i18n="login.title">مرحباً بك مجدداً</h2>
+          <p data-i18n="login.subtitle">عدنا لنكمل حكايتنا الجميلة 💗</p>
         </div>
 
-        <div class="field">
-          <input type="password" id="passwordInput" data-i18n-placeholder="login.password" placeholder="كلمة المرور" required autocomplete="current-password">
-          <span class="icon">🔒</span>
-          <button type="button" class="toggle" id="togglePass" aria-label="عرض كلمة المرور">👁️</button>
+        <form id="loginForm">
+          <div class="field">
+            <input type="email" id="emailInput" data-i18n-placeholder="login.email" placeholder="البريد الإلكتروني" required autocomplete="email">
+            <span class="icon">✉️</span>
+          </div>
+
+          <div class="field">
+            <input type="password" id="passwordInput" data-i18n-placeholder="login.password" placeholder="كلمة المرور" required autocomplete="current-password">
+            <span class="icon">🔒</span>
+            <button type="button" class="toggle" id="togglePass" aria-label="عرض كلمة المرور">👁️</button>
+          </div>
+
+          <div class="row-between">
+            <label class="remember">
+              <input type="checkbox" id="rememberMe">
+              <span data-i18n="login.remember">تذكرني</span>
+            </label>
+            <a href="#" id="showForgotLink" style="color:var(--color-brand-primary);font-weight:700;text-decoration:none;" data-i18n="login.forgot">نسيت كلمة المرور؟</a>
+          </div>
+
+          <button type="submit" id="loginBtn" class="btn-primary" data-i18n="login.submit">
+            تسجيل الدخول
+          </button>
+        </form>
+
+        <p style="text-align:center;font-size:14px;color:var(--color-text-muted);margin-top:22px;">
+          <span data-i18n="login.no_account">ليس لديك حساب؟</span>
+          <a href="#" id="showSignupLink" style="color:var(--color-brand-primary);font-weight:800;text-decoration:none;" data-i18n="login.create_account">إنشاء حساب جديد</a>
+        </p>
+      </div>
+
+      <!-- 2) نموذج إنشاء حساب جديد -->
+      <div id="signupPanel" class="hidden">
+        <div class="auth-welcome">
+          <h2>إنشاء حساب جديد</h2>
+          <p>انضم إلى عالمنا المشترك 💗</p>
         </div>
 
-        <div class="row-between">
-          <label class="remember">
-            <input type="checkbox" id="rememberMe">
-            <span data-i18n="login.remember">تذكرني</span>
-          </label>
+        <form id="signupForm">
+          <div class="field">
+            <input type="text" id="signupName" placeholder="الاسم الظاهر (مثال: حبيبتي)" required autocomplete="name">
+            <span class="icon">👤</span>
+          </div>
+
+          <div class="field">
+            <input type="email" id="signupEmail" placeholder="البريد الإلكتروني" required autocomplete="email">
+            <span class="icon">✉️</span>
+          </div>
+
+          <div class="field">
+            <input type="password" id="signupPassword" placeholder="كلمة المرور (6 أحرف على الأقل)" required minlength="6" autocomplete="new-password">
+            <span class="icon">🔒</span>
+          </div>
+
+          <div class="field">
+            <input type="password" id="signupConfirm" placeholder="تأكيد كلمة المرور" required minlength="6" autocomplete="new-password">
+            <span class="icon">🔐</span>
+          </div>
+
+          <button type="submit" id="signupBtn" class="btn-primary">
+            إنشاء الحساب
+          </button>
+        </form>
+
+        <p style="text-align:center;font-size:14px;color:var(--color-text-muted);margin-top:22px;">
+          لديك حساب بالفعل؟
+          <a href="#" id="backToLoginLink1" style="color:var(--color-brand-primary);font-weight:800;text-decoration:none;">تسجيل الدخول</a>
+        </p>
+      </div>
+
+      <!-- 3) نموذج استعادة كلمة المرور -->
+      <div id="forgotPanel" class="hidden">
+        <div class="auth-welcome">
+          <h2>استعادة كلمة المرور</h2>
+          <p>أدخل بريدك وسنرسل لك رابط إعادة التعيين</p>
         </div>
 
-        <button type="submit" id="loginBtn" class="btn-primary" data-i18n="login.submit">
-          تسجيل الدخول
-        </button>
-      </form>
+        <form id="forgotForm">
+          <div class="field">
+            <input type="email" id="forgotEmail" placeholder="البريد الإلكتروني" required autocomplete="email">
+            <span class="icon">✉️</span>
+          </div>
+
+          <button type="submit" id="forgotBtn" class="btn-primary">
+            إرسال رابط الاستعادة
+          </button>
+        </form>
+
+        <p style="text-align:center;font-size:14px;color:var(--color-text-muted);margin-top:22px;">
+          <a href="#" id="backToLoginLink2" style="color:var(--color-brand-primary);font-weight:800;text-decoration:none;">← العودة لتسجيل الدخول</a>
+        </p>
+      </div>
+
     </div>
   </div>
 
@@ -100,7 +173,6 @@
   <script src="js/config.js"></script>
   <script src="js/cloudinary.js"></script>
   <script src="js/chat.js"></script>
-  
   <script src="js/app.js"></script>
 </body>
 </html>
