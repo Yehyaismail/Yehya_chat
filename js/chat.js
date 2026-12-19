@@ -1,0 +1,819 @@
+(function () {
+  "use strict";
+
+  if (document.getElementById("chatpro-styles")) return;
+
+  const style = document.createElement("style");
+  style.id = "chatpro-styles";
+  style.textContent = `
+    .chat-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .chat-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chat-top-actions .btn-primary { width: auto; flex: 1; padding: 10px 12px; font-size: 13px; }
+    .chat-search-box { position: relative; }
+    .chat-search-box input { width: 100%; padding: 12px 38px 12px 14px; border-radius: 14px; border: 1.5px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 14px; outline: none; }
+    .chat-search-box input:focus { border-color: var(--color-brand-primary); }
+    .chat-search-box .s-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); opacity: .6; font-size: 14px; }
+    .chat-tabs { display: flex; gap: 8px; }
+    .chat-tab { flex: 1; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 12px; font-weight: 700; color: var(--color-text-muted); cursor: pointer; }
+    .chat-tab.active { background: var(--color-brand-gradient); color: #fff; border-color: transparent; box-shadow: var(--shadow-sm); }
+    .chat-conv-list { display: flex; flex-direction: column; gap: 8px; }
+    .chat-conv-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform .12s; }
+    .chat-conv-item:active { transform: scale(.99); }
+    .chat-avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--color-brand-gradient); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; flex-shrink: 0; overflow: hidden; }
+    .chat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .chat-conv-info { flex: 1; min-width: 0; }
+    .chat-conv-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 5px; }
+    .chat-conv-preview { font-size: 12px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .chat-conv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
+    .chat-conv-time { font-size: 10px; color: var(--color-text-muted); }
+    .chat-badge { background: var(--color-brand-primary); color: #fff; font-size: 10px; font-weight: 800; min-width: 19px; height: 19px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
+
+    /* Room */
+    .chat-room { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 460px; }
+    .chat-room-header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; margin-bottom: 8px; box-shadow: var(--shadow-sm); }
+    .chat-back { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--color-text); padding: 4px 6px; }
+    .chat-room-title { font-size: 15px; font-weight: 800; }
+    .chat-room-sub { font-size: 11px; color: var(--color-success); }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 10px 4px; display: flex; flex-direction: column; gap: 10px; }
+    .chat-msg-row { display: flex; flex-direction: column; align-self: flex-start; max-width: 86%; }
+    .chat-msg-row.me { align-self: flex-end; align-items: flex-end; }
+    .chat-sender-name { font-size: 10px; color: var(--color-text-muted); margin-bottom: 3px; padding: 0 4px; }
+    .chat-bubble { padding: 10px 13px; border-radius: 18px 18px 18px 4px; background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-sm); font-size: 14px; word-break: break-word; position: relative; cursor: pointer; }
+    .chat-msg-row.me .chat-bubble { background: var(--color-brand-gradient); color: #fff; border: none; border-radius: 18px 18px 4px 18px; }
+    .chat-reply-quote { font-size: 11px; padding: 5px 8px; border-right: 3px solid var(--color-brand-primary); background: rgba(124,58,237,.08); border-radius: 6px; margin-bottom: 6px; opacity: .85; }
+    .chat-msg-row.me .chat-reply-quote { border-right-color: #fff; background: rgba(255,255,255,.18); }
+    .chat-bubble-meta { font-size: 10px; opacity: .7; text-align: left; margin-top: 4px; }
+    .chat-bubble.deleted { opacity: .65; font-style: italic; }
+    .chat-media-img, .chat-media-video { max-width: 230px; max-height: 240px; border-radius: 12px; margin-bottom: 6px; display: block; }
+    .chat-media-audio { width: 220px; margin-bottom: 6px; }
+    .chat-media-file { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline; font-size: 12px; margin-bottom: 6px; }
+    .chat-reactions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .chat-react-pill { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+    .chat-msg-row.me .chat-react-pill { background: rgba(255,255,255,.9); color: #1e1b4b; }
+
+    /* Composer */
+    .chat-composer-wrap { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; padding: 8px; box-shadow: var(--shadow-sm); }
+    .chat-banner { display: flex; align-items: center; justify-content: space-between; background: var(--color-surface-muted); padding: 6px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
+    .chat-banner button { background: none; border: none; cursor: pointer; font-weight: 700; color: var(--color-danger); }
+    .chat-composer { display: flex; align-items: center; gap: 6px; }
+    .chat-composer input[type="text"] { flex: 1; border: none; background: var(--color-surface-muted); border-radius: 14px; padding: 10px 12px; font-family: inherit; font-size: 14px; outline: none; color: var(--color-text); min-width: 0; }
+    .chat-icon-btn { width: 38px; height: 38px; border-radius: 50%; border: none; background: var(--color-surface-muted); cursor: pointer; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .chat-send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--color-brand-gradient); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--shadow-sm); }
+    .chat-send-btn:disabled { opacity: .55; }
+
+    /* Action Sheet */
+    .chat-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
+    .chat-sheet { background: var(--color-surface); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .chat-sheet h4 { font-size: 14px; margin-bottom: 4px; text-align: center; color: var(--color-text-muted); }
+    .chat-sheet-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--color-surface-muted); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--color-text); text-align: center; }
+    .chat-sheet-btn.danger { background: #fee2e2; color: #991b1b; }
+    .chat-emoji-row { display: flex; justify-content: space-around; padding: 6px 0; }
+    .chat-emoji-choice { font-size: 24px; background: none; border: none; cursor: pointer; padding: 6px; }
+    .chat-picker-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .chat-user-option { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--color-surface-muted); cursor: pointer; }
+    .chat-user-option.selected { outline: 2px solid var(--color-brand-primary); }
+  `;
+  document.head.appendChild(style);
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const now = new Date();
+    const t = d.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return t;
+    return d.toLocaleDateString("ar-EG", { month: "short", day: "numeric" }) + " " + t;
+  }
+
+  function isRecent(iso, seconds) {
+    if (!iso) return false;
+    return (Date.now() - new Date(iso).getTime()) < seconds * 1000;
+  }
+
+  let ctxRef = null;
+  let rootRef = null;
+  let profilesMap = {};
+  let conversations = [];
+  let currentConvId = null;
+  let messages = [];
+  let activeChannel = null;
+  let replyTo = null;
+  let editingMsg = null;
+  let typingTimer = null;
+  let lastTypingSent = 0;
+
+  async function loadProfiles() {
+    const { data } = await ctxRef.sb
+      .from("profiles")
+      .select("id, display_name, avatar_url, role, last_seen_at");
+    profilesMap = {};
+    (data || []).forEach((p) => { profilesMap[p.id] = p; });
+  }
+
+  async function loadConversations() {
+    const { data, error } = await ctxRef.sb.rpc("get_my_conversations");
+    if (error) {
+      ctxRef.toast("خطأ في جلب المحادثات: " + error.message);
+      conversations = [];
+      return;
+    }
+    conversations = data || [];
+  }
+
+  function getOtherUser(conv) {
+    if (!conv || conv.type !== "direct") return null;
+    if (conv.other_user && conv.other_user.id) return conv.other_user;
+    return null;
+  }
+
+  function convTitle(conv) {
+    if (conv.type === "group") return conv.title || "مجموعة";
+    const o = getOtherUser(conv);
+    return (o && o.display_name) || "محادثة خاصة";
+  }
+
+  function convInitial(conv) {
+    const t = convTitle(conv).trim();
+    return t ? t[0].toUpperCase() : "💬";
+  }
+
+  function renderAvatarHtml(conv) {
+    const o = getOtherUser(conv);
+    if (o && o.avatar_url) return `<img src="${esc(o.avatar_url)}" alt="">`;
+    if (conv.avatar_url) return `<img src="${esc(conv.avatar_url)}" alt="">`;
+    return esc(convInitial(conv));
+  }
+
+  function unsubscribeChannel() {
+    if (activeChannel && ctxRef && ctxRef.sb) {
+      ctxRef.sb.removeChannel(activeChannel);
+      activeChannel = null;
+    }
+  }
+
+  async function touchLastSeen() {
+    if (!ctxRef || !ctxRef.state.user) return;
+    try {
+      await ctxRef.sb
+        .from("profiles")
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq("id", ctxRef.state.user.id);
+    } catch (_) {}
+  }
+
+  function renderListView(filterTab, searchQuery, showDirectPicker, showGroupPicker) {
+    unsubscribeChannel();
+    currentConvId = null;
+    messages = [];
+    replyTo = null;
+    editingMsg = null;
+
+    const tab = filterTab || "all";
+    const q = (searchQuery || "").trim().toLowerCase();
+
+    let list = conversations.slice();
+    if (tab === "direct") list = list.filter((c) => c.type === "direct");
+    if (tab === "group") list = list.filter((c) => c.type === "group");
+    if (q) {
+      list = list.filter((c) => {
+        const title = convTitle(c).toLowerCase();
+        const lm = (c.last_message && c.last_message.body) ? String(c.last_message.body).toLowerCase() : "";
+        return title.includes(q) || lm.includes(q);
+      });
+    }
+
+    rootRef.innerHTML = `
+      <div class="chat-wrap">
+        <div class="chat-top-actions">
+          <button class="btn-primary" id="btnNewDirect">+ محادثة جديدة</button>
+          <button class="btn-secondary" id="btnNewGroup">+ مجموعة</button>
+        </div>
+
+        <div class="chat-search-box">
+          <input id="chatSearchInput" type="text" placeholder="إبحث في المحادثات..." value="${esc(searchQuery || "")}">
+          <span class="s-icon">🔍</span>
+        </div>
+
+        <div class="chat-tabs">
+          <button class="chat-tab ${tab === "all" ? "active" : ""}" data-tab="all">الجميع</button>
+          <button class="chat-tab ${tab === "direct" ? "active" : ""}" data-tab="direct">مباشرة</button>
+          <button class="chat-tab ${tab === "group" ? "active" : ""}" data-tab="group">المجموعات</button>
+        </div>
+
+        <div id="chatPickerArea"></div>
+
+        <div class="chat-conv-list" id="chatConvList"></div>
+      </div>
+    `;
+
+    const pickerArea = rootRef.querySelector("#chatPickerArea");
+    const convList = rootRef.querySelector("#chatConvList");
+
+    const otherUsers = Object.values(profilesMap).filter((u) => u.id !== ctxRef.state.user.id);
+
+    if (showDirectPicker) {
+      pickerArea.innerHTML = `
+        <div class="chat-picker-panel">
+          <strong style="font-size:13px;">اختر مستخدماً لبدء محادثة:</strong>
+          ${otherUsers.length
+            ? otherUsers.map((u) => `
+                <div class="chat-user-option" data-direct-user="${esc(u.id)}">
+                  <div class="chat-avatar" style="width:36px;height:36px;font-size:14px;">${esc((u.display_name || "U")[0].toUpperCase())}</div>
+                  <div style="flex:1;font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</div>
+                </div>
+              `).join("")
+            : `<p style="font-size:12px;color:var(--color-text-muted);">لا يوجد مستخدمون آخرون بعد. أضف حساب خطيبتك من Supabase ← Authentication ← Users.</p>`
+          }
+          <button class="btn-secondary" id="cancelPicker">إلغاء</button>
+        </div>
+      `;
+      pickerArea.querySelector("#cancelPicker").onclick = () => renderListView(tab, searchQuery, false, false);
+      pickerArea.querySelectorAll("[data-direct-user]").forEach((el) => {
+        el.onclick = async () => {
+          const otherId = el.getAttribute("data-direct-user");
+          const { data, error } = await ctxRef.sb.rpc("create_or_get_direct_conversation", { p_other_user: otherId });
+          if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+          await loadConversations();
+          openConversation(data);
+        };
+      });
+    }
+
+    if (showGroupPicker) {
+      let selected = new Set();
+      pickerArea.innerHTML = `
+        <div class="chat-picker-panel">
+          <strong style="font-size:13px;">إنشاء مجموعة جديدة:</strong>
+          <input class="input" id="newGroupTitle" placeholder="اسم المجموعة (مثال: عالمنا الصغير)">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${otherUsers.length
+              ? otherUsers.map((u) => `
+                  <label class="chat-user-option" style="cursor:pointer;">
+                    <input type="checkbox" value="${esc(u.id)}" class="grp-member-chk">
+                    <span style="font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</span>
+                  </label>
+                `).join("")
+              : `<p style="font-size:12px;color:var(--color-text-muted);">أضف مستخدمين أولاً من Supabase Authentication.</p>`
+            }
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="confirmNewGroup">إنشاء</button>
+            <button class="btn-secondary" id="cancelGroup">إلغاء</button>
+          </div>
+        </div>
+      `;
+      pickerArea.querySelector("#cancelGroup").onclick = () => renderListView(tab, searchQuery, false, false);
+      pickerArea.querySelector("#confirmNewGroup").onclick = async () => {
+        const title = pickerArea.querySelector("#newGroupTitle").value.trim();
+        if (!title) { ctxRef.toast("اكتب اسم المجموعة"); return; }
+        const ids = Array.from(pickerArea.querySelectorAll(".grp-member-chk:checked")).map((c) => c.value);
+        const { data, error } = await ctxRef.sb.rpc("create_group_conversation", { p_title: title, p_member_ids: ids });
+        if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+        await loadConversations();
+        openConversation(data);
+      };
+    }
+
+    if (!list.length) {
+      convList.innerHTML = `<div class="panel" style="text-align:center;"><p style="font-size:13px;color:var(--color-text-muted);">لا توجد محادثات بعد. اضغط "محادثة جديدة" للبدء 💬</p></div>`;
+    } else {
+      list.forEach((conv) => {
+        const o = getOtherUser(conv);
+        const online = o && isRecent(o.last_seen_at, 90);
+        let preview = "";
+        if (conv.last_message) {
+          preview = conv.last_message.body ? conv.last_message.body : "📎 مرفق";
+        } else {
+          preview = "ابدأ المحادثة...";
+        }
+
+        const item = document.createElement("div");
+        item.className = "chat-conv-item";
+        item.innerHTML = `
+          <div class="chat-avatar">${renderAvatarHtml(conv)}</div>
+          <div class="chat-conv-info">
+            <div class="chat-conv-title">
+              ${esc(convTitle(conv))}
+              ${conv.is_pinned ? "📌" : ""}
+              ${online ? `<span style="width:8px;height:8px;background:#10b981;border-radius:50%;display:inline-block;"></span>` : ""}
+            </div>
+            <div class="chat-conv-preview">${esc(preview)}</div>
+          </div>
+          <div class="chat-conv-meta">
+            <span class="chat-conv-time">${conv.last_message ? fmtTime(conv.last_message.created_at) : ""}</span>
+            ${conv.unread_count > 0 ? `<span class="chat-badge">${conv.unread_count}</span>` : ""}
+          </div>
+        `;
+        item.onclick = () => openConversation(conv.conversation_id);
+        convList.appendChild(item);
+      });
+    }
+
+    rootRef.querySelector("#btnNewDirect").onclick = () => renderListView(tab, searchQuery, true, false);
+    rootRef.querySelector("#btnNewGroup").onclick = () => renderListView(tab, searchQuery, false, true);
+
+    rootRef.querySelectorAll(".chat-tab").forEach((b) => {
+      b.onclick = () => renderListView(b.getAttribute("data-tab"), searchQuery, false, false);
+    });
+
+    const searchInput = rootRef.querySelector("#chatSearchInput");
+    searchInput.oninput = () => {
+      clearTimeout(searchInput._t);
+      searchInput._t = setTimeout(() => {
+        renderListView(tab, searchInput.value, showDirectPicker, showGroupPicker);
+      }, 250);
+    };
+  }
+
+  async function loadMessages(convId) {
+    const { data, error } = await ctxRef.sb
+      .from("messages")
+      .select("*, message_reactions(*), media(*)")
+      .eq("conversation_id", convId)
+      .order("created_at", { ascending: true })
+      .limit(250);
+
+    if (error) {
+      ctxRef.toast("خطأ في جلب الرسائل: " + error.message);
+      return [];
+    }
+    return data || [];
+  }
+
+  function findReplyTarget(msg) {
+    if (!msg.reply_to_id) return null;
+    return messages.find((m) => m.id === msg.reply_to_id) || null;
+  }
+
+  function renderMessagesInto(container) {
+    container.innerHTML = "";
+    if (!messages.length) {
+      container.innerHTML = `<p style="text-align:center;font-size:12px;color:var(--color-text-muted);padding:20px;">لا توجد رسائل بعد. أرسل أول رسالة 💗</p>`;
+      return;
+    }
+
+    messages.forEach((msg) => {
+      const isMe = msg.sender_id === ctxRef.state.user.id;
+      const row = document.createElement("div");
+      row.className = "chat-msg-row " + (isMe ? "me" : "");
+
+      const sender = profilesMap[msg.sender_id];
+      const senderName = (sender && sender.display_name) || (isMe ? "أنت" : "مستخدم");
+
+      let inner = "";
+
+      if (msg.deleted_at) {
+        inner = `<div class="chat-bubble deleted">🚫 تم حذف هذه الرسالة</div>`;
+      } else {
+        let replyHtml = "";
+        const target = findReplyTarget(msg);
+        if (target) {
+          const targetText = target.deleted_at ? "رسالة محذوفة" : (target.body || "📎 مرفق");
+          replyHtml = `<div class="chat-reply-quote">↩ ${esc(String(targetText).slice(0, 80))}</div>`;
+        }
+
+        let mediaHtml = "";
+        if (Array.isArray(msg.media) && msg.media.length) {
+          msg.media.forEach((m) => {
+            if (m.resource_type === "image") {
+              mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener"><img src="${esc(m.url)}" class="chat-media-img" alt=""></a>`;
+            } else if (m.resource_type === "video") {
+              const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
+              if (isAudio) {
+                mediaHtml += `<audio controls src="${esc(m.url)}" class="chat-media-audio"></audio>`;
+              } else {
+                mediaHtml += `<video src="${esc(m.url)}" controls class="chat-media-video"></video>`;
+              }
+            } else {
+              mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
+            }
+          });
+        }
+
+        const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
+        const editedMark = msg.edited_at ? " • معدّل" : "";
+
+        inner = `
+          <div class="chat-bubble" data-msg-id="${esc(msg.id)}">
+            ${replyHtml}
+            ${mediaHtml}
+            ${bodyHtml}
+            <div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}</div>
+          </div>
+        `;
+      }
+
+      // Reactions
+      const reactions = Array.isArray(msg.message_reactions) ? msg.message_reactions : [];
+      const grouped = {};
+      reactions.forEach((r) => {
+        grouped[r.emoji] = (grouped[r.emoji] || 0) + 1;
+      });
+      const reactionKeys = Object.keys(grouped);
+      let reactionsHtml = "";
+      if (reactionKeys.length) {
+        reactionsHtml = `<div class="chat-reactions">` +
+          reactionKeys.map((em) => `<button class="chat-react-pill" data-react-msg="${esc(msg.id)}" data-emoji="${esc(em)}">${esc(em)} ${grouped[em]}</button>`).join("") +
+          `</div>`;
+      }
+
+      row.innerHTML = `
+        ${!isMe ? `<div class="chat-sender-name">${esc(senderName)}</div>` : ""}
+        ${inner}
+        ${reactionsHtml}
+      `;
+
+      const bubble = row.querySelector(".chat-bubble");
+      if (bubble) {
+        bubble.onclick = () => openMessageSheet(msg);
+      }
+
+      row.querySelectorAll(".chat-react-pill").forEach((btn) => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          await toggleReaction(msg, btn.getAttribute("data-emoji"));
+        };
+      });
+
+      container.appendChild(row);
+    });
+
+    container.scrollTop = container.scrollHeight;
+  }
+
+  async function toggleReaction(msg, emoji) {
+    const mine = (msg.message_reactions || []).find(
+      (r) => r.user_id === ctxRef.state.user.id && r.emoji === emoji
+    );
+    if (mine) {
+      await ctxRef.sb
+        .from("message_reactions")
+        .delete()
+        .eq("message_id", msg.id)
+        .eq("user_id", ctxRef.state.user.id)
+        .eq("emoji", emoji);
+    } else {
+      await ctxRef.sb.from("message_reactions").insert({
+        message_id: msg.id,
+        user_id: ctxRef.state.user.id,
+        emoji: emoji
+      });
+    }
+    await refreshMessages();
+  }
+
+  function openMessageSheet(msg) {
+    if (msg.deleted_at) return;
+
+    const overlay = document.createElement("div");
+    overlay.className = "chat-overlay";
+    const isMe = msg.sender_id === ctxRef.state.user.id;
+
+    overlay.innerHTML = `
+      <div class="chat-sheet">
+        <h4>خيارات الرسالة</h4>
+        <div class="chat-emoji-row">
+          ${["❤️", "😂", "😮", "👍", "🥺"].map((em) => `<button class="chat-emoji-choice" data-em="${em}">${em}</button>`).join("")}
+        </div>
+        <button class="chat-sheet-btn" id="sheetReply">↩ رد</button>
+        ${isMe ? `<button class="chat-sheet-btn" id="sheetEdit">✏️ تعديل</button>` : ""}
+        ${isMe ? `<button class="chat-sheet-btn danger" id="sheetDelete">🗑️ حذف</button>` : ""}
+        <button class="chat-sheet-btn" id="sheetClose">إلغاء</button>
+      </div>
+    `;
+
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    overlay.querySelector("#sheetClose").onclick = () => overlay.remove();
+
+    overlay.querySelectorAll(".chat-emoji-choice").forEach((btn) => {
+      btn.onclick = async () => {
+        const em = btn.getAttribute("data-em");
+        overlay.remove();
+        await toggleReaction(msg, em);
+      };
+    });
+
+    overlay.querySelector("#sheetReply").onclick = () => {
+      replyTo = msg;
+      editingMsg = null;
+      overlay.remove();
+      renderComposerBanner();
+      const inp = rootRef.querySelector("#chatTextInput");
+      if (inp) inp.focus();
+    };
+
+    const editBtn = overlay.querySelector("#sheetEdit");
+    if (editBtn) {
+      editBtn.onclick = () => {
+        editingMsg = msg;
+        replyTo = null;
+        overlay.remove();
+        renderComposerBanner();
+        const inp = rootRef.querySelector("#chatTextInput");
+        if (inp) {
+          inp.value = msg.body || "";
+          inp.focus();
+        }
+      };
+    }
+
+    const delBtn = overlay.querySelector("#sheetDelete");
+    if (delBtn) {
+      delBtn.onclick = async () => {
+        overlay.remove();
+        await ctxRef.sb
+          .from("messages")
+          .update({ deleted_at: new Date().toISOString(), body: null })
+          .eq("id", msg.id);
+        await refreshMessages();
+        ctxRef.toast("تم حذف الرسالة");
+      };
+    }
+
+    document.body.appendChild(overlay);
+  }
+
+  function renderComposerBanner() {
+    const banner = rootRef.querySelector("#chatComposerBanner");
+    if (!banner) return;
+
+    if (editingMsg) {
+      banner.innerHTML = `<span>✏️ تعديل الرسالة</span><button id="cancelBanner">إلغاء</button>`;
+      banner.style.display = "flex";
+      banner.querySelector("#cancelBanner").onclick = () => {
+        editingMsg = null;
+        const inp = rootRef.querySelector("#chatTextInput");
+        if (inp) inp.value = "";
+        renderComposerBanner();
+      };
+      return;
+    }
+
+    if (replyTo) {
+      const txt = replyTo.body ? replyTo.body.slice(0, 60) : "📎 مرفق";
+      banner.innerHTML = `<span>↩ رد على: ${esc(txt)}</span><button id="cancelBanner">إلغاء</button>`;
+      banner.style.display = "flex";
+      banner.querySelector("#cancelBanner").onclick = () => {
+        replyTo = null;
+        renderComposerBanner();
+      };
+      return;
+    }
+
+    banner.style.display = "none";
+    banner.innerHTML = "";
+  }
+
+  async function refreshMessages() {
+    if (!currentConvId) return;
+    messages = await loadMessages(currentConvId);
+    const box = rootRef.querySelector("#chatMessagesBox");
+    if (box) renderMessagesInto(box);
+    try {
+      await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: currentConvId });
+    } catch (_) {}
+  }
+
+  function subscribeRealtime(convId) {
+    unsubscribeChannel();
+    const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now());
+
+    ch.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId },
+      async () => {
+        await refreshMessages();
+      }
+    );
+
+    ch.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "message_reactions" },
+      async () => {
+        await refreshMessages();
+      }
+    );
+
+    ch.on("broadcast", { event: "typing" }, (payload) => {
+      if (!payload || !payload.payload) return;
+      if (payload.payload.user_id === ctxRef.state.user.id) return;
+      const sub = rootRef.querySelector("#chatRoomSub");
+      if (sub) {
+        sub.textContent = "يكتب الآن...";
+        sub.style.color = "var(--color-brand-primary)";
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => {
+          updateRoomSub();
+        }, 2500);
+      }
+    });
+
+    ch.subscribe();
+    activeChannel = ch;
+  }
+
+  function updateRoomSub() {
+    const conv = conversations.find((c) => c.conversation_id === currentConvId);
+    const sub = rootRef.querySelector("#chatRoomSub");
+    if (!conv || !sub) return;
+    if (conv.type === "group") {
+      sub.textContent = "مجموعة";
+      sub.style.color = "var(--color-text-muted)";
+      return;
+    }
+    const o = getOtherUser(conv);
+    if (o && isRecent(o.last_seen_at, 90)) {
+      sub.textContent = "متصل الآن ●";
+      sub.style.color = "var(--color-success)";
+    } else if (o && o.last_seen_at) {
+      sub.textContent = "آخر ظهور: " + fmtTime(o.last_seen_at);
+      sub.style.color = "var(--color-text-muted)";
+    } else {
+      sub.textContent = "";
+    }
+  }
+
+  async function sendMessage(text, file) {
+    if (!currentConvId) return;
+    const body = (text || "").trim();
+
+    if (!file && !body && !editingMsg) return;
+
+    try {
+      if (editingMsg) {
+        if (!body) { ctxRef.toast("لا يمكن ترك الرسالة فارغة"); return; }
+        const { error } = await ctxRef.sb
+          .from("messages")
+          .update({ body: body, edited_at: new Date().toISOString() })
+          .eq("id", editingMsg.id);
+        if (error) throw error;
+        editingMsg = null;
+        const inp = rootRef.querySelector("#chatTextInput");
+        if (inp) inp.value = "";
+        renderComposerBanner();
+        await refreshMessages();
+        return;
+      }
+
+      if (file) {
+        ctxRef.toast("جاري رفع المرفق...");
+        const uploaded = await window.CLCloud.uploadAuto(file);
+
+        const { data: msg, error: msgErr } = await ctxRef.sb
+          .from("messages")
+          .insert({
+            conversation_id: currentConvId,
+            sender_id: ctxRef.state.user.id,
+            body: body || null,
+            reply_to_id: replyTo ? replyTo.id : null
+          })
+          .select()
+          .single();
+
+        if (msgErr) throw msgErr;
+
+        const { error: medErr } = await ctxRef.sb.from("media").insert({
+          message_id: msg.id,
+          owner_id: ctxRef.state.user.id,
+          cloudinary_public_id: uploaded.cloudinary_public_id,
+          resource_type: uploaded.resource_type,
+          url: uploaded.url,
+          mime: uploaded.mime,
+          size_bytes: uploaded.size_bytes,
+          width: uploaded.width,
+          height: uploaded.height,
+          duration_seconds: uploaded.duration_seconds,
+          original_filename: uploaded.original_filename,
+          folder: uploaded.folder
+        });
+
+        if (medErr) throw medErr;
+
+        replyTo = null;
+        const inp = rootRef.querySelector("#chatTextInput");
+        if (inp) inp.value = "";
+        renderComposerBanner();
+        await refreshMessages();
+        ctxRef.toast("تم إرسال المرفق ✅");
+        return;
+      }
+
+      const { error } = await ctxRef.sb.from("messages").insert({
+        conversation_id: currentConvId,
+        sender_id: ctxRef.state.user.id,
+        body: body,
+        reply_to_id: replyTo ? replyTo.id : null
+      });
+      if (error) throw error;
+
+      replyTo = null;
+      const inp = rootRef.querySelector("#chatTextInput");
+      if (inp) inp.value = "";
+      renderComposerBanner();
+      await refreshMessages();
+    } catch (err) {
+      console.error(err);
+      ctxRef.toast("خطأ: " + (err.message || err));
+    }
+  }
+
+  async function openConversation(convId) {
+    currentConvId = convId;
+    await touchLastSeen();
+    try {
+      await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId });
+    } catch (_) {}
+
+    const conv = conversations.find((c) => c.conversation_id === convId);
+    messages = await loadMessages(convId);
+
+    rootRef.innerHTML = `
+      <div class="chat-room">
+        <div class="chat-room-header">
+          <button class="chat-back" id="chatBackBtn">←</button>
+          <div class="chat-avatar" style="width:40px;height:40px;font-size:15px;">
+            ${conv ? renderAvatarHtml(conv) : "💬"}
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div class="chat-room-title">${esc(conv ? convTitle(conv) : "محادثة")}</div>
+            <div class="chat-room-sub" id="chatRoomSub"></div>
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessagesBox"></div>
+
+        <div class="chat-composer-wrap">
+          <div class="chat-banner" id="chatComposerBanner" style="display:none;"></div>
+          <div class="chat-composer">
+            <input type="file" id="chatFileInput" style="display:none;" accept="image/*,video/*,audio/*,.pdf">
+            <button class="chat-icon-btn" id="chatAttachBtn" title="إرفاق">📎</button>
+            <input type="text" id="chatTextInput" placeholder="اكتب رسالة...">
+            <button class="chat-send-btn" id="chatSendBtn" title="إرسال">➤</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    rootRef.querySelector("#chatBackBtn").onclick = async () => {
+      unsubscribeChannel();
+      await loadConversations();
+      renderListView("all", "", false, false);
+    };
+
+    const msgBox = rootRef.querySelector("#chatMessagesBox");
+    renderMessagesInto(msgBox);
+    updateRoomSub();
+
+    const textInput = rootRef.querySelector("#chatTextInput");
+    const sendBtn = rootRef.querySelector("#chatSendBtn");
+    const attachBtn = rootRef.querySelector("#chatAttachBtn");
+    const fileInput = rootRef.querySelector("#chatFileInput");
+
+    sendBtn.onclick = () => sendMessage(textInput.value, null);
+    textInput.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage(textInput.value, null);
+      }
+    };
+
+    textInput.oninput = () => {
+      const now = Date.now();
+      if (activeChannel && now - lastTypingSent > 1200) {
+        lastTypingSent = now;
+        activeChannel.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { user_id: ctxRef.state.user.id }
+        });
+      }
+    };
+
+    attachBtn.onclick = () => fileInput.click();
+    fileInput.onchange = async () => {
+      if (!fileInput.files || !fileInput.files.length) return;
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      await sendMessage(textInput.value, file);
+    };
+
+    subscribeRealtime(convId);
+  }
+
+  window.ChatPro = {
+    async render(container, ctx) {
+      rootRef = container;
+      ctxRef = ctx;
+      rootRef.innerHTML = `<div class="panel"><p>جاري تحميل المحادثات...</p></div>`;
+      await touchLastSeen();
+      await loadProfiles();
+      await loadConversations();
+      renderListView("all", "", false, false);
+    }
+  };
+})();
