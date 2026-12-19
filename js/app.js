@@ -32,10 +32,7 @@
   function showAuthMessage(msg, isSuccess) {
     const el = $("#authError");
     if (!el) return;
-    if (!msg) {
-      el.classList.add("hidden");
-      return;
-    }
+    if (!msg) { el.classList.add("hidden"); return; }
     el.textContent = msg;
     el.classList.remove("hidden");
     el.style.background = isSuccess ? "#d1fae5" : "#fee2e2";
@@ -50,6 +47,18 @@
     if (f) f.classList.toggle("hidden", name !== "forgot");
   }
 
+  function openDrawer() {
+    const d = $("#sideDrawer"), o = $("#drawerOverlay");
+    if (d) { d.classList.add("open"); d.setAttribute("aria-hidden", "false"); }
+    if (o) o.classList.remove("hidden");
+  }
+
+  function closeDrawer() {
+    const d = $("#sideDrawer"), o = $("#drawerOverlay");
+    if (d) { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }
+    if (o) o.classList.add("hidden");
+  }
+
   function tokenToCssVar(name) {
     return "--" + name.replace(/[._]/g, "-");
   }
@@ -60,13 +69,15 @@
       if (value) root.style.setProperty(tokenToCssVar(name), value);
     });
     const brand = state.settings.branding || {};
-    if (brand.app_name && $("#appName")) {
-      $("#appName").textContent = brand.app_name;
+    if (brand.app_name) {
+      if ($("#appName")) $("#appName").textContent = brand.app_name;
+      if ($("#drawerAppName")) $("#drawerAppName").textContent = brand.app_name;
       document.title = brand.app_name + " — " + (brand.world_name || "Our World");
     }
     if (brand.tagline) {
       if ($("#authTagline")) $("#authTagline").textContent = brand.tagline;
       if ($("#appTagline")) $("#appTagline").textContent = brand.tagline;
+      if ($("#drawerTagline")) $("#drawerTagline").textContent = brand.tagline;
     }
   }
 
@@ -125,9 +136,12 @@
       state.profile = data;
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
       if ($("#avatarCircle")) $("#avatarCircle").textContent = initial;
-      if ($("#adminShortcut")) {
-        $("#adminShortcut").classList.toggle("hidden", data.role !== "admin");
-      }
+      if ($("#drawerAvatar")) $("#drawerAvatar").textContent = initial;
+      if ($("#drawerUsername")) $("#drawerUsername").textContent = data.display_name || state.user.email;
+      if ($("#drawerRole")) $("#drawerRole").textContent = data.role === "admin" ? "مدير النظام" : "عضو";
+
+      const isAdmin = data.role === "admin";
+      $$(".admin-only").forEach((el) => el.classList.toggle("hidden", !isAdmin));
     } catch (e) {
       console.error("loadProfile", e);
     }
@@ -408,8 +422,17 @@
   }
 
   function switchView(view) {
+    closeDrawer();
     state.currentView = view;
-    $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
+
+    const mainEl = $("#mainContent");
+    const appEl = $("#appView");
+    if (mainEl) mainEl.classList.remove("chat-active");
+    if (appEl) appEl.classList.remove("chat-active");
+    if (window.ChatPro && window.ChatPro.cleanup) window.ChatPro.cleanup();
+
+    $$(".drawer-item").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
+
     if (view === "home") renderHome();
     if (view === "media") renderMedia();
     if (view === "admin") renderAdmin();
@@ -426,10 +449,23 @@
   }
 
   function showAuth() {
+    closeDrawer();
     $("#appView").classList.add("hidden");
     $("#authView").classList.remove("hidden");
     showAuthPanel("login");
   }
+
+  // Drawer events
+  const openBtn = $("#openDrawerBtn");
+  if (openBtn) openBtn.onclick = openDrawer;
+  const closeBtn = $("#closeDrawerBtn");
+  if (closeBtn) closeBtn.onclick = closeDrawer;
+  const overlay = $("#drawerOverlay");
+  if (overlay) overlay.onclick = closeDrawer;
+
+  $$(".drawer-item").forEach((b) => {
+    b.onclick = () => switchView(b.getAttribute("data-nav"));
+  });
 
   const togglePass = $("#togglePass");
   if (togglePass) {
@@ -469,7 +505,6 @@
     }
   };
 
-  // إنشاء حساب جديد + دخول تلقائي بكلمة المرور التي كتبها المستخدم نفسه
   $("#signupForm").onsubmit = async (e) => {
     e.preventDefault();
     showAuthMessage("");
@@ -485,7 +520,6 @@
       if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
       if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
-      // 1) إنشاء الحساب بكلمة مرور المستخدم
       const { data, error } = await sb.auth.signUp({
         email,
         password,
@@ -493,7 +527,6 @@
       });
       if (error) throw error;
 
-      // 2) دخول تلقائي فوري
       let session = data.session;
       let user = data.user;
 
@@ -537,13 +570,6 @@
       btn.disabled = false;
     }
   };
-
-  const adminShortcut = $("#adminShortcut");
-  if (adminShortcut) adminShortcut.onclick = () => switchView("admin");
-
-  $$(".nav-btn").forEach((b) => {
-    b.onclick = () => switchView(b.getAttribute("data-nav"));
-  });
 
   sb.auth.onAuthStateChange((_event, session) => {
     if (session && session.user) {
