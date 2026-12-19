@@ -29,12 +29,14 @@
     .chat-badge { background: var(--color-brand-primary); color: #fff; font-size: 10px; font-weight: 800; min-width: 19px; height: 19px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
 
     /* Room */
-    .chat-room { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 460px; }
-    .chat-room-header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; margin-bottom: 8px; box-shadow: var(--shadow-sm); }
+    #mainContent.chat-active { padding: 8px 10px 0; }
+    .app-wrap.chat-active { padding-bottom: 70px; }
+    .chat-room { display: flex; flex-direction: column; min-height: 320px; }
+    .chat-room-header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; margin-bottom: 8px; box-shadow: var(--shadow-sm); flex-shrink: 0; }
     .chat-back { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--color-text); padding: 4px 6px; }
     .chat-room-title { font-size: 15px; font-weight: 800; }
     .chat-room-sub { font-size: 11px; color: var(--color-success); }
-    .chat-messages { flex: 1; overflow-y: auto; padding: 10px 4px; display: flex; flex-direction: column; gap: 10px; }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 10px 4px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
     .chat-msg-row { display: flex; flex-direction: column; align-self: flex-start; max-width: 86%; }
     .chat-msg-row.me { align-self: flex-end; align-items: flex-end; }
     .chat-sender-name { font-size: 10px; color: var(--color-text-muted); margin-bottom: 3px; padding: 0 4px; }
@@ -51,14 +53,34 @@
     .chat-react-pill { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
     .chat-msg-row.me .chat-react-pill { background: rgba(255,255,255,.9); color: #1e1b4b; }
 
-    /* Composer */
-    .chat-composer-wrap { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; padding: 8px; box-shadow: var(--shadow-sm); }
+    /* Composer - ثابت وواضح دائماً */
+    .chat-composer-wrap {
+      flex-shrink: 0;
+      background: var(--color-surface);
+      border: 1.5px solid var(--color-brand-primary);
+      border-radius: 18px;
+      padding: 8px;
+      box-shadow: 0 -4px 18px rgba(124, 58, 237, 0.12);
+      margin-top: 6px;
+    }
     .chat-banner { display: flex; align-items: center; justify-content: space-between; background: var(--color-surface-muted); padding: 6px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
     .chat-banner button { background: none; border: none; cursor: pointer; font-weight: 700; color: var(--color-danger); }
     .chat-composer { display: flex; align-items: center; gap: 6px; }
-    .chat-composer input[type="text"] { flex: 1; border: none; background: var(--color-surface-muted); border-radius: 14px; padding: 10px 12px; font-family: inherit; font-size: 14px; outline: none; color: var(--color-text); min-width: 0; }
-    .chat-icon-btn { width: 38px; height: 38px; border-radius: 50%; border: none; background: var(--color-surface-muted); cursor: pointer; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .chat-send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--color-brand-gradient); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--shadow-sm); }
+    .chat-composer input[type="text"] {
+      flex: 1;
+      border: 1.5px solid var(--color-border);
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 11px 12px;
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+      color: var(--color-text);
+      min-width: 0;
+    }
+    .chat-composer input[type="text"]:focus { border-color: var(--color-brand-primary); }
+    .chat-icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-surface-muted); cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .chat-send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--color-brand-gradient); color: #fff; cursor: pointer; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--shadow-sm); }
     .chat-send-btn:disabled { opacity: .55; }
 
     /* Action Sheet */
@@ -107,12 +129,45 @@
   let typingTimer = null;
   let lastTypingSent = 0;
 
+  function isAdminUser() {
+    return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
+  }
+
+  function cleanupChatUI() {
+    unsubscribeChannel();
+    const main = document.getElementById("mainContent");
+    const app = document.querySelector(".app-wrap");
+    if (main) main.classList.remove("chat-active");
+    if (app) app.classList.remove("chat-active");
+  }
+
+  function fitChatHeight() {
+    if (!rootRef) return;
+    const room = rootRef.querySelector(".chat-room");
+    if (!room) return;
+    const topbar = document.querySelector(".topbar");
+    const nav = document.querySelector(".bottom-nav");
+    const topH = topbar ? topbar.getBoundingClientRect().height : 60;
+    const navH = nav ? nav.getBoundingClientRect().height : 70;
+    const avail = window.innerHeight - topH - navH - 26;
+    room.style.height = Math.max(340, avail) + "px";
+  }
+
   async function loadProfiles() {
-    const { data } = await ctxRef.sb
-      .from("profiles")
-      .select("id, display_name, avatar_url, role, last_seen_at");
     profilesMap = {};
-    (data || []).forEach((p) => { profilesMap[p.id] = p; });
+    try {
+      const { data, error } = await ctxRef.sb.rpc("get_accessible_profiles");
+      if (error) {
+        // fallback للذات فقط إن لم تشغل SQL بعد
+        const me = ctxRef.state.profile;
+        if (me) profilesMap[me.id] = me;
+        return;
+      }
+      (data || []).forEach((p) => { profilesMap[p.id] = p; });
+    } catch (_) {
+      const me = ctxRef.state.profile;
+      if (me) profilesMap[me.id] = me;
+    }
   }
 
   async function loadConversations() {
@@ -167,12 +222,13 @@
   }
 
   function renderListView(filterTab, searchQuery, showDirectPicker, showGroupPicker) {
-    unsubscribeChannel();
+    cleanupChatUI();
     currentConvId = null;
     messages = [];
     replyTo = null;
     editingMsg = null;
 
+    const admin = isAdminUser();
     const tab = filterTab || "all";
     const q = (searchQuery || "").trim().toLowerCase();
 
@@ -189,10 +245,18 @@
 
     rootRef.innerHTML = `
       <div class="chat-wrap">
-        <div class="chat-top-actions">
-          <button class="btn-primary" id="btnNewDirect">+ محادثة جديدة</button>
-          <button class="btn-secondary" id="btnNewGroup">+ مجموعة</button>
-        </div>
+        ${admin ? `
+          <div class="chat-top-actions">
+            <button class="btn-primary" id="btnNewDirect">+ محادثة جديدة</button>
+            <button class="btn-secondary" id="btnNewGroup">+ مجموعة</button>
+          </div>
+        ` : `
+          <div class="panel" style="padding:12px;">
+            <p style="font-size:12px;color:var(--color-text-muted);margin:0;">
+              المحادثات تظهر هنا عندما تبدأ الإدارة محادثة معك أو تضيفك لمجموعة.
+            </p>
+          </div>
+        `}
 
         <div class="chat-search-box">
           <input id="chatSearchInput" type="text" placeholder="إبحث في المحادثات..." value="${esc(searchQuery || "")}">
@@ -214,9 +278,10 @@
     const pickerArea = rootRef.querySelector("#chatPickerArea");
     const convList = rootRef.querySelector("#chatConvList");
 
+    // قائمة المستخدمين تظهر للمدير فقط
     const otherUsers = Object.values(profilesMap).filter((u) => u.id !== ctxRef.state.user.id);
 
-    if (showDirectPicker) {
+    if (admin && showDirectPicker) {
       pickerArea.innerHTML = `
         <div class="chat-picker-panel">
           <strong style="font-size:13px;">اختر مستخدماً لبدء محادثة:</strong>
@@ -227,7 +292,7 @@
                   <div style="flex:1;font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</div>
                 </div>
               `).join("")
-            : `<p style="font-size:12px;color:var(--color-text-muted);">لا يوجد مستخدمون آخرون بعد. أضف حساب خطيبتك من Supabase ← Authentication ← Users.</p>`
+            : `<p style="font-size:12px;color:var(--color-text-muted);">لا يوجد مستخدمون آخرون بعد.</p>`
           }
           <button class="btn-secondary" id="cancelPicker">إلغاء</button>
         </div>
@@ -244,12 +309,11 @@
       });
     }
 
-    if (showGroupPicker) {
-      let selected = new Set();
+    if (admin && showGroupPicker) {
       pickerArea.innerHTML = `
         <div class="chat-picker-panel">
           <strong style="font-size:13px;">إنشاء مجموعة جديدة:</strong>
-          <input class="input" id="newGroupTitle" placeholder="اسم المجموعة (مثال: عالمنا الصغير)">
+          <input class="input" id="newGroupTitle" placeholder="اسم المجموعة">
           <div style="display:flex;flex-direction:column;gap:6px;">
             ${otherUsers.length
               ? otherUsers.map((u) => `
@@ -258,7 +322,7 @@
                     <span style="font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</span>
                   </label>
                 `).join("")
-              : `<p style="font-size:12px;color:var(--color-text-muted);">أضف مستخدمين أولاً من Supabase Authentication.</p>`
+              : `<p style="font-size:12px;color:var(--color-text-muted);">أضف مستخدمين أولاً.</p>`
             }
           </div>
           <div style="display:flex;gap:8px;">
@@ -280,16 +344,14 @@
     }
 
     if (!list.length) {
-      convList.innerHTML = `<div class="panel" style="text-align:center;"><p style="font-size:13px;color:var(--color-text-muted);">لا توجد محادثات بعد. اضغط "محادثة جديدة" للبدء 💬</p></div>`;
+      convList.innerHTML = `<div class="panel" style="text-align:center;"><p style="font-size:13px;color:var(--color-text-muted);">لا توجد محادثات بعد.</p></div>`;
     } else {
       list.forEach((conv) => {
         const o = getOtherUser(conv);
         const online = o && isRecent(o.last_seen_at, 90);
-        let preview = "";
+        let preview = "ابدأ المحادثة...";
         if (conv.last_message) {
           preview = conv.last_message.body ? conv.last_message.body : "📎 مرفق";
-        } else {
-          preview = "ابدأ المحادثة...";
         }
 
         const item = document.createElement("div");
@@ -314,8 +376,12 @@
       });
     }
 
-    rootRef.querySelector("#btnNewDirect").onclick = () => renderListView(tab, searchQuery, true, false);
-    rootRef.querySelector("#btnNewGroup").onclick = () => renderListView(tab, searchQuery, false, true);
+    if (admin) {
+      const btnNewDirect = rootRef.querySelector("#btnNewDirect");
+      const btnNewGroup = rootRef.querySelector("#btnNewGroup");
+      if (btnNewDirect) btnNewDirect.onclick = () => renderListView(tab, searchQuery, true, false);
+      if (btnNewGroup) btnNewGroup.onclick = () => renderListView(tab, searchQuery, false, true);
+    }
 
     rootRef.querySelectorAll(".chat-tab").forEach((b) => {
       b.onclick = () => renderListView(b.getAttribute("data-tab"), searchQuery, false, false);
@@ -325,7 +391,7 @@
     searchInput.oninput = () => {
       clearTimeout(searchInput._t);
       searchInput._t = setTimeout(() => {
-        renderListView(tab, searchInput.value, showDirectPicker, showGroupPicker);
+        renderListView(tab, searchInput.value, false, false);
       }, 250);
     };
   }
@@ -408,12 +474,9 @@
         `;
       }
 
-      // Reactions
       const reactions = Array.isArray(msg.message_reactions) ? msg.message_reactions : [];
       const grouped = {};
-      reactions.forEach((r) => {
-        grouped[r.emoji] = (grouped[r.emoji] || 0) + 1;
-      });
+      reactions.forEach((r) => { grouped[r.emoji] = (grouped[r.emoji] || 0) + 1; });
       const reactionKeys = Object.keys(grouped);
       let reactionsHtml = "";
       if (reactionKeys.length) {
@@ -429,9 +492,7 @@
       `;
 
       const bubble = row.querySelector(".chat-bubble");
-      if (bubble) {
-        bubble.onclick = () => openMessageSheet(msg);
-      }
+      if (bubble) bubble.onclick = () => openMessageSheet(msg);
 
       row.querySelectorAll(".chat-react-pill").forEach((btn) => {
         btn.onclick = async (e) => {
@@ -469,7 +530,6 @@
 
   function openMessageSheet(msg) {
     if (msg.deleted_at) return;
-
     const overlay = document.createElement("div");
     overlay.className = "chat-overlay";
     const isMe = msg.sender_id === ctxRef.state.user.id;
@@ -586,17 +646,13 @@
     ch.on(
       "postgres_changes",
       { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId },
-      async () => {
-        await refreshMessages();
-      }
+      async () => { await refreshMessages(); }
     );
 
     ch.on(
       "postgres_changes",
       { event: "*", schema: "public", table: "message_reactions" },
-      async () => {
-        await refreshMessages();
-      }
+      async () => { await refreshMessages(); }
     );
 
     ch.on("broadcast", { event: "typing" }, (payload) => {
@@ -607,9 +663,7 @@
         sub.textContent = "يكتب الآن...";
         sub.style.color = "var(--color-brand-primary)";
         clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => {
-          updateRoomSub();
-        }, 2500);
+        typingTimer = setTimeout(() => { updateRoomSub(); }, 2500);
       }
     });
 
@@ -641,7 +695,6 @@
   async function sendMessage(text, file) {
     if (!currentConvId) return;
     const body = (text || "").trim();
-
     if (!file && !body && !editingMsg) return;
 
     try {
@@ -732,6 +785,11 @@
     const conv = conversations.find((c) => c.conversation_id === convId);
     messages = await loadMessages(convId);
 
+    const mainEl = document.getElementById("mainContent");
+    const appEl = document.querySelector(".app-wrap");
+    if (mainEl) mainEl.classList.add("chat-active");
+    if (appEl) appEl.classList.add("chat-active");
+
     rootRef.innerHTML = `
       <div class="chat-room">
         <div class="chat-room-header">
@@ -752,15 +810,19 @@
           <div class="chat-composer">
             <input type="file" id="chatFileInput" style="display:none;" accept="image/*,video/*,audio/*,.pdf">
             <button class="chat-icon-btn" id="chatAttachBtn" title="إرفاق">📎</button>
-            <input type="text" id="chatTextInput" placeholder="اكتب رسالة...">
+            <input type="text" id="chatTextInput" placeholder="اكتب رسالتك هنا...">
             <button class="chat-send-btn" id="chatSendBtn" title="إرسال">➤</button>
           </div>
         </div>
       </div>
     `;
 
+    fitChatHeight();
+    setTimeout(fitChatHeight, 150);
+    window.scrollTo(0, 0);
+
     rootRef.querySelector("#chatBackBtn").onclick = async () => {
-      unsubscribeChannel();
+      cleanupChatUI();
       await loadConversations();
       renderListView("all", "", false, false);
     };
@@ -805,7 +867,12 @@
     subscribeRealtime(convId);
   }
 
+  window.addEventListener("resize", fitChatHeight);
+
   window.ChatPro = {
+    cleanup() {
+      cleanupChatUI();
+    },
     async render(container, ctx) {
       rootRef = container;
       ctxRef = ctx;
