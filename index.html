@@ -4,11 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ChatPro — Our World</title>
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
 
-  <!-- شاشة الدخول / إنشاء حساب / استعادة كلمة المرور -->
   <div id="authView" class="auth-wrap">
     <div class="phone-shell">
       <div class="logo-area">
@@ -26,10 +25,9 @@
         <p id="authTagline">Our World Together 💗</p>
       </div>
 
-      <!-- رسالة الخطأ / النجاح -->
       <div id="authError" class="auth-error hidden"></div>
 
-      <!-- 1) نموذج تسجيل الدخول -->
+      <!-- 1) تسجيل الدخول -->
       <div id="loginPanel">
         <div class="auth-welcome">
           <h2 data-i18n="login.title">مرحباً بك مجدداً</h2>
@@ -67,7 +65,7 @@
         </p>
       </div>
 
-      <!-- 2) نموذج إنشاء حساب جديد -->
+      <!-- 2) إنشاء حساب جديد -->
       <div id="signupPanel" class="hidden">
         <div class="auth-welcome">
           <h2>إنشاء حساب جديد</h2>
@@ -106,7 +104,7 @@
         </p>
       </div>
 
-      <!-- 3) نموذج استعادة كلمة المرور -->
+      <!-- 3) استعادة كلمة المرور -->
       <div id="forgotPanel" class="hidden">
         <div class="auth-welcome">
           <h2>استعادة كلمة المرور</h2>
@@ -170,9 +168,81 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js"></script>
-  <script src="js/cloudinary.js"></script>
-  <script src="js/chat.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/cloudinary.js?v=5"></script>
+  <script src="js/chat.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
+
+  <!-- سكربت احتياطي مدمج: يعمل حتى لو كان app.js قديماً في الكاش -->
+  <script>
+  (function () {
+    function setPanel(name) {
+      var ids = { login: "loginPanel", signup: "signupPanel", forgot: "forgotPanel" };
+      Object.keys(ids).forEach(function (k) {
+        var el = document.getElementById(ids[k]);
+        if (el) el.classList.toggle("hidden", k !== name);
+      });
+      var err = document.getElementById("authError");
+      if (err) { err.classList.add("hidden"); err.textContent = ""; }
+    }
+
+    document.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a") : null;
+      if (!a) return;
+      if (a.id === "showSignupLink") { e.preventDefault(); setPanel("signup"); }
+      else if (a.id === "showForgotLink") { e.preventDefault(); setPanel("forgot"); }
+      else if (a.id === "backToLoginLink1" || a.id === "backToLoginLink2") { e.preventDefault(); setPanel("login"); }
+    });
+
+    document.addEventListener("submit", async function (e) {
+      if (!e.target || e.target.id !== "signupForm") return;
+      var form = e.target;
+      if (form.onsubmit) return; // app.js الجديد موجود وتولى الربط
+      e.preventDefault();
+
+      var errBox = document.getElementById("authError");
+      function show(msg, ok) {
+        if (!errBox) return;
+        errBox.textContent = msg;
+        errBox.classList.remove("hidden");
+        errBox.style.background = ok ? "#d1fae5" : "#fee2e2";
+        errBox.style.color = ok ? "#065f46" : "#991b1b";
+      }
+
+      var name = (document.getElementById("signupName") || {}).value || "";
+      var email = ((document.getElementById("signupEmail") || {}).value || "").trim();
+      var pass = (document.getElementById("signupPassword") || {}).value || "";
+      var confirm = (document.getElementById("signupConfirm") || {}).value || "";
+
+      if (pass.length < 6) return show("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+      if (pass !== confirm) return show("كلمتا المرور غير متطابقتين");
+
+      var btn = document.getElementById("signupBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "جاري الإنشاء..."; }
+
+      try {
+        var sb = window.supabase.createClient(window.APP_CONFIG.supabase.url, window.APP_CONFIG.supabase.key);
+        var res = await sb.auth.signUp({
+          email: email,
+          password: pass,
+          options: { data: { display_name: name } }
+        });
+        if (res.error) throw res.error;
+
+        if (res.data && res.data.session) {
+          show("تم إنشاء الحساب بنجاح! جاري الدخول...", true);
+          setTimeout(function () { location.reload(); }, 900);
+        } else {
+          show("تم إنشاء الحساب! يمكنك تسجيل الدخول الآن.", true);
+          setPanel("login");
+          if (btn) { btn.disabled = false; btn.textContent = "إنشاء الحساب"; }
+        }
+      } catch (err) {
+        show("فشل إنشاء الحساب: " + (err.message || err));
+        if (btn) { btn.disabled = false; btn.textContent = "إنشاء الحساب"; }
+      }
+    });
+  })();
+  </script>
 </body>
 </html>
