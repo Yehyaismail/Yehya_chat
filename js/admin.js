@@ -16,9 +16,10 @@
       container.innerHTML = `
         <div class="tabs">
           <button class="tab-btn ${tab === "strings" ? "active" : ""}" data-tab="strings">النصوص</button>
-          <button class="tab-btn ${tab === "tokens" ? "active" : ""}" data-tab="tokens">الألوان والثيم</button>
+          <button class="tab-btn ${tab === "tokens" ? "active" : ""}" data-tab="tokens">الألوان</button>
           <button class="tab-btn ${tab === "sections" ? "active" : ""}" data-tab="sections">الأقسام</button>
           <button class="tab-btn ${tab === "branding" ? "active" : ""}" data-tab="branding">الهوية</button>
+          <button class="tab-btn ${tab === "permissions" ? "active" : ""}" data-tab="permissions">الصلاحيات</button>
         </div>
         <div id="adminBody"></div>
       `;
@@ -41,7 +42,7 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;"><small>${item.key}</small>
+            <div style="flex:1;min-width:0;"><small>${item.key}</small>
             <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-key="${item.key}"></div>
             <button class="btn-secondary save-string" data-key="${item.key}">حفظ</button>
           `;
@@ -69,7 +70,7 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;"><small>${item.token_name}</small>
+            <div style="flex:1;min-width:0;"><small>${item.token_name}</small>
             <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-token="${item.token_name}"></div>
             <button class="btn-secondary save-token" data-token="${item.token_name}">حفظ</button>
           `;
@@ -98,7 +99,7 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;"><strong>${sec.icon || ""} ${title}</strong><small>${sec.id}</small></div>
+            <div style="flex:1;min-width:0;"><strong>${sec.icon || ""} ${title}</strong><small>${sec.id}</small></div>
             <label style="font-size:12px;display:flex;align-items:center;gap:4px;">
               <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${sec.id}"> مفعّل
             </label>
@@ -145,6 +146,105 @@
           applyTokens();
           toast("تم حفظ الهوية ✅");
         };
+      }
+
+      if (tab === "permissions") {
+        const [permsRes, rolesRes, usersRes] = await Promise.all([
+          sb.from("permissions").select("*").order("id"),
+          sb.from("roles").select("*"),
+          sb.from("profiles").select("id, display_name, role").order("created_at")
+        ]);
+
+        const perms = permsRes.data || [];
+        const roles = rolesRes.data || [];
+        const users = usersRes.data || [];
+        const memberRole = roles.find((r) => r.name === "member");
+        const rolePermsRes = memberRole
+          ? await sb.from("role_permissions").select("permission_id").eq("role_id", memberRole.id)
+          : { data: [] };
+        const memberPermSet = new Set((rolePermsRes.data || []).map((x) => x.permission_id));
+
+        body.innerHTML = `
+          <div class="panel">
+            <h3>صلاحيات المستخدمين (دور العضو)</h3>
+            <p style="font-size:12px;color:var(--color-text-muted);margin-bottom:10px;">
+              أنت كمدير تملك كل الصلاحيات دائماً. من هنا تمنح أو تسحب الصلاحيات لبقية المستخدمين (دور member). أي تغيير يُطبق فوراً في قاعدة البيانات (RLS) والواجهة.
+            </p>
+            <div id="permGroups"></div>
+          </div>
+          <div class="panel">
+            <h3>أدوار المستخدمين</h3>
+            <div id="usersRolesList"></div>
+          </div>
+        `;
+
+        const groupsEl = body.querySelector("#permGroups");
+        const bySec = {};
+        perms.forEach((p) => {
+          const sec = p.section_id || "general";
+          if (!bySec[sec]) bySec[sec] = [];
+          bySec[sec].push(p);
+        });
+
+        Object.keys(bySec).forEach((secId) => {
+          const secTitle = secId === "general" ? "عام" : (state.strings["section." + secId] || secId);
+          const groupDiv = document.createElement("div");
+          groupDiv.style.cssText = "border:1px solid var(--color-border);border-radius:14px;padding:10px;margin-bottom:10px;background:var(--color-surface-muted);";
+          groupDiv.innerHTML = `<strong style="display:block;font-size:13px;margin-bottom:6px;">${secTitle}</strong>`;
+          bySec[secId].forEach((p) => {
+            const row = document.createElement("label");
+            row.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;cursor:pointer;";
+            const checked = memberPermSet.has(p.id) ? "checked" : "";
+            row.innerHTML = `
+              <input type="checkbox" ${checked} data-perm="${p.id}" style="width:17px;height:17px;accent-color:var(--color-brand-primary);">
+              <span>${p.description || p.id} <small style="color:var(--color-text-muted);">(${p.id})</small></span>
+            `;
+            groupDiv.appendChild(row);
+          });
+          groupsEl.appendChild(groupDiv);
+        });
+
+        groupsEl.querySelectorAll("input[data-perm]").forEach((chk) => {
+          chk.onchange = async () => {
+            if (!memberRole) return;
+            const permId = chk.getAttribute("data-perm");
+            if (chk.checked) {
+              await sb.from("role_permissions").insert({ role_id: memberRole.id, permission_id: permId });
+            } else {
+              await sb.from("role_permissions").delete().eq("role_id", memberRole.id).eq("permission_id", permId);
+            }
+            toast(chk.checked ? "تم منح الصلاحية ✅" : "تم سحب الصلاحية");
+          };
+        });
+
+        const usersList = body.querySelector("#usersRolesList");
+        users.forEach((u) => {
+          const isSelf = u.id === state.user.id;
+          const div = document.createElement("div");
+          div.className = "list-row";
+          div.innerHTML = `
+            <div style="flex:1;min-width:0;">
+              <strong>${u.display_name || "مستخدم"}</strong>
+              <small>${u.id}</small>
+            </div>
+            <select class="input" style="width:auto;margin:0;padding:6px 10px;" ${isSelf ? "disabled" : ""} data-user-role="${u.id}">
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>مدير</option>
+              <option value="member" ${u.role === "member" ? "selected" : ""}>عضو</option>
+              <option value="guest" ${u.role === "guest" ? "selected" : ""}>زائر (عرض فقط)</option>
+            </select>
+          `;
+          usersList.appendChild(div);
+        });
+
+        usersList.querySelectorAll("select[data-user-role]").forEach((sel) => {
+          sel.onchange = async () => {
+            const uid = sel.getAttribute("data-user-role");
+            const role = sel.value;
+            const { error } = await sb.from("profiles").update({ role }).eq("id", uid);
+            if (error) { toast("خطأ: " + error.message); return; }
+            toast("تم تحديث دور المستخدم ✅");
+          };
+        });
       }
     }
   };
