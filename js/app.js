@@ -141,7 +141,10 @@
       grid.appendChild(card);
     });
   }
-
+if (sec.id === "chat" && window.ChatPro) {
+      window.ChatPro.render($("#mainContent"), { sb, state, toast, switchView });
+      return;
+    }
   async function openSection(sec) {
     if (sec.id === "admin") {
       switchView("admin");
