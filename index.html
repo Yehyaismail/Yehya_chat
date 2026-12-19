@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatPro — Our World</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+  <!-- شاشة الدخول -->
+  <div id="authView" class="auth-wrap">
+    <div class="phone-shell">
+      <div class="logo-area">
+        <svg viewBox="0 0 64 64" fill="none">
+          <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#c084fc"/>
+              <stop offset="100%" stop-color="#ec4899"/>
+            </linearGradient>
+          </defs>
+          <path d="M32 56s-2-1-4-2.5C16 46 6 37 6 25c0-7 5.5-12 12-12 4 0 7.5 2 10 5 2.5-3 6-5 10-5 6.5 0 12 5 12 12 0 12-10 21-22 28.5-2 1.5-4 2.5-4 2.5z"
+                stroke="url(#lg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 data-i18n="common.app_name">ChatPro</h1>
+        <p id="authTagline">Our World Together 💗</p>
+      </div>
+
+      <div class="auth-welcome">
+        <h2 data-i18n="login.title">مرحباً بك مجدداً</h2>
+        <p data-i18n="login.subtitle">عدنا لنكمل حكايتنا الجميلة 💗</p>
+      </div>
+
+      <div id="authError" class="auth-error hidden"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <input type="email" id="emailInput" data-i18n-placeholder="login.email" placeholder="البريد الإلكتروني" required autocomplete="email">
+          <span class="icon">✉️</span>
+        </div>
+
+        <div class="field">
+          <input type="password" id="passwordInput" data-i18n-placeholder="login.password" placeholder="كلمة المرور" required autocomplete="current-password">
+          <span class="icon">🔒</span>
+          <button type="button" class="toggle" id="togglePass" aria-label="عرض كلمة المرور">👁️</button>
+        </div>
+
+        <div class="row-between">
+          <label class="remember">
+            <input type="checkbox" id="rememberMe">
+            <span data-i18n="login.remember">تذكرني</span>
+          </label>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn-primary" data-i18n="login.submit">
+          تسجيل الدخول
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- تطبيق المستخدم -->
+  <div id="appView" class="app-wrap hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <h1 id="appName">ChatPro</h1>
+        <span id="appTagline">Our World Together 💗</span>
+      </div>
+      <div class="topbar-user">
+        <button id="adminShortcut" class="btn-secondary hidden">الإدارة</button>
+        <div class="avatar" id="avatarCircle">Y</div>
+      </div>
+    </header>
+
+    <main id="mainContent" class="page-section"></main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-nav="home">
+        <span>🏠</span>
+        <span>الرئيسية</span>
+      </button>
+      <button class="nav-btn" data-nav="admin">
+        <span>⚙️</span>
+        <span>الإدارة</span>
+      </button>
+      <button class="nav-btn" data-nav="media">
+        <span>🖼️</span>
+        <span>الوسائط</span>
+      </button>
+      <button class="nav-btn" data-nav="logout">
+        <span>🚪</span>
+        <span>خروج</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/cloudinary.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
