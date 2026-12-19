@@ -6,12 +6,12 @@
   const style = document.createElement("style");
   style.id = "memories-styles";
   style.textContent = `
-    .mem-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .mem-wrap { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; overflow-x: hidden; }
     .mem-header-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .mem-header-row h2 { font-size: 18px; font-weight: 800; color: var(--color-text); }
+    .mem-header-row h2 { font-size: 18px; font-weight: 800; color: var(--color-text); margin: 0; }
     .mem-add-btn { width: auto; padding: 10px 14px; font-size: 13px; border-radius: 12px; }
     .mem-toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
-    .mem-search { position: relative; flex: 1; min-width: 160px; }
+    .mem-search { position: relative; flex: 1; min-width: 140px; }
     .mem-search input { width: 100%; padding: 10px 36px 10px 12px; border-radius: 14px; border: 1.5px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 14px; outline: none; }
     .mem-search input:focus { border-color: var(--color-brand-primary); }
     .mem-search .s-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); opacity: .6; font-size: 14px; }
@@ -22,32 +22,32 @@
     .mem-tab { padding: 7px 13px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 12px; font-weight: 700; color: var(--color-text-muted); cursor: pointer; white-space: nowrap; }
     .mem-tab.active { background: var(--color-brand-gradient); color: #fff; border-color: transparent; box-shadow: var(--shadow-sm); }
 
-    .mem-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    .mem-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); cursor: pointer; display: flex; flex-direction: column; transition: transform .12s; }
+    .mem-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mem-card { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); cursor: pointer; display: flex; flex-direction: column; transition: transform .12s; }
     .mem-card:active { transform: scale(.99); }
     .mem-card-media { position: relative; width: 100%; aspect-ratio: 1 / 1; background: var(--color-surface-muted); overflow: hidden; }
     .mem-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .mem-card-media .mem-no-img { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 34px; }
-    .mem-fav-btn { position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(255,255,255,0.9); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 15px; box-shadow: var(--shadow-sm); }
-    .mem-card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .mem-fav-btn { position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(255,255,255,0.92); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 15px; box-shadow: var(--shadow-sm); }
+    .mem-fav-static { position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center; font-size: 14px; }
+    .mem-card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .mem-card-title { font-size: 13px; font-weight: 800; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mem-card-date { font-size: 11px; color: var(--color-text-muted); }
     .mem-card-cat { font-size: 10px; color: var(--color-brand-primary); font-weight: 700; }
 
     .mem-timeline { display: flex; flex-direction: column; gap: 12px; position: relative; padding-right: 18px; }
     .mem-timeline::before { content: ""; position: absolute; top: 6px; bottom: 6px; right: 6px; width: 2px; background: var(--color-border); }
-    .mem-tl-item { position: relative; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 12px; box-shadow: var(--shadow-sm); cursor: pointer; display: flex; gap: 12px; align-items: center; }
+    .mem-tl-item { position: relative; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 12px; box-shadow: var(--shadow-sm); cursor: pointer; display: flex; gap: 12px; align-items: center; min-width: 0; }
     .mem-tl-dot { position: absolute; right: -16px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-brand-primary); border: 2px solid #fff; }
     .mem-tl-thumb { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--color-surface-muted); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; overflow: hidden; }
     .mem-tl-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Form */
     .mem-form-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; padding: 16px; box-shadow: var(--shadow-sm); }
     .mem-form-card h3 { font-size: 17px; font-weight: 800; margin-bottom: 12px; }
     .mem-label { display: block; font-size: 12px; font-weight: 700; color: var(--color-text-muted); margin-bottom: 4px; margin-top: 10px; }
     .mem-form-card .input, .mem-form-card select, .mem-form-card textarea { margin-bottom: 4px; }
     .mem-form-card textarea { width: 100%; min-height: 84px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-muted); font-family: inherit; font-size: 14px; color: var(--color-text); resize: vertical; }
-    .mem-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mem-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
     .mem-check-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 14px; font-weight: 600; }
     .mem-check-row input { width: 18px; height: 18px; accent-color: var(--color-brand-primary); }
     .mem-file-preview { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -56,14 +56,13 @@
     .mem-form-actions .btn-primary { flex: 1; padding: 12px; }
     .mem-upload-note { font-size: 12px; color: var(--color-text-muted); margin-top: 6px; }
 
-    /* Detail */
     .mem-detail-cover { width: 100%; max-height: 280px; object-fit: cover; border-radius: 18px; margin-bottom: 12px; background: var(--color-surface-muted); }
     .mem-detail-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; padding: 16px; box-shadow: var(--shadow-sm); margin-bottom: 12px; }
     .mem-detail-title { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
     .mem-detail-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 12px; color: var(--color-text-muted); }
     .mem-chip { background: var(--color-surface-muted); padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--color-brand-primary); }
     .mem-detail-desc { font-size: 14px; color: var(--color-text); white-space: pre-wrap; line-height: 1.7; }
-    .mem-gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .mem-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mem-gallery-item { border-radius: 14px; overflow: hidden; background: var(--color-surface-muted); border: 1px solid var(--color-border); }
     .mem-gallery-item img, .mem-gallery-item video { width: 100%; height: 160px; object-fit: cover; display: block; cursor: pointer; }
     .mem-gallery-item audio { width: 100%; padding: 8px; }
@@ -72,7 +71,6 @@
     .mem-detail-actions .btn-secondary { flex: 1; }
     .mem-detail-actions .btn-danger { flex: 1; background: var(--color-danger); color: #fff; border: none; border-radius: var(--radius-md); font-family: inherit; font-weight: 700; cursor: pointer; }
 
-    /* Lightbox */
     .mem-lightbox { position: fixed; inset: 0; background: rgba(10, 10, 20, 0.9); z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; }
     .mem-lightbox img { max-width: 100%; max-height: 90vh; border-radius: 12px; }
     .mem-lightbox-close { position: absolute; top: 16px; left: 16px; width: 40px; height: 40px; border-radius: 50%; border: none; background: #fff; font-size: 18px; cursor: pointer; }
@@ -97,13 +95,22 @@
   let ctxRef = null;
   let rootRef = null;
   let memoriesList = [];
-  let viewMode = "grid"; // grid | timeline
-  let filterTab = "all"; // all | images | videos | favorites
+  let viewMode = "grid";
+  let filterTab = "all";
   let categoryFilter = "";
   let searchQuery = "";
   let pendingFiles = [];
   let editingMemory = null;
   let currentDetail = null;
+
+  function isAdmin() {
+    return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
+  }
+  function can(perm) {
+    if (isAdmin()) return true;
+    const perms = (ctxRef && ctxRef.state && ctxRef.state.permissions) || [];
+    return perms.includes(perm);
+  }
 
   function getFirstImageUrl(mem) {
     if (mem.cover_url) return mem.cover_url;
@@ -111,12 +118,10 @@
     const found = mm.find((x) => x.media && x.media.resource_type === "image" && x.media.url);
     return found ? found.media.url : null;
   }
-
   function countVideos(mem) {
     const mm = Array.isArray(mem.memory_media) ? mem.memory_media : [];
     return mm.filter((x) => x.media && x.media.resource_type === "video").length;
   }
-
   function countImages(mem) {
     const mm = Array.isArray(mem.memory_media) ? mem.memory_media : [];
     return mm.filter((x) => x.media && x.media.resource_type === "image").length;
@@ -156,13 +161,13 @@
   }
 
   function renderList() {
-    const list = getFilteredList();
+    const canCreate = can("memories.create");
 
     rootRef.innerHTML = `
       <div class="mem-wrap">
         <div class="mem-header-row">
           <h2>📸 ذكرياتنا</h2>
-          <button class="btn-primary mem-add-btn" id="memAddBtn">+ إضافة ذكرى</button>
+          ${canCreate ? `<button class="btn-primary mem-add-btn" id="memAddBtn">+ إضافة ذكرى</button>` : ""}
         </div>
 
         <div class="mem-toolbar">
@@ -192,11 +197,14 @@
       </div>
     `;
 
-    rootRef.querySelector("#memAddBtn").onclick = () => {
-      editingMemory = null;
-      pendingFiles = [];
-      renderForm();
-    };
+    const addBtn = rootRef.querySelector("#memAddBtn");
+    if (addBtn) {
+      addBtn.onclick = () => {
+        editingMemory = null;
+        pendingFiles = [];
+        renderForm();
+      };
+    }
 
     const searchInp = rootRef.querySelector("#memSearchInput");
     searchInp.oninput = () => {
@@ -211,19 +219,11 @@
         renderList();
       };
     });
-
     rootRef.querySelectorAll(".mem-tab[data-tab]").forEach((b) => {
-      b.onclick = () => {
-        filterTab = b.getAttribute("data-tab");
-        renderList();
-      };
+      b.onclick = () => { filterTab = b.getAttribute("data-tab"); renderList(); };
     });
-
     rootRef.querySelectorAll(".mem-tab[data-cat]").forEach((b) => {
-      b.onclick = () => {
-        categoryFilter = b.getAttribute("data-cat");
-        renderList();
-      };
+      b.onclick = () => { categoryFilter = b.getAttribute("data-cat"); renderList(); };
     });
 
     renderListBody();
@@ -233,13 +233,15 @@
     const area = rootRef.querySelector("#memListArea");
     if (!area) return;
     const list = getFilteredList();
+    const canCreate = can("memories.create");
+    const canUpdate = can("memories.update");
 
     if (!list.length) {
       area.innerHTML = `
         <div class="panel" style="text-align:center;padding:28px 16px;">
           <div style="font-size:34px;margin-bottom:8px;">📷</div>
           <p style="font-size:14px;color:var(--color-text-muted);margin:0;">لا توجد ذكريات تطابق البحث بعد.</p>
-          <button class="btn-primary" style="margin-top:14px;width:auto;padding:10px 18px;" id="emptyAddBtn">+ إضافة أول ذكرى</button>
+          ${canCreate ? `<button class="btn-primary" style="margin-top:14px;width:auto;padding:10px 18px;" id="emptyAddBtn">+ إضافة أول ذكرى</button>` : ""}
         </div>
       `;
       const b = area.querySelector("#emptyAddBtn");
@@ -257,7 +259,7 @@
         card.innerHTML = `
           <div class="mem-card-media">
             ${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : `<div class="mem-no-img">📸</div>`}
-            <button class="mem-fav-btn" data-fav="${esc(mem.id)}" title="مفضلة">${mem.is_favorite ? "❤️" : "🤍"}</button>
+            ${canUpdate ? `<button class="mem-fav-btn" data-fav="${esc(mem.id)}" title="مفضلة">${mem.is_favorite ? "❤️" : "🤍"}</button>` : (mem.is_favorite ? `<span class="mem-fav-static">❤️</span>` : "")}
           </div>
           <div class="mem-card-body">
             <div class="mem-card-title">${esc(mem.title)}</div>
@@ -292,7 +294,7 @@
             <div style="font-size:11px;color:var(--color-text-muted);">${esc(fmtDate(mem.memory_date))}${mem.location ? " • " + esc(mem.location) : ""}</div>
             ${mem.description ? `<div style="font-size:12px;color:var(--color-text-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(mem.description)}</div>` : ""}
           </div>
-          <button class="mem-fav-btn" style="position:static;" data-fav="${esc(mem.id)}">${mem.is_favorite ? "❤️" : "🤍"}</button>
+          ${canUpdate ? `<button class="mem-fav-btn" style="position:static;" data-fav="${esc(mem.id)}">${mem.is_favorite ? "❤️" : "🤍"}</button>` : (mem.is_favorite ? `<span style="font-size:15px;">❤️</span>` : "")}
         `;
         item.onclick = (e) => {
           if (e.target && e.target.closest && e.target.closest(".mem-fav-btn")) return;
@@ -310,6 +312,10 @@
   }
 
   async function toggleFavorite(memId) {
+    if (!can("memories.update")) {
+      ctxRef.toast("التعديل متاح للمدير فقط");
+      return;
+    }
     const mem = memoriesList.find((m) => m.id === memId);
     if (!mem) return;
     const newVal = !mem.is_favorite;
@@ -323,10 +329,7 @@
   function openLightbox(url) {
     const box = document.createElement("div");
     box.className = "mem-lightbox";
-    box.innerHTML = `
-      <button class="mem-lightbox-close">✕</button>
-      <img src="${esc(url)}" alt="">
-    `;
+    box.innerHTML = `<button class="mem-lightbox-close">✕</button><img src="${esc(url)}" alt="">`;
     box.onclick = (e) => { if (e.target === box || e.target.classList.contains("mem-lightbox-close")) box.remove(); };
     document.body.appendChild(box);
   }
@@ -335,12 +338,14 @@
     currentDetail = mem;
     const mm = (mem.memory_media || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     const cover = getFirstImageUrl(mem);
+    const canUpdate = can("memories.update");
+    const canDelete = can("memories.delete");
 
     rootRef.innerHTML = `
       <div class="mem-wrap">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <button class="btn-secondary" id="memBackBtn">← رجوع للذكريات</button>
-          <button class="mem-fav-btn" style="position:static;" id="detailFavBtn">${mem.is_favorite ? "❤️" : "🤍"}</button>
+          ${canUpdate ? `<button class="mem-fav-btn" style="position:static;" id="detailFavBtn">${mem.is_favorite ? "❤️" : "🤍"}</button>` : ""}
         </div>
 
         ${cover ? `<img src="${esc(cover)}" class="mem-detail-cover" alt="">` : ""}
@@ -358,10 +363,12 @@
               ${mem.memory_tags.map((t) => `<span class="mem-chip">#${esc(t.tag)}</span>`).join("")}
             </div>
           ` : ""}
-          <div class="mem-detail-actions">
-            <button class="btn-secondary" id="memEditBtn">✏️ تعديل</button>
-            <button class="btn-danger" id="memDeleteBtn">🗑️ حذف</button>
-          </div>
+          ${(canUpdate || canDelete) ? `
+            <div class="mem-detail-actions">
+              ${canUpdate ? `<button class="btn-secondary" id="memEditBtn">✏️ تعديل</button>` : ""}
+              ${canDelete ? `<button class="btn-danger" id="memDeleteBtn">🗑️ حذف</button>` : ""}
+            </div>
+          ` : ""}
         </div>
 
         ${mm.length ? `
@@ -391,26 +398,36 @@
 
     rootRef.querySelector("#memBackBtn").onclick = () => renderList();
 
-    rootRef.querySelector("#detailFavBtn").onclick = async () => {
-      await toggleFavorite(mem.id);
-      const fresh = memoriesList.find((m) => m.id === mem.id) || mem;
-      openDetail(fresh);
-    };
+    const favBtn = rootRef.querySelector("#detailFavBtn");
+    if (favBtn) {
+      favBtn.onclick = async () => {
+        await toggleFavorite(mem.id);
+        const fresh = memoriesList.find((m) => m.id === mem.id) || mem;
+        openDetail(fresh);
+      };
+    }
 
-    rootRef.querySelector("#memEditBtn").onclick = () => {
-      editingMemory = mem;
-      pendingFiles = [];
-      renderForm();
-    };
+    const editBtn = rootRef.querySelector("#memEditBtn");
+    if (editBtn) {
+      editBtn.onclick = () => {
+        editingMemory = mem;
+        pendingFiles = [];
+        renderForm();
+      };
+    }
 
-    rootRef.querySelector("#memDeleteBtn").onclick = async () => {
-      if (!confirm("هل تريد حذف هذه الذكرى نهائياً؟")) return;
-      const { error } = await ctxRef.sb.from("memories").delete().eq("id", mem.id);
-      if (error) { ctxRef.toast("خطأ: " + error.message); return; }
-      ctxRef.toast("تم حذف الذكرى");
-      await loadMemories();
-      renderList();
-    };
+    const delBtn = rootRef.querySelector("#memDeleteBtn");
+    if (delBtn) {
+      delBtn.onclick = async () => {
+        if (!can("memories.delete")) { ctxRef.toast("الحذف للمدير فقط"); return; }
+        if (!confirm("هل تريد حذف هذه الذكرى نهائياً؟")) return;
+        const { error } = await ctxRef.sb.from("memories").delete().eq("id", mem.id);
+        if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+        ctxRef.toast("تم حذف الذكرى");
+        await loadMemories();
+        renderList();
+      };
+    }
 
     rootRef.querySelectorAll("[data-full]").forEach((img) => {
       img.onclick = () => openLightbox(img.getAttribute("data-full"));
@@ -419,6 +436,9 @@
 
   function renderForm() {
     const isEdit = !!editingMemory;
+    if (isEdit && !can("memories.update")) { ctxRef.toast("التعديل للمدير فقط"); return; }
+    if (!isEdit && !can("memories.create")) { ctxRef.toast("الإضافة للمدير فقط"); return; }
+
     const m = editingMemory || {
       title: "",
       description: "",
@@ -492,10 +512,7 @@
     const preview = rootRef.querySelector("#memFilePreview");
     fileInput.onchange = () => {
       pendingFiles = Array.from(fileInput.files || []);
-      if (!pendingFiles.length) {
-        preview.innerHTML = "";
-        return;
-      }
+      if (!pendingFiles.length) { preview.innerHTML = ""; return; }
       preview.innerHTML = pendingFiles.map((f) => `
         <div class="mem-file-item">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</span>
@@ -524,10 +541,6 @@
       try {
         let memoryId = editingMemory ? editingMemory.id : null;
         let firstUploadedImage = null;
-
-        if (pendingFiles.length) {
-          saveBtn.textContent = "جاري رفع الوسائط...";
-        }
 
         if (!memoryId) {
           const { data, error } = await ctxRef.sb
@@ -560,7 +573,6 @@
           if (error) throw error;
         }
 
-        // رفع الملفات الجديدة
         const existingOrderBase = editingMemory && Array.isArray(editingMemory.memory_media) ? editingMemory.memory_media.length : 0;
         for (let i = 0; i < pendingFiles.length; i++) {
           const file = pendingFiles[i];
@@ -603,7 +615,6 @@
           await ctxRef.sb.from("memories").update({ cover_url: firstUploadedImage }).eq("id", memoryId);
         }
 
-        // تحديث الوسوم
         await ctxRef.sb.from("memory_tags").delete().eq("memory_id", memoryId);
         const tags = tagsRaw.split(",").map((t) => t.trim()).filter(Boolean);
         if (tags.length) {
