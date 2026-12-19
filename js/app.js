@@ -1,4 +1,4 @@
-(function () {
+ (function () {
   "use strict";
 
   window.__AUTH_BOUND__ = false;
@@ -55,16 +55,13 @@
     if (d) { d.classList.add("open"); d.setAttribute("aria-hidden", "false"); }
     if (o) o.classList.remove("hidden");
   }
-
   function closeDrawer() {
     const d = $("#sideDrawer"), o = $("#drawerOverlay");
     if (d) { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }
     if (o) o.classList.add("hidden");
   }
 
-  function tokenToCssVar(name) {
-    return "--" + name.replace(/[._]/g, "-");
-  }
+  function tokenToCssVar(name) { return "--" + name.replace(/[._]/g, "-"); }
 
   function applyTokens() {
     const root = document.documentElement;
@@ -112,13 +109,46 @@
       state.sections = sectionsRes.data || [];
       applyTokens();
       applyStrings();
-    } catch (e) {
-      console.error("loadDynamicData", e);
-    }
+    } catch (e) { console.error("loadDynamicData", e); }
+  }
+
+  async function registerDevice() {
+    if (!state.user) return;
+    try {
+      await sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", state.user.id);
+      let ip = null;
+      try {
+        const r = await fetch("https://api.ipify.org?format=json");
+        if (r.ok) { const j = await r.json(); ip = j.ip || null; }
+      } catch (_) {}
+      const ua = navigator.userAgent || "";
+      let device = "desktop";
+      if (/iPad|Tablet/i.test(ua)) device = "tablet";
+      else if (/Mobi|Android|iPhone|iPod/i.test(ua)) device = "mobile";
+      let browser = "Unknown";
+      if (/Edg\//.test(ua)) browser = "Edge";
+      else if (/OPR\//.test(ua)) browser = "Opera";
+      else if (/Chrome\//.test(ua)) browser = "Chrome";
+      else if (/Firefox\//.test(ua)) browser = "Firefox";
+      else if (/Safari\//.test(ua)) browser = "Safari";
+      let os = "Unknown";
+      if (/Windows/.test(ua)) os = "Windows";
+      else if (/Mac OS X/.test(ua)) os = "macOS";
+      else if (/Android/.test(ua)) os = "Android";
+      else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
+      else if (/Linux/.test(ua)) os = "Linux";
+      await sb.rpc("register_device", {
+        p_ip: ip,
+        p_device_type: device,
+        p_browser: browser,
+        p_os: os,
+        p_user_agent: ua
+      });
+    } catch (e) { console.warn("registerDevice failed", e); }
   }
 
   async function loadProfile() {
-    if (!state.user) return;
+    if (!state.user) return false;
     try {
       let { data } = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
       if (!data) {
@@ -126,19 +156,23 @@
         const inserted = await sb.from("profiles").insert({ id: state.user.id, display_name: metaName, role: "member" }).select().maybeSingle();
         data = inserted.data || { id: state.user.id, display_name: metaName, role: "member" };
       }
+
+      if (data.is_banned || data.is_deleted) {
+        try { await sb.auth.signOut(); } catch (_) {}
+        state.user = null;
+        state.profile = null;
+        showAuth();
+        showAuthMessage("تم إيقاف حسابك أو حذفه من قبل الإدارة.");
+        return false;
+      }
+
       state.profile = data;
 
-      // تحميل صلاحيات المستخدم الحالي
       try {
         const permRes = await sb.rpc("get_my_permissions");
         state.permissions = Array.isArray(permRes.data) ? permRes.data : [];
-      } catch (_) {
-        state.permissions = [];
-      }
-      if (data.role === "admin" && state.permissions.length === 0) {
-        // للمدير: نعتبر كل الصلاحيات متاحة في الواجهة حتى لو لم تُحمّل
-        state.permissions = ["*"];
-      }
+      } catch (_) { state.permissions = []; }
+      if (data.role === "admin" && state.permissions.length === 0) state.permissions = ["*"];
 
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
       if ($("#avatarCircle")) $("#avatarCircle").textContent = initial;
@@ -148,23 +182,19 @@
 
       const isAdmin = data.role === "admin";
       $$(".admin-only").forEach((el) => el.classList.toggle("hidden", !isAdmin));
+      return true;
     } catch (e) {
       console.error("loadProfile", e);
+      return false;
     }
   }
 
-  function sectionTitle(sec) {
-    return state.strings[sec.title_key] || sec.id;
-  }
-
+  function sectionTitle(sec) { return state.strings[sec.title_key] || sec.id; }
   function can(perm) {
     if (state.profile && state.profile.role === "admin") return true;
     return (state.permissions || []).includes(perm) || (state.permissions || []).includes("*");
   }
-
-  function getCtx() {
-    return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
-  }
+  function getCtx() { return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can }; }
 
   function renderHome() {
     const branding = state.settings.branding || {};
@@ -196,14 +226,9 @@
     if (sec.id === "memories" && window.MemoriesPro) { window.MemoriesPro.render($("#mainContent"), getCtx()); return; }
 
     const tableMap = {
-      calendar: "calendar_events",
-      story: "story_chapters",
-      special_dates: "special_dates",
-      time_capsule: "time_capsules",
-      surprise: "surprises",
-      future: "future_goals",
-      daily: "daily_messages",
-      shared: "shared_notes"
+      calendar: "calendar_events", story: "story_chapters", special_dates: "special_dates",
+      time_capsule: "time_capsules", surprise: "surprises", future: "future_goals",
+      daily: "daily_messages", shared: "shared_notes"
     };
     const table = tableMap[sec.id];
     let rows = [];
@@ -215,9 +240,7 @@
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
         <h3>${sec.icon || ""} ${sectionTitle(sec)}</h3>
-        <p style="font-size:13px;color:var(--color-text-muted);margin-bottom:10px;">
-          متصل بقاعدة البيانات (${rows.length} عنصر).
-        </p>
+        <p style="font-size:13px;color:var(--color-text-muted);margin-bottom:10px;">متصل بقاعدة البيانات (${rows.length} عنصر).</p>
         <pre style="font-size:12px;overflow:auto;max-height:260px;background:var(--color-surface-muted);padding:10px;border-radius:8px;">${JSON.stringify(rows, null, 2)}</pre>
       </div>
     `;
@@ -234,11 +257,13 @@
     if (appEl) appEl.classList.remove("chat-active");
     if (window.ChatPro && window.ChatPro.cleanup) window.ChatPro.cleanup();
     if (window.MemoriesPro && window.MemoriesPro.cleanup) window.MemoriesPro.cleanup();
+    if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
 
     $$(".drawer-item").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
 
     if (view === "home") renderHome();
     if (view === "media" && window.MediaPro) window.MediaPro.render($("#mainContent"), getCtx());
+    if (view === "stats" && window.AdminStatsPro) window.AdminStatsPro.render($("#mainContent"), getCtx());
     if (view === "admin" && window.AdminPro) window.AdminPro.render($("#mainContent"), getCtx());
     if (view === "logout") sb.auth.signOut();
   }
@@ -265,7 +290,6 @@
   if (closeBtn) closeBtn.onclick = closeDrawer;
   const overlay = $("#drawerOverlay");
   if (overlay) overlay.onclick = closeDrawer;
-
   $$(".drawer-item").forEach((b) => { b.onclick = () => switchView(b.getAttribute("data-nav")); });
 
   const togglePass = $("#togglePass");
@@ -289,8 +313,10 @@
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
         state.user = data.user;
-        await loadProfile();
+        const ok = await loadProfile();
+        if (!ok) return;
         await enterApp();
+        registerDevice();
       } catch (err) {
         showAuthMessage("فشل تسجيل الدخول: " + (err.message || err));
       } finally {
@@ -323,9 +349,11 @@
         }
         if (!session || !user) throw new Error("لم يتم إنشاء جلسة دخول.");
         state.user = user;
-        await loadProfile();
+        const ok = await loadProfile();
+        if (!ok) return;
         toast("تم إنشاء الحساب والدخول بنجاح 🎉");
         await enterApp();
+        registerDevice();
       } catch (err) {
         showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
       } finally {
@@ -358,7 +386,12 @@
   sb.auth.onAuthStateChange((_event, session) => {
     if (session && session.user) {
       state.user = session.user;
-      setTimeout(async () => { await loadProfile(); await enterApp(); }, 0);
+      setTimeout(async () => {
+        const ok = await loadProfile();
+        if (!ok) return;
+        await enterApp();
+        registerDevice();
+      }, 0);
     } else {
       state.user = null; state.profile = null; state.permissions = [];
       setTimeout(() => showAuth(), 0);
@@ -371,13 +404,14 @@
       const { data } = await sb.auth.getSession();
       if (data && data.session && data.session.user) {
         state.user = data.session.user;
-        await loadProfile();
-        await enterApp();
+        const ok = await loadProfile();
+        if (ok) {
+          await enterApp();
+          registerDevice();
+        }
       } else {
         showAuth();
       }
-    } catch (_) {
-      showAuth();
-    }
+    } catch (_) { showAuth(); }
   })();
 })();
