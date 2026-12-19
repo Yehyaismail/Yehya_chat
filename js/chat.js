@@ -6,6 +6,7 @@
   const style = document.createElement("style");
   style.id = "chatpro-styles";
   style.textContent = `
+    /* تنسيقات صفحة المحادثات والقائمة */
     .chat-wrap { display: flex; flex-direction: column; gap: 12px; }
     .chat-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .chat-top-actions .btn-primary { width: auto; flex: 1; padding: 10px 12px; font-size: 13px; }
@@ -28,15 +29,44 @@
     .chat-conv-time { font-size: 10px; color: var(--color-text-muted); }
     .chat-badge { background: var(--color-brand-primary); color: #fff; font-size: 10px; font-weight: 800; min-width: 19px; height: 19px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
 
-    /* Room */
-    #mainContent.chat-active { padding: 8px 10px 0; }
-    .app-wrap.chat-active { padding-bottom: 70px; }
-    .chat-room { display: flex; flex-direction: column; min-height: 320px; }
-    .chat-room-header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; margin-bottom: 8px; box-shadow: var(--shadow-sm); flex-shrink: 0; }
-    .chat-back { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--color-text); padding: 4px 6px; }
+    /* غرفة المحادثة: تملأ الشاشة بالكامل بين الهيدر والأسفل */
+    #appView.chat-active {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+    #mainContent.chat-active {
+      flex: 1;
+      min-height: 0;
+      height: auto;
+      max-height: none;
+      overflow: hidden;
+      padding: 8px 10px 8px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chat-room {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      width: 100%;
+    }
+    .chat-room-header {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      background: var(--color-surface); border: 1px solid var(--color-border);
+      border-radius: 16px; margin-bottom: 8px; flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+    .chat-back { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--color-text); padding: 4px 8px; }
     .chat-room-title { font-size: 15px; font-weight: 800; }
     .chat-room-sub { font-size: 11px; color: var(--color-success); }
-    .chat-messages { flex: 1; overflow-y: auto; padding: 10px 4px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+    .chat-messages {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 10px 4px;
+      display: flex; flex-direction: column; gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
     .chat-msg-row { display: flex; flex-direction: column; align-self: flex-start; max-width: 86%; }
     .chat-msg-row.me { align-self: flex-end; align-items: flex-end; }
     .chat-sender-name { font-size: 10px; color: var(--color-text-muted); margin-bottom: 3px; padding: 0 4px; }
@@ -53,7 +83,7 @@
     .chat-react-pill { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
     .chat-msg-row.me .chat-react-pill { background: rgba(255,255,255,.9); color: #1e1b4b; }
 
-    /* Composer - ثابت وواضح دائماً */
+    /* صندوق كتابة الرسائل الثابت والواضح */
     .chat-composer-wrap {
       flex-shrink: 0;
       background: var(--color-surface);
@@ -62,6 +92,7 @@
       padding: 8px;
       box-shadow: 0 -4px 18px rgba(124, 58, 237, 0.12);
       margin-top: 6px;
+      margin-bottom: 4px;
     }
     .chat-banner { display: flex; align-items: center; justify-content: space-between; background: var(--color-surface-muted); padding: 6px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
     .chat-banner button { background: none; border: none; cursor: pointer; font-weight: 700; color: var(--color-danger); }
@@ -83,8 +114,8 @@
     .chat-send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--color-brand-gradient); color: #fff; cursor: pointer; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--shadow-sm); }
     .chat-send-btn:disabled { opacity: .55; }
 
-    /* Action Sheet */
-    .chat-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
+    /* القوائم المنبثقة */
+    .chat-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
     .chat-sheet { background: var(--color-surface); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .chat-sheet h4 { font-size: 14px; margin-bottom: 4px; text-align: center; color: var(--color-text-muted); }
     .chat-sheet-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--color-surface-muted); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--color-text); text-align: center; }
@@ -136,21 +167,13 @@
   function cleanupChatUI() {
     unsubscribeChannel();
     const main = document.getElementById("mainContent");
-    const app = document.querySelector(".app-wrap");
+    const app = document.querySelector(".app-wrap") || document.getElementById("appView");
     if (main) main.classList.remove("chat-active");
     if (app) app.classList.remove("chat-active");
   }
 
   function fitChatHeight() {
-    if (!rootRef) return;
-    const room = rootRef.querySelector(".chat-room");
-    if (!room) return;
-    const topbar = document.querySelector(".topbar");
-    const nav = document.querySelector(".bottom-nav");
-    const topH = topbar ? topbar.getBoundingClientRect().height : 60;
-    const navH = nav ? nav.getBoundingClientRect().height : 70;
-    const avail = window.innerHeight - topH - navH - 26;
-    room.style.height = Math.max(340, avail) + "px";
+    // يتم ضبط الارتفاع تلقائياً بـ CSS (flex + 100dvh)
   }
 
   async function loadProfiles() {
@@ -158,7 +181,6 @@
     try {
       const { data, error } = await ctxRef.sb.rpc("get_accessible_profiles");
       if (error) {
-        // fallback للذات فقط إن لم تشغل SQL بعد
         const me = ctxRef.state.profile;
         if (me) profilesMap[me.id] = me;
         return;
@@ -278,7 +300,6 @@
     const pickerArea = rootRef.querySelector("#chatPickerArea");
     const convList = rootRef.querySelector("#chatConvList");
 
-    // قائمة المستخدمين تظهر للمدير فقط
     const otherUsers = Object.values(profilesMap).filter((u) => u.id !== ctxRef.state.user.id);
 
     if (admin && showDirectPicker) {
@@ -786,7 +807,7 @@
     messages = await loadMessages(convId);
 
     const mainEl = document.getElementById("mainContent");
-    const appEl = document.querySelector(".app-wrap");
+    const appEl = document.querySelector(".app-wrap") || document.getElementById("appView");
     if (mainEl) mainEl.classList.add("chat-active");
     if (appEl) appEl.classList.add("chat-active");
 
@@ -816,10 +837,6 @@
         </div>
       </div>
     `;
-
-    fitChatHeight();
-    setTimeout(fitChatHeight, 150);
-    window.scrollTo(0, 0);
 
     rootRef.querySelector("#chatBackBtn").onclick = async () => {
       cleanupChatUI();
