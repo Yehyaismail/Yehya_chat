@@ -10,11 +10,13 @@
   const state = {
     user: null,
     profile: null,
+    permissions: [],
     settings: {},
     strings: {},
     tokens: {},
     sections: [],
     currentView: "home",
+    adminTab: "strings",
     entering: false
   };
 
@@ -125,11 +127,25 @@
         data = inserted.data || { id: state.user.id, display_name: metaName, role: "member" };
       }
       state.profile = data;
+
+      // تحميل صلاحيات المستخدم الحالي
+      try {
+        const permRes = await sb.rpc("get_my_permissions");
+        state.permissions = Array.isArray(permRes.data) ? permRes.data : [];
+      } catch (_) {
+        state.permissions = [];
+      }
+      if (data.role === "admin" && state.permissions.length === 0) {
+        // للمدير: نعتبر كل الصلاحيات متاحة في الواجهة حتى لو لم تُحمّل
+        state.permissions = ["*"];
+      }
+
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
       if ($("#avatarCircle")) $("#avatarCircle").textContent = initial;
       if ($("#drawerAvatar")) $("#drawerAvatar").textContent = initial;
       if ($("#drawerUsername")) $("#drawerUsername").textContent = data.display_name || state.user.email;
       if ($("#drawerRole")) $("#drawerRole").textContent = data.role === "admin" ? "مدير النظام" : "عضو";
+
       const isAdmin = data.role === "admin";
       $$(".admin-only").forEach((el) => el.classList.toggle("hidden", !isAdmin));
     } catch (e) {
@@ -141,8 +157,13 @@
     return state.strings[sec.title_key] || sec.id;
   }
 
+  function can(perm) {
+    if (state.profile && state.profile.role === "admin") return true;
+    return (state.permissions || []).includes(perm) || (state.permissions || []).includes("*");
+  }
+
   function getCtx() {
-    return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings };
+    return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
   function renderHome() {
@@ -238,7 +259,6 @@
     showAuthPanel("login");
   }
 
-  // الأحداث
   const openBtn = $("#openDrawerBtn");
   if (openBtn) openBtn.onclick = openDrawer;
   const closeBtn = $("#closeDrawerBtn");
@@ -273,91 +293,3 @@
         await enterApp();
       } catch (err) {
         showAuthMessage("فشل تسجيل الدخول: " + (err.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-
-  const signupForm = $("#signupForm");
-  if (signupForm) {
-    signupForm.onsubmit = async (e) => {
-      e.preventDefault();
-      showAuthMessage("");
-      const btn = $("#signupBtn");
-      btn.disabled = true;
-      const displayName = $("#signupName").value.trim();
-      const email = $("#signupEmail").value.trim();
-      const password = $("#signupPassword").value;
-      const confirm = $("#signupConfirm").value;
-      try {
-        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
-        if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: displayName } } });
-        if (error) throw error;
-        let session = data.session, user = data.user;
-        if (!session) {
-          const loginRes = await sb.auth.signInWithPassword({ email, password });
-          if (loginRes.error) throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
-          session = loginRes.data.session; user = loginRes.data.user;
-        }
-        if (!session || !user) throw new Error("لم يتم إنشاء جلسة دخول.");
-        state.user = user;
-        await loadProfile();
-        toast("تم إنشاء الحساب والدخول بنجاح 🎉");
-        await enterApp();
-      } catch (err) {
-        showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-
-  const forgotForm = $("#forgotForm");
-  if (forgotForm) {
-    forgotForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = $("#forgotBtn");
-      btn.disabled = true;
-      const email = $("#forgotEmail").value.trim();
-      try {
-        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
-        if (error) throw error;
-        showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
-      } catch (err) {
-        showAuthMessage("خطأ: " + (err.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-
-  window.__AUTH_BOUND__ = true;
-
-  sb.auth.onAuthStateChange((_event, session) => {
-    if (session && session.user) {
-      state.user = session.user;
-      setTimeout(async () => { await loadProfile(); await enterApp(); }, 0);
-    } else {
-      state.user = null; state.profile = null;
-      setTimeout(() => showAuth(), 0);
-    }
-  });
-
-  (async function boot() {
-    await loadDynamicData();
-    try {
-      const { data } = await sb.auth.getSession();
-      if (data && data.session && data.session.user) {
-        state.user = data.session.user;
-        await loadProfile();
-        await enterApp();
-      } else {
-        showAuth();
-      }
-    } catch (_) {
-      showAuth();
-    }
-  })();
-})();
