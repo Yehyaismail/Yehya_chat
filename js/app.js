@@ -1,0 +1,496 @@
+(function () {
+  "use strict";
+
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+
+  const state = {
+    user: null,
+    profile: null,
+    settings: {},
+    strings: {},
+    tokens: {},
+    sections: [],
+    currentView: "home",
+    adminTab: "strings",
+    mediaList: []
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function showError(msg) {
+    const el = $("#authError");
+    if (!msg) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  function tokenToCssVar(name) {
+    return "--" + name.replace(/[._]/g, "-");
+  }
+
+  function applyTokens() {
+    const root = document.documentElement;
+    Object.entries(state.tokens).forEach(([name, value]) => {
+      if (value) root.style.setProperty(tokenToCssVar(name), value);
+    });
+
+    const brand = state.settings.branding || {};
+    if (brand.app_name) {
+      $("#appName").textContent = brand.app_name;
+      document.title = brand.app_name + " — " + (brand.world_name || "Our World");
+    }
+    if (brand.tagline) {
+      $("#authTagline").textContent = brand.tagline;
+      $("#appTagline").textContent = brand.tagline;
+    }
+  }
+
+  function applyStrings() {
+    $$("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (state.strings[key]) el.textContent = state.strings[key];
+    });
+    $$("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-placeholder");
+      if (state.strings[key]) el.setAttribute("placeholder", state.strings[key]);
+    });
+  }
+
+  async function loadDynamicData() {
+    const [settingsRes, stringsRes, tokensRes, sectionsRes] = await Promise.all([
+      sb.from("app_settings").select("key,value"),
+      sb.from("ui_strings").select("key,value").eq("locale", cfg.app.defaultLocale),
+      sb.from("theme_tokens").select("token_name,value"),
+      sb.from("sections").select("*").order("sort_order", { ascending: true })
+    ]);
+
+    state.settings = {};
+    (settingsRes.data || []).forEach((r) => { state.settings[r.key] = r.value; });
+
+    state.strings = {};
+    (stringsRes.data || []).forEach((r) => { state.strings[r.key] = r.value; });
+
+    state.tokens = {};
+    (tokensRes.data || []).forEach((r) => { state.tokens[r.token_name] = r.value; });
+
+    state.sections = sectionsRes.data || [];
+
+    applyTokens();
+    applyStrings();
+  }
+
+  async function loadProfile() {
+    if (!state.user) return;
+    const { data, error } = await sb
+      .from("profiles")
+      .select("*")
+      .eq("id", state.user.id)
+      .single();
+
+    if (!error && data) {
+      state.profile = data;
+      const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
+      $("#avatarCircle").textContent = initial;
+      if (data.role === "admin") {
+        $("#adminShortcut").classList.remove("hidden");
+      } else {
+        $("#adminShortcut").classList.add("hidden");
+      }
+    }
+  }
+
+  function sectionTitle(sec) {
+    return state.strings[sec.title_key] || sec.id;
+  }
+
+  function renderHome() {
+    const branding = state.settings.branding || {};
+    const enabledSections = state.sections.filter((s) => s.is_enabled && s.is_visible);
+
+    $("#mainContent").innerHTML = `
+      <div class="hero-card">
+        <h2>${branding.world_name || "Our World"}</h2>
+        <p>${branding.tagline || ""}</p>
+      </div>
+      <div class="grid-cards" id="sectionsGrid"></div>
+    `;
+
+    const grid = $("#sectionsGrid");
+    enabledSections.forEach((sec) => {
+      const card = document.createElement("div");
+      card.className = "sec-card";
+      card.innerHTML = `
+        <div class="sec-icon">${sec.icon || "📌"}</div>
+        <div class="sec-title">${sectionTitle(sec)}</div>
+        <div class="sec-meta">اضغط للدخول</div>
+      `;
+      card.addEventListener("click", () => openSection(sec));
+      grid.appendChild(card);
+    });
+  }
+
+  async function openSection(sec) {
+    if (sec.id === "admin") {
+      switchView("admin");
+      return;
+    }
+    if (sec.id === "memories") {
+      switchView("media");
+      return;
+    }
+
+    // عرض حقيقي من قاعدة البيانات حسب القسم (قراءة فقط في هذه المرحلة)
+    const tableMap = {
+      chat: "conversations",
+      calendar: "calendar_events",
+      story: "story_chapters",
+      special_dates: "special_dates",
+      time_capsule: "time_capsules",
+      surprise: "surprises",
+      future: "future_goals",
+      daily: "daily_messages",
+      shared: "shared_notes"
+    };
+    const table = tableMap[sec.id];
+    let count = 0;
+    let rows = [];
+
+    if (table) {
+      const res = await sb.from(table).select("*").limit(20);
+      if (!res.error && res.data) {
+        rows = res.data;
+        count = rows.length;
+      }
+    }
+
+    $("#mainContent").innerHTML = `
+      <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
+      <div class="panel" style="margin-top:12px;">
+        <h3>${sec.icon || ""} ${sectionTitle(sec)}</h3>
+        <p style="font-size:13px;color:var(--color-text-muted);margin-bottom:10px;">
+          متصل بقاعدة البيانات (${count} عنصر). سيتم استكمال واجهة الإضافة والتعديل الخاصة بهذا القسم في المرحلة التالية.
+        </p>
+        <pre style="font-size:12px;overflow:auto;max-height:260px;background:var(--color-surface-muted);padding:10px;border-radius:8px;">${JSON.stringify(rows, null, 2)}</pre>
+      </div>
+    `;
+    $("#backHomeBtn").onclick = () => switchView("home");
+  }
+
+  // ================= الوسائط (Cloudinary + media table) =================
+  async function renderMedia() {
+    const res = await sb.from("media").select("*").order("created_at", { ascending: false }).limit(30);
+    state.mediaList = res.data || [];
+
+    $("#mainContent").innerHTML = `
+      <div class="panel">
+        <h3>رفع وسائط (Cloudinary)</h3>
+        <input type="file" id="mediaFile" class="input" accept="image/*,video/*,audio/*,.pdf">
+        <div id="uploadProgress" style="font-size:12px;color:var(--color-text-muted);margin-bottom:8px;"></div>
+        <button class="btn-primary" id="uploadBtn">رفع وحفظ في قاعدة البيانات</button>
+      </div>
+      <div class="panel">
+        <h3>الوسائط المحفوظة (${state.mediaList.length})</h3>
+        <div class="grid-cards" id="mediaGrid"></div>
+      </div>
+    `;
+
+    const grid = $("#mediaGrid");
+    if (!state.mediaList.length) {
+      grid.innerHTML = `<p style="font-size:13px;color:var(--color-text-muted);">لا توجد وسائط بعد.</p>`;
+    } else {
+      state.mediaList.forEach((m) => {
+        const card = document.createElement("div");
+        card.className = "sec-card";
+        const preview = m.resource_type === "image"
+          ? `<img src="${m.url}" class="media-thumb" alt="">`
+          : `<div class="sec-icon">${m.resource_type === "video" ? "🎬" : "📄"}</div>`;
+        card.innerHTML = `
+          ${preview}
+          <div class="sec-title" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.original_filename || m.cloudinary_public_id}</div>
+          <div class="sec-meta">${m.size_bytes ? Math.round(m.size_bytes / 1024) + " KB" : m.resource_type}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    $("#uploadBtn").onclick = async () => {
+      const fileInput = $("#mediaFile");
+      const progressEl = $("#uploadProgress");
+      const btn = $("#uploadBtn");
+      if (!fileInput.files.length) { toast("اختر ملفاً أولاً"); return; }
+
+      btn.disabled = true;
+      try {
+        const uploaded = await window.CLCloud.uploadAuto(fileInput.files[0], (p) => {
+          progressEl.textContent = `جاري الرفع... ${p}%`;
+        });
+
+        const { error } = await sb.from("media").insert({
+          owner_id: state.user.id,
+          cloudinary_public_id: uploaded.cloudinary_public_id,
+          resource_type: uploaded.resource_type,
+          url: uploaded.url,
+          mime: uploaded.mime,
+          size_bytes: uploaded.size_bytes,
+          width: uploaded.width,
+          height: uploaded.height,
+          duration_seconds: uploaded.duration_seconds,
+          original_filename: uploaded.original_filename,
+          folder: uploaded.folder
+        });
+
+        if (error) throw error;
+        toast("تم الرفع والحفظ بنجاح ✅");
+        renderMedia();
+      } catch (err) {
+        console.error(err);
+        toast("فشل الرفع: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  // ================= لوحة الإدارة =================
+  async function renderAdmin() {
+    if (!state.profile || state.profile.role !== "admin") {
+      $("#mainContent").innerHTML = `<div class="panel"><h3>غير مصرح</h3><p>هذه اللوحة للمدير فقط.</p></div>`;
+      return;
+    }
+
+    $("#mainContent").innerHTML = `
+      <div class="tabs">
+        <button class="tab-btn ${state.adminTab === "strings" ? "active" : ""}" data-tab="strings">النصوص</button>
+        <button class="tab-btn ${state.adminTab === "tokens" ? "active" : ""}" data-tab="tokens">الألوان والثيم</button>
+        <button class="tab-btn ${state.adminTab === "sections" ? "active" : ""}" data-tab="sections">الأقسام</button>
+        <button class="tab-btn ${state.adminTab === "branding" ? "active" : ""}" data-tab="branding">الهوية</button>
+      </div>
+      <div id="adminBody"></div>
+    `;
+
+    $$(".tab-btn").forEach((b) => {
+      b.onclick = () => {
+        state.adminTab = b.getAttribute("data-tab");
+        renderAdmin();
+      };
+    });
+
+    const body = $("#adminBody");
+
+    if (state.adminTab === "strings") {
+      const res = await sb.from("ui_strings").select("*").eq("locale", "ar").order("key");
+      const rows = res.data || [];
+      body.innerHTML = `<div class="panel"><h3>تعديل النصوص (${rows.length})</h3><div id="stringsList"></div></div>`;
+      const list = $("#stringsList");
+      rows.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "list-row";
+        div.innerHTML = `
+          <div style="flex:1;">
+            <small>${item.key}</small>
+            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-key="${item.key}">
+          </div>
+          <button class="btn-secondary save-string" data-key="${item.key}">حفظ</button>
+        `;
+        list.appendChild(div);
+      });
+      list.querySelectorAll(".save-string").forEach((btn) => {
+        btn.onclick = async () => {
+          const key = btn.getAttribute("data-key");
+          const input = list.querySelector(`input[data-key="${key}"]`);
+          const { error } = await sb.from("ui_strings").update({ value: input.value }).eq("key", key).eq("locale", "ar");
+          if (error) { toast("خطأ: " + error.message); return; }
+          state.strings[key] = input.value;
+          applyStrings();
+          toast("تم حفظ النص ✅");
+        };
+      });
+    }
+
+    if (state.adminTab === "tokens") {
+      const res = await sb.from("theme_tokens").select("*").order("category");
+      const rows = res.data || [];
+      body.innerHTML = `<div class="panel"><h3>تعديل الألوان والثيم (${rows.length})</h3><div id="tokensList"></div></div>`;
+      const list = $("#tokensList");
+      rows.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "list-row";
+        div.innerHTML = `
+          <div style="flex:1;">
+            <small>${item.token_name}</small>
+            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-token="${item.token_name}">
+          </div>
+          <button class="btn-secondary save-token" data-token="${item.token_name}">حفظ</button>
+        `;
+        list.appendChild(div);
+      });
+      list.querySelectorAll(".save-token").forEach((btn) => {
+        btn.onclick = async () => {
+          const name = btn.getAttribute("data-token");
+          const input = list.querySelector(`input[data-token="${name}"]`);
+          const { error } = await sb.from("theme_tokens").update({ value: input.value }).eq("token_name", name);
+          if (error) { toast("خطأ: " + error.message); return; }
+          state.tokens[name] = input.value;
+          applyTokens();
+          toast("تم تحديث الثيم فوراً ✅");
+        };
+      });
+    }
+
+    if (state.adminTab === "sections") {
+      const res = await sb.from("sections").select("*").order("sort_order");
+      const rows = res.data || [];
+      body.innerHTML = `<div class="panel"><h3>إدارة الأقسام (${rows.length})</h3><div id="secList"></div></div>`;
+      const list = $("#secList");
+      rows.forEach((sec) => {
+        const div = document.createElement("div");
+        div.className = "list-row";
+        div.innerHTML = `
+          <div style="flex:1;">
+            <strong>${sec.icon || ""} ${sectionTitle(sec)}</strong>
+            <small>${sec.id} — ترتيب: ${sec.sort_order}</small>
+          </div>
+          <label style="font-size:12px;display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${sec.id}"> مفعّل
+          </label>
+          <button class="btn-secondary save-sec" data-sec="${sec.id}">حفظ</button>
+        `;
+        list.appendChild(div);
+      });
+      list.querySelectorAll(".save-sec").forEach((btn) => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute("data-sec");
+          const chk = list.querySelector(`input[data-sec-en="${id}"]`);
+          const { error } = await sb.from("sections").update({ is_enabled: chk.checked }).eq("id", id);
+          if (error) { toast("خطأ: " + error.message); return; }
+          await loadDynamicData();
+          toast("تم تحديث القسم ✅");
+        };
+      });
+    }
+
+    if (state.adminTab === "branding") {
+      const brand = state.settings.branding || {};
+      body.innerHTML = `
+        <div class="panel">
+          <h3>الهوية العامة</h3>
+          <label style="font-size:12px;">اسم التطبيق</label>
+          <input class="input" id="brandName" value="${(brand.app_name || "").replace(/"/g, "&quot;")}">
+          <label style="font-size:12px;">الشعار النصي</label>
+          <input class="input" id="brandTagline" value="${(brand.tagline || "").replace(/"/g, "&quot;")}">
+          <label style="font-size:12px;">اسم العالم</label>
+          <input class="input" id="brandWorld" value="${(brand.world_name || "").replace(/"/g, "&quot;")}">
+          <button class="btn-primary" id="saveBrand">حفظ الهوية</button>
+        </div>
+      `;
+      $("#saveBrand").onclick = async () => {
+        const newBrand = {
+          ...brand,
+          app_name: $("#brandName").value.trim(),
+          tagline: $("#brandTagline").value.trim(),
+          world_name: $("#brandWorld").value.trim()
+        };
+        const { error } = await sb.from("app_settings").update({ value: newBrand }).eq("key", "branding");
+        if (error) { toast("خطأ: " + error.message); return; }
+        state.settings.branding = newBrand;
+        applyTokens();
+        applyStrings();
+        toast("تم حفظ الهوية ✅");
+      };
+    }
+  }
+
+  function switchView(view) {
+    state.currentView = view;
+    $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
+
+    if (view === "home") renderHome();
+    if (view === "media") renderMedia();
+    if (view === "admin") renderAdmin();
+    if (view === "logout") {
+      sb.auth.signOut();
+    }
+  }
+
+  async function enterApp() {
+    $("#authView").classList.add("hidden");
+    $("#appView").classList.remove("hidden");
+    switchView("home");
+  }
+
+  function showAuth() {
+    $("#appView").classList.add("hidden");
+    $("#authView").classList.remove("hidden");
+  }
+
+  // ================= Events =================
+  $("#togglePass").onclick = () => {
+    const inp = $("#passwordInput");
+    inp.type = inp.type === "password" ? "text" : "password";
+  };
+
+  $("#loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    showError("");
+    const btn = $("#loginBtn");
+    btn.disabled = true;
+
+    const email = $("#emailInput").value.trim();
+    const password = $("#passwordInput").value;
+
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+
+    if (error) {
+      showError("فشل تسجيل الدخول: " + error.message);
+      return;
+    }
+    state.user = data.user;
+    await loadProfile();
+    await enterApp();
+  };
+
+  $("#adminShortcut").onclick = () => switchView("admin");
+
+  $$(".nav-btn").forEach((b) => {
+    b.onclick = () => switchView(b.getAttribute("data-nav"));
+  });
+
+  sb.auth.onAuthStateChange(async (_event, session) => {
+    if (session && session.user) {
+      state.user = session.user;
+      await loadProfile();
+      await enterApp();
+    } else {
+      state.user = null;
+      state.profile = null;
+      showAuth();
+    }
+  });
+
+  // ================= Boot =================
+  (async function boot() {
+    await loadDynamicData();
+    const { data } = await sb.auth.getSession();
+    if (data && data.session && data.session.user) {
+      state.user = data.session.user;
+      await loadProfile();
+      await enterApp();
+    } else {
+      showAuth();
+    }
+  })();
+})();
