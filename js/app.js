@@ -1,4 +1,4 @@
-((function () {
+(function () {
   "use strict";
 
   const cfg = window.APP_CONFIG;
