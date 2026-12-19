@@ -4,9 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ChatPro — Our World</title>
-  <link rel="stylesheet" href="css/app.css?v=9">
+  <link rel="stylesheet" href="css/app.css?v=13">
+  <style>
+    #jsErrorBanner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+      background: #991b1b; color: #fff; padding: 8px 12px; font-size: 12px;
+      font-family: sans-serif; text-align: center;
+    }
+    .hidden { display: none !important; }
+  </style>
 </head>
 <body>
+
+  <div id="jsErrorBanner" class="hidden"></div>
 
   <!-- شاشة الدخول / إنشاء حساب / استعادة كلمة المرور -->
   <div id="authView" class="auth-wrap">
@@ -131,7 +141,7 @@
     </div>
   </div>
 
-  <!-- تطبيق المستخدم (بدون شريط سفلي) -->
+  <!-- تطبيق المستخدم -->
   <div id="appView" class="app-wrap hidden">
     <header class="topbar">
       <div class="topbar-right">
@@ -186,12 +196,96 @@
 
   <div id="toast" class="toast hidden"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=12"></script>
-  <script src="js/cloudinary.js?v=12"></script>
-  <script src="js/chat.js?v=12"></script>
-  <script src="js/memories.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/cloudinary.js?v=13"></script>
+  <script src="js/chat.js?v=13"></script>
+  <script src="js/memories.js?v=13"></script>
+  <script src="js/media.js?v=13"></script>
+  <script src="js/admin.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
 
+  <!-- شبكة أمان مدمجة: تعرض أي خطأ وتضمن عمل أزرار الدخول والتسجيل دائماً -->
+  <script>
+  window.addEventListener("error", function (e) {
+    var b = document.getElementById("jsErrorBanner");
+    if (!b) return;
+    b.textContent = "تنبيه برمجي: " + (e.message || "خطأ") + (e.lineno ? " (سطر " + e.lineno + ")" : "");
+    b.classList.remove("hidden");
+  });
+
+  (function () {
+    function showPanel(name) {
+      var l = document.getElementById("loginPanel");
+      var s = document.getElementById("signupPanel");
+      var f = document.getElementById("forgotPanel");
+      if (l) l.classList.toggle("hidden", name !== "login");
+      if (s) s.classList.toggle("hidden", name !== "signup");
+      if (f) f.classList.toggle("hidden", name !== "forgot");
+      var err = document.getElementById("authError");
+      if (err) { err.classList.add("hidden"); err.textContent = ""; }
+    }
+
+    var linkSignup = document.getElementById("showSignupLink");
+    var linkForgot = document.getElementById("showForgotLink");
+    var linkBack1 = document.getElementById("backToLoginLink1");
+    var linkBack2 = document.getElementById("backToLoginLink2");
+
+    if (linkSignup) linkSignup.addEventListener("click", function (e) { e.preventDefault(); showPanel("signup"); });
+    if (linkForgot) linkForgot.addEventListener("click", function (e) { e.preventDefault(); showPanel("forgot"); });
+    if (linkBack1) linkBack1.addEventListener("click", function (e) { e.preventDefault(); showPanel("login"); });
+    if (linkBack2) linkBack2.addEventListener("click", function (e) { e.preventDefault(); showPanel("login"); });
+
+    setTimeout(function () {
+      if (window.__AUTH_BOUND__) return;
+      if (!window.supabase || !window.APP_CONFIG) return;
+
+      var sbF = window.supabase.createClient(window.APP_CONFIG.supabase.url, window.APP_CONFIG.supabase.key);
+      var errBox = document.getElementById("authError");
+
+      function msg(text, ok) {
+        if (!errBox) return;
+        errBox.textContent = text;
+        errBox.classList.remove("hidden");
+        errBox.style.background = ok ? "#d1fae5" : "#fee2e2";
+        errBox.style.color = ok ? "#065f46" : "#991b1b";
+      }
+
+      var lf = document.getElementById("loginForm");
+      if (lf) {
+        lf.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var email = document.getElementById("emailInput").value.trim();
+          var pass = document.getElementById("passwordInput").value;
+          msg("جاري تسجيل الدخول...", true);
+          var res = await sbF.auth.signInWithPassword({ email: email, password: pass });
+          if (res.error) return msg("فشل الدخول: " + res.error.message, false);
+          msg("تم الدخول بنجاح! جاري التحميل...", true);
+          setTimeout(function () { location.reload(); }, 500);
+        });
+      }
+
+      var sf = document.getElementById("signupForm");
+      if (sf) {
+        sf.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          var name = document.getElementById("signupName").value.trim();
+          var email = document.getElementById("signupEmail").value.trim();
+          var pass = document.getElementById("signupPassword").value;
+          var conf = document.getElementById("signupConfirm").value;
+          if (pass !== conf) return msg("كلمتا المرور غير متطابقتين", false);
+          msg("جاري إنشاء الحساب...", true);
+          var res = await sbF.auth.signUp({ email: email, password: pass, options: { data: { display_name: name } } });
+          if (res.error) return msg("فشل التسجيل: " + res.error.message, false);
+          if (!res.data.session) {
+            await sbF.auth.signInWithPassword({ email: email, password: pass });
+          }
+          msg("تم إنشاء الحساب! جاري الدخول...", true);
+          setTimeout(function () { location.reload(); }, 600);
+        });
+      }
+    }, 1200);
+  })();
+  </script>
 </body>
 </html>
