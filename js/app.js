@@ -13,7 +13,8 @@
     sections: [],
     currentView: "home",
     adminTab: "strings",
-    mediaList: []
+    mediaList: [],
+    entering: false
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -21,20 +22,32 @@
 
   function toast(msg) {
     const el = $("#toast");
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(el._timer);
     el._timer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
-  function showError(msg) {
+  function showAuthMessage(msg, isSuccess) {
     const el = $("#authError");
+    if (!el) return;
     if (!msg) {
       el.classList.add("hidden");
       return;
     }
     el.textContent = msg;
     el.classList.remove("hidden");
+    el.style.background = isSuccess ? "#d1fae5" : "#fee2e2";
+    el.style.color = isSuccess ? "#065f46" : "#991b1b";
+  }
+
+  function showAuthPanel(name) {
+    showAuthMessage("");
+    const l = $("#loginPanel"), s = $("#signupPanel"), f = $("#forgotPanel");
+    if (l) l.classList.toggle("hidden", name !== "login");
+    if (s) s.classList.toggle("hidden", name !== "signup");
+    if (f) f.classList.toggle("hidden", name !== "forgot");
   }
 
   function tokenToCssVar(name) {
@@ -46,15 +59,14 @@
     Object.entries(state.tokens).forEach(([name, value]) => {
       if (value) root.style.setProperty(tokenToCssVar(name), value);
     });
-
     const brand = state.settings.branding || {};
-    if (brand.app_name) {
+    if (brand.app_name && $("#appName")) {
       $("#appName").textContent = brand.app_name;
       document.title = brand.app_name + " — " + (brand.world_name || "Our World");
     }
     if (brand.tagline) {
-      $("#authTagline").textContent = brand.tagline;
-      $("#appTagline").textContent = brand.tagline;
+      if ($("#authTagline")) $("#authTagline").textContent = brand.tagline;
+      if ($("#appTagline")) $("#appTagline").textContent = brand.tagline;
     }
   }
 
@@ -70,45 +82,54 @@
   }
 
   async function loadDynamicData() {
-    const [settingsRes, stringsRes, tokensRes, sectionsRes] = await Promise.all([
-      sb.from("app_settings").select("key,value"),
-      sb.from("ui_strings").select("key,value").eq("locale", cfg.app.defaultLocale),
-      sb.from("theme_tokens").select("token_name,value"),
-      sb.from("sections").select("*").order("sort_order", { ascending: true })
-    ]);
-
-    state.settings = {};
-    (settingsRes.data || []).forEach((r) => { state.settings[r.key] = r.value; });
-
-    state.strings = {};
-    (stringsRes.data || []).forEach((r) => { state.strings[r.key] = r.value; });
-
-    state.tokens = {};
-    (tokensRes.data || []).forEach((r) => { state.tokens[r.token_name] = r.value; });
-
-    state.sections = sectionsRes.data || [];
-
-    applyTokens();
-    applyStrings();
+    try {
+      const [settingsRes, stringsRes, tokensRes, sectionsRes] = await Promise.all([
+        sb.from("app_settings").select("key,value"),
+        sb.from("ui_strings").select("key,value").eq("locale", cfg.app.defaultLocale),
+        sb.from("theme_tokens").select("token_name,value"),
+        sb.from("sections").select("*").order("sort_order", { ascending: true })
+      ]);
+      state.settings = {};
+      (settingsRes.data || []).forEach((r) => { state.settings[r.key] = r.value; });
+      state.strings = {};
+      (stringsRes.data || []).forEach((r) => { state.strings[r.key] = r.value; });
+      state.tokens = {};
+      (tokensRes.data || []).forEach((r) => { state.tokens[r.token_name] = r.value; });
+      state.sections = sectionsRes.data || [];
+      applyTokens();
+      applyStrings();
+    } catch (e) {
+      console.error("loadDynamicData", e);
+    }
   }
 
   async function loadProfile() {
     if (!state.user) return;
-    const { data, error } = await sb
-      .from("profiles")
-      .select("*")
-      .eq("id", state.user.id)
-      .single();
+    try {
+      let { data } = await sb
+        .from("profiles")
+        .select("*")
+        .eq("id", state.user.id)
+        .maybeSingle();
 
-    if (!error && data) {
+      if (!data) {
+        const metaName = (state.user.user_metadata && state.user.user_metadata.display_name) || (state.user.email || "U").split("@")[0];
+        const inserted = await sb
+          .from("profiles")
+          .insert({ id: state.user.id, display_name: metaName, role: "member" })
+          .select()
+          .maybeSingle();
+        data = inserted.data || { id: state.user.id, display_name: metaName, role: "member" };
+      }
+
       state.profile = data;
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
-      $("#avatarCircle").textContent = initial;
-      if (data.role === "admin") {
-        $("#adminShortcut").classList.remove("hidden");
-      } else {
-        $("#adminShortcut").classList.add("hidden");
+      if ($("#avatarCircle")) $("#avatarCircle").textContent = initial;
+      if ($("#adminShortcut")) {
+        $("#adminShortcut").classList.toggle("hidden", data.role !== "admin");
       }
+    } catch (e) {
+      console.error("loadProfile", e);
     }
   }
 
@@ -141,23 +162,16 @@
       grid.appendChild(card);
     });
   }
-if (sec.id === "chat" && window.ChatPro) {
+
+  async function openSection(sec) {
+    if (sec.id === "admin") { switchView("admin"); return; }
+    if (sec.id === "chat" && window.ChatPro) {
       window.ChatPro.render($("#mainContent"), { sb, state, toast, switchView });
       return;
     }
-  async function openSection(sec) {
-    if (sec.id === "admin") {
-      switchView("admin");
-      return;
-    }
-    if (sec.id === "memories") {
-      switchView("media");
-      return;
-    }
+    if (sec.id === "memories") { switchView("media"); return; }
 
-    // عرض حقيقي من قاعدة البيانات حسب القسم (قراءة فقط في هذه المرحلة)
     const tableMap = {
-      chat: "conversations",
       calendar: "calendar_events",
       story: "story_chapters",
       special_dates: "special_dates",
@@ -168,15 +182,10 @@ if (sec.id === "chat" && window.ChatPro) {
       shared: "shared_notes"
     };
     const table = tableMap[sec.id];
-    let count = 0;
     let rows = [];
-
     if (table) {
       const res = await sb.from(table).select("*").limit(20);
-      if (!res.error && res.data) {
-        rows = res.data;
-        count = rows.length;
-      }
+      if (!res.error && res.data) rows = res.data;
     }
 
     $("#mainContent").innerHTML = `
@@ -184,15 +193,15 @@ if (sec.id === "chat" && window.ChatPro) {
       <div class="panel" style="margin-top:12px;">
         <h3>${sec.icon || ""} ${sectionTitle(sec)}</h3>
         <p style="font-size:13px;color:var(--color-text-muted);margin-bottom:10px;">
-          متصل بقاعدة البيانات (${count} عنصر). سيتم استكمال واجهة الإضافة والتعديل الخاصة بهذا القسم في المرحلة التالية.
+          متصل بقاعدة البيانات (${rows.length} عنصر).
         </p>
         <pre style="font-size:12px;overflow:auto;max-height:260px;background:var(--color-surface-muted);padding:10px;border-radius:8px;">${JSON.stringify(rows, null, 2)}</pre>
       </div>
     `;
-    $("#backHomeBtn").onclick = () => switchView("home");
+    const back = $("#backHomeBtn");
+    if (back) back.onclick = () => switchView("home");
   }
 
-  // ================= الوسائط (Cloudinary + media table) =================
   async function renderMedia() {
     const res = await sb.from("media").select("*").order("created_at", { ascending: false }).limit(30);
     state.mediaList = res.data || [];
@@ -234,13 +243,11 @@ if (sec.id === "chat" && window.ChatPro) {
       const progressEl = $("#uploadProgress");
       const btn = $("#uploadBtn");
       if (!fileInput.files.length) { toast("اختر ملفاً أولاً"); return; }
-
       btn.disabled = true;
       try {
         const uploaded = await window.CLCloud.uploadAuto(fileInput.files[0], (p) => {
           progressEl.textContent = `جاري الرفع... ${p}%`;
         });
-
         const { error } = await sb.from("media").insert({
           owner_id: state.user.id,
           cloudinary_public_id: uploaded.cloudinary_public_id,
@@ -254,12 +261,10 @@ if (sec.id === "chat" && window.ChatPro) {
           original_filename: uploaded.original_filename,
           folder: uploaded.folder
         });
-
         if (error) throw error;
         toast("تم الرفع والحفظ بنجاح ✅");
         renderMedia();
       } catch (err) {
-        console.error(err);
         toast("فشل الرفع: " + (err.message || err));
       } finally {
         btn.disabled = false;
@@ -267,13 +272,11 @@ if (sec.id === "chat" && window.ChatPro) {
     };
   }
 
-  // ================= لوحة الإدارة =================
   async function renderAdmin() {
     if (!state.profile || state.profile.role !== "admin") {
       $("#mainContent").innerHTML = `<div class="panel"><h3>غير مصرح</h3><p>هذه اللوحة للمدير فقط.</p></div>`;
       return;
     }
-
     $("#mainContent").innerHTML = `
       <div class="tabs">
         <button class="tab-btn ${state.adminTab === "strings" ? "active" : ""}" data-tab="strings">النصوص</button>
@@ -283,12 +286,8 @@ if (sec.id === "chat" && window.ChatPro) {
       </div>
       <div id="adminBody"></div>
     `;
-
     $$(".tab-btn").forEach((b) => {
-      b.onclick = () => {
-        state.adminTab = b.getAttribute("data-tab");
-        renderAdmin();
-      };
+      b.onclick = () => { state.adminTab = b.getAttribute("data-tab"); renderAdmin(); };
     });
 
     const body = $("#adminBody");
@@ -302,10 +301,8 @@ if (sec.id === "chat" && window.ChatPro) {
         const div = document.createElement("div");
         div.className = "list-row";
         div.innerHTML = `
-          <div style="flex:1;">
-            <small>${item.key}</small>
-            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-key="${item.key}">
-          </div>
+          <div style="flex:1;"><small>${item.key}</small>
+          <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-key="${item.key}"></div>
           <button class="btn-secondary save-string" data-key="${item.key}">حفظ</button>
         `;
         list.appendChild(div);
@@ -332,10 +329,8 @@ if (sec.id === "chat" && window.ChatPro) {
         const div = document.createElement("div");
         div.className = "list-row";
         div.innerHTML = `
-          <div style="flex:1;">
-            <small>${item.token_name}</small>
-            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-token="${item.token_name}">
-          </div>
+          <div style="flex:1;"><small>${item.token_name}</small>
+          <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-token="${item.token_name}"></div>
           <button class="btn-secondary save-token" data-token="${item.token_name}">حفظ</button>
         `;
         list.appendChild(div);
@@ -362,10 +357,7 @@ if (sec.id === "chat" && window.ChatPro) {
         const div = document.createElement("div");
         div.className = "list-row";
         div.innerHTML = `
-          <div style="flex:1;">
-            <strong>${sec.icon || ""} ${sectionTitle(sec)}</strong>
-            <small>${sec.id} — ترتيب: ${sec.sort_order}</small>
-          </div>
+          <div style="flex:1;"><strong>${sec.icon || ""} ${sectionTitle(sec)}</strong><small>${sec.id}</small></div>
           <label style="font-size:12px;display:flex;align-items:center;gap:4px;">
             <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${sec.id}"> مفعّل
           </label>
@@ -410,7 +402,6 @@ if (sec.id === "chat" && window.ChatPro) {
         if (error) { toast("خطأ: " + error.message); return; }
         state.settings.branding = newBrand;
         applyTokens();
-        applyStrings();
         toast("تم حفظ الهوية ✅");
       };
     }
@@ -419,80 +410,167 @@ if (sec.id === "chat" && window.ChatPro) {
   function switchView(view) {
     state.currentView = view;
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-nav") === view));
-
     if (view === "home") renderHome();
     if (view === "media") renderMedia();
     if (view === "admin") renderAdmin();
-    if (view === "logout") {
-      sb.auth.signOut();
-    }
+    if (view === "logout") sb.auth.signOut();
   }
 
   async function enterApp() {
+    if (state.entering) return;
+    state.entering = true;
     $("#authView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
     switchView("home");
+    setTimeout(() => { state.entering = false; }, 500);
   }
 
   function showAuth() {
     $("#appView").classList.add("hidden");
     $("#authView").classList.remove("hidden");
+    showAuthPanel("login");
   }
 
-  // ================= Events =================
-  $("#togglePass").onclick = () => {
-    const inp = $("#passwordInput");
-    inp.type = inp.type === "password" ? "text" : "password";
-  };
+  const togglePass = $("#togglePass");
+  if (togglePass) {
+    togglePass.onclick = () => {
+      const inp = $("#passwordInput");
+      if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    };
+  }
+
+  const showSignupLink = $("#showSignupLink");
+  if (showSignupLink) showSignupLink.onclick = (e) => { e.preventDefault(); showAuthPanel("signup"); };
+  const showForgotLink = $("#showForgotLink");
+  if (showForgotLink) showForgotLink.onclick = (e) => { e.preventDefault(); showAuthPanel("forgot"); };
+  const backToLoginLink1 = $("#backToLoginLink1");
+  if (backToLoginLink1) backToLoginLink1.onclick = (e) => { e.preventDefault(); showAuthPanel("login"); };
+  const backToLoginLink2 = $("#backToLoginLink2");
+  if (backToLoginLink2) backToLoginLink2.onclick = (e) => { e.preventDefault(); showAuthPanel("login"); };
 
   $("#loginForm").onsubmit = async (e) => {
     e.preventDefault();
-    showError("");
+    showAuthMessage("");
     const btn = $("#loginBtn");
     btn.disabled = true;
-
     const email = $("#emailInput").value.trim();
     const password = $("#passwordInput").value;
 
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
-    btn.disabled = false;
-
-    if (error) {
-      showError("فشل تسجيل الدخول: " + error.message);
-      return;
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      state.user = data.user;
+      await loadProfile();
+      await enterApp();
+    } catch (err) {
+      showAuthMessage("فشل تسجيل الدخول: " + (err.message || err));
+    } finally {
+      btn.disabled = false;
     }
-    state.user = data.user;
-    await loadProfile();
-    await enterApp();
   };
 
-  $("#adminShortcut").onclick = () => switchView("admin");
+  // إنشاء حساب جديد + دخول تلقائي بكلمة المرور التي كتبها المستخدم نفسه
+  $("#signupForm").onsubmit = async (e) => {
+    e.preventDefault();
+    showAuthMessage("");
+    const btn = $("#signupBtn");
+    btn.disabled = true;
+
+    const displayName = $("#signupName").value.trim();
+    const email = $("#signupEmail").value.trim();
+    const password = $("#signupPassword").value;
+    const confirm = $("#signupConfirm").value;
+
+    try {
+      if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+      if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
+
+      // 1) إنشاء الحساب بكلمة مرور المستخدم
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { display_name: displayName } }
+      });
+      if (error) throw error;
+
+      // 2) دخول تلقائي فوري
+      let session = data.session;
+      let user = data.user;
+
+      if (!session) {
+        const loginRes = await sb.auth.signInWithPassword({ email, password });
+        if (loginRes.error) {
+          throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
+        }
+        session = loginRes.data.session;
+        user = loginRes.data.user;
+      }
+
+      if (!session || !user) {
+        throw new Error("لم يتم إنشاء جلسة دخول. تأكد من إيقاف Confirm email في Supabase.");
+      }
+
+      state.user = user;
+      await loadProfile();
+      toast("تم إنشاء الحساب والدخول بنجاح 🎉");
+      await enterApp();
+    } catch (err) {
+      showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  $("#forgotForm").onsubmit = async (e) => {
+    e.preventDefault();
+    showAuthMessage("");
+    const btn = $("#forgotBtn");
+    btn.disabled = true;
+    const email = $("#forgotEmail").value.trim();
+    try {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+      if (error) throw error;
+      showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
+    } catch (err) {
+      showAuthMessage("خطأ: " + (err.message || err));
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  const adminShortcut = $("#adminShortcut");
+  if (adminShortcut) adminShortcut.onclick = () => switchView("admin");
 
   $$(".nav-btn").forEach((b) => {
     b.onclick = () => switchView(b.getAttribute("data-nav"));
   });
 
-  sb.auth.onAuthStateChange(async (_event, session) => {
+  sb.auth.onAuthStateChange((_event, session) => {
     if (session && session.user) {
       state.user = session.user;
-      await loadProfile();
-      await enterApp();
+      setTimeout(async () => {
+        await loadProfile();
+        await enterApp();
+      }, 0);
     } else {
       state.user = null;
       state.profile = null;
-      showAuth();
+      setTimeout(() => showAuth(), 0);
     }
   });
 
-  // ================= Boot =================
   (async function boot() {
     await loadDynamicData();
-    const { data } = await sb.auth.getSession();
-    if (data && data.session && data.session.user) {
-      state.user = data.session.user;
-      await loadProfile();
-      await enterApp();
-    } else {
+    try {
+      const { data } = await sb.auth.getSession();
+      if (data && data.session && data.session.user) {
+        state.user = data.session.user;
+        await loadProfile();
+        await enterApp();
+      } else {
+        showAuth();
+      }
+    } catch (_) {
       showAuth();
     }
   })();
