@@ -142,7 +142,7 @@
   }
 
   // ==========================================================================
-  // 5) تسجيل جهاز المستخدم و IP (يظهر في الإحصائيات للمدير)
+  // 5) تسجيل جهاز المستخدم و IP
   // ==========================================================================
   async function registerDevice() {
     if (!state.user) return;
@@ -253,7 +253,7 @@
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
-  // تنظيف الأقسام قبل الانتقال من قسم لآخر (إلغاء Realtime وإغلاق النوافذ)
+  // تنظيف الأقسام قبل الانتقال من قسم لآخر
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -267,8 +267,9 @@
     if (window.FuturePro && window.FuturePro.cleanup) window.FuturePro.cleanup();
     if (window.DailyPro && window.DailyPro.cleanup) window.DailyPro.cleanup();
     if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
-    // ↓↓ تنظيف الكبسولة الزمنية ↓↓
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
+    // ↓↓ تنظيف صندوق المفاجآت ↓↓
+    if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
@@ -305,7 +306,7 @@
   }
 
   // ==========================================================================
-  // 9) توجيه الأقسام (فتح القسم المناسب عند الضغط على بطاقته)
+  // 9) توجيه الأقسام
   //    ↓↓↓ أضف هنا أي قسم جديد مستقبلاً ↓↓↓
   // ==========================================================================
   async function openSection(sec) {
@@ -320,31 +321,18 @@
     if (sec.id === "future" && window.FuturePro) { window.FuturePro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "daily" && window.DailyPro) { window.DailyPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "shared" && window.SharedPro) { window.SharedPro.render($("#mainContent"), getCtx()); return; }
-    // ↓↓ قسم الكبسولة الزمنية المضاف الآن ↓↓
     if (sec.id === "time_capsule" && window.TimeCapsulePro) { window.TimeCapsulePro.render($("#mainContent"), getCtx()); return; }
+    // ↓↓ قسم صندوق المفاجآت المضاف الآن ↓↓
+    if (sec.id === "surprise" && window.SurpriseBoxPro) { window.SurpriseBoxPro.render($("#mainContent"), getCtx()); return; }
 
-    // القسم المتبقي (صندوق المفاجآت) سيُبنى لاحقاً
-    const tableMap = {
-      surprise: "surprises"
-    };
-    const table = tableMap[sec.id];
-    let rows = [];
-    if (table) {
-      const res = await sb.from(table).select("*").limit(20);
-      if (!res.error && res.data) rows = res.data;
-    }
-
+    // أي قسم غير مبني بعد (مثل Our World Dashboard)
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
         <h3>${sec.icon || ""} ${sectionTitle(sec)}</h3>
-        <p style="font-size:13px;color:var(--color-text-muted);margin-bottom:10px;">
-          متصل بقاعدة البيانات (${rows.length} عنصر).
-        </p>
-        <pre style="font-size:12px;overflow:auto;max-height:260px;background:var(--color-surface-muted);padding:10px;border-radius:8px;">${JSON.stringify(rows, null, 2)}</pre>
+        <p style="font-size:13px;color:var(--color-text-muted);">هذا القسم قيد الإنشاء.</p>
       </div>
     `;
-
     const back = $("#backHomeBtn");
     if (back) back.onclick = function () { switchView("home"); };
   }
@@ -452,111 +440,3 @@
       }
     };
   }
-
-  const signupForm = $("#signupForm");
-  if (signupForm) {
-    signupForm.onsubmit = async function (e) {
-      e.preventDefault();
-      showAuthMessage("");
-      const btn = $("#signupBtn");
-      btn.disabled = true;
-
-      const displayName = $("#signupName").value.trim();
-      const email = $("#signupEmail").value.trim();
-      const password = $("#signupPassword").value;
-      const confirm = $("#signupConfirm").value;
-
-      try {
-        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
-        if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
-
-        const res = await sb.auth.signUp({
-          email, password,
-          options: { data: { display_name: displayName } }
-        });
-        if (res.error) throw res.error;
-
-        let session = res.data.session, user = res.data.user;
-
-        if (!session) {
-          const loginRes = await sb.auth.signInWithPassword({ email, password });
-          if (loginRes.error) throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
-          session = loginRes.data.session;
-          user = loginRes.data.user;
-        }
-
-        if (!session || !user) throw new Error("لم يتم إنشاء جلسة دخول. تأكد من إيقاف Confirm email في Supabase.");
-
-        state.user = user;
-        const ok = await loadProfile();
-        if (!ok) return;
-
-        toast("تم إنشاء الحساب والدخول بنجاح 🎉");
-        await enterApp();
-        registerDevice();
-      } catch (err) {
-        showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-
-  const forgotForm = $("#forgotForm");
-  if (forgotForm) {
-    forgotForm.onsubmit = async function (e) {
-      e.preventDefault();
-      showAuthMessage("");
-      const btn = $("#forgotBtn");
-      btn.disabled = true;
-      const email = $("#forgotEmail").value.trim();
-
-      try {
-        const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
-        if (res.error) throw res.error;
-        showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
-      } catch (err) {
-        showAuthMessage("خطأ: " + (err.message || err));
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-
-  window.__AUTH_BOUND__ = true;
-
-  // ==========================================================================
-  // 14) مراقبة حالة الدخول وبدء التشغيل
-  // ==========================================================================
-  sb.auth.onAuthStateChange(function (_event, session) {
-    if (session && session.user) {
-      state.user = session.user;
-      setTimeout(async function () {
-        const ok = await loadProfile();
-        if (!ok) return;
-        await enterApp();
-        registerDevice();
-      }, 0);
-    } else {
-      state.user = null;
-      state.profile = null;
-      state.permissions = [];
-      setTimeout(function () { showAuth(); }, 0);
-    }
-  });
-
-  (async function boot() {
-    await loadDynamicData();
-    try {
-      const res = await sb.auth.getSession();
-      const sess = res && res.data ? res.data.session : null;
-      if (sess && sess.user) {
-        state.user = sess.user;
-        const ok = await loadProfile();
-        if (ok) { await enterApp(); registerDevice(); }
-      } else {
-        showAuth();
-      }
-    } catch (_) { showAuth(); }
-  })();
-})();
