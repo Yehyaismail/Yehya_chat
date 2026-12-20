@@ -7,6 +7,7 @@
 (function () {
   "use strict";
 
+  // منع ربط الأحداث مرتين
   window.__AUTH_BOUND__ = false;
   if (!window.APP_CONFIG || !window.supabase) return;
 
@@ -17,23 +18,24 @@
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
 
   const state = {
-    user: null,
-    profile: null,
-    permissions: [],
-    settings: {},
-    strings: {},
-    tokens: {},
-    sections: [],
+    user: null,          // مستخدم Supabase الحالي
+    profile: null,       // صف البروفايل (الاسم، الدور، الحظر...)
+    permissions: [],     // الصلاحيات القادمة من get_my_permissions()
+    settings: {},        // جدول app_settings
+    strings: {},         // جدول ui_strings (النصوص)
+    tokens: {},          // جدول theme_tokens (الألوان/الثيم)
+    sections: [],        // جدول sections (الأقسام)
     currentView: "home",
     adminTab: "strings",
     entering: false
   };
 
+  // أدوات اختيار العناصر
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   // ==========================================================================
-  // 2) أدوات واجهة المستخدم
+  // 2) أدوات واجهة المستخدم (إشعارات، رسائل، القائمة الجانبية)
   // ==========================================================================
   function toast(msg) {
     const el = $("#toast");
@@ -75,7 +77,7 @@
   }
 
   // ==========================================================================
-  // 3) الثيم والنصوص الديناميكية
+  // 3) الثيم والنصوص الديناميكية (theme_tokens / ui_strings)
   // ==========================================================================
   function tokenToCssVar(name) {
     return "--" + name.replace(/[._]/g, "-");
@@ -111,7 +113,7 @@
   }
 
   // ==========================================================================
-  // 4) تحميل البيانات الديناميكية
+  // 4) تحميل البيانات الديناميكية من Supabase
   // ==========================================================================
   async function loadDynamicData() {
     try {
@@ -141,7 +143,7 @@
   }
 
   // ==========================================================================
-  // 5) تسجيل الجهاز والـ IP
+  // 5) تسجيل جهاز المستخدم و IP (يظهر في الإحصائيات للمدير)
   // ==========================================================================
   async function registerDevice() {
     if (!state.user) return;
@@ -182,7 +184,7 @@
   }
 
   // ==========================================================================
-  // 6) تحميل البروفايل والصلاحيات وفحص الحظر
+  // 6) تحميل البروفايل والصلاحيات + فحص الحظر/الحذف
   // ==========================================================================
   async function loadProfile() {
     if (!state.user) return false;
@@ -192,10 +194,14 @@
 
       if (!data) {
         const metaName = (state.user.user_metadata && state.user.user_metadata.display_name) || (state.user.email || "U").split("@")[0];
-        const inserted = await sb.from("profiles").insert({ id: state.user.id, display_name: metaName, role: "member" }).select().maybeSingle();
+        const inserted = await sb.from("profiles")
+          .insert({ id: state.user.id, display_name: metaName, role: "member" })
+          .select()
+          .maybeSingle();
         data = inserted.data || { id: state.user.id, display_name: metaName, role: "member" };
       }
 
+      // إذا كان محظوراً أو محذوفاً → أخرجه فوراً
       if (data.is_banned || data.is_deleted) {
         try { await sb.auth.signOut(); } catch (_) {}
         state.user = null;
@@ -211,7 +217,9 @@
       try {
         const permRes = await sb.rpc("get_my_permissions");
         state.permissions = Array.isArray(permRes.data) ? permRes.data : [];
-      } catch (_) { state.permissions = []; }
+      } catch (_) {
+        state.permissions = [];
+      }
 
       if (data.role === "admin" && state.permissions.length === 0) state.permissions = ["*"];
 
@@ -222,7 +230,9 @@
       if ($("#drawerRole")) $("#drawerRole").textContent = data.role === "admin" ? "مدير النظام" : "عضو";
 
       const isAdmin = data.role === "admin";
-      $$(".admin-only").forEach(function (el) { el.classList.toggle("hidden", !isAdmin); });
+      $$(".admin-only").forEach(function (el) {
+        el.classList.toggle("hidden", !isAdmin);
+      });
 
       return true;
     } catch (e) {
@@ -232,17 +242,20 @@
   }
 
   // ==========================================================================
-  // 7) أدوات مساعدة
+  // 7) أدوات مساعدة عامة
   // ==========================================================================
   function sectionTitle(sec) { return state.strings[sec.title_key] || sec.id; }
+
   function can(perm) {
     if (state.profile && state.profile.role === "admin") return true;
     return (state.permissions || []).includes(perm) || (state.permissions || []).includes("*");
   }
+
   function getCtx() {
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
+  // تنظيف الأقسام قبل الانتقال من قسم لآخر (إلغاء Realtime وإغلاق النوافذ)
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -255,16 +268,20 @@
     if (window.StoryPro && window.StoryPro.cleanup) window.StoryPro.cleanup();
     if (window.FuturePro && window.FuturePro.cleanup) window.FuturePro.cleanup();
     if (window.DailyPro && window.DailyPro.cleanup) window.DailyPro.cleanup();
+    // ↓↓ تنظيف المساحة المشتركة ↓↓
+    if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
   // ==========================================================================
-  // 8) الصفحة الرئيسية
+  // 8) الصفحة الرئيسية وعرض بطاقات الأقسام
   // ==========================================================================
   function renderHome() {
     cleanupModules();
     const branding = state.settings.branding || {};
-    const enabledSections = state.sections.filter(function (s) { return s.is_enabled && s.is_visible; });
+    const enabledSections = state.sections.filter(function (s) {
+      return s.is_enabled && s.is_visible;
+    });
 
     $("#mainContent").innerHTML = `
       <div class="hero-card">
@@ -289,25 +306,70 @@
   }
 
   // ==========================================================================
-  // 9) توجيه الأقسام
+  // 9) توجيه الأقسام (فتح القسم المناسب عند الضغط على بطاقته)
+  //    ↓↓↓ أضف هنا أي قسم جديد مستقبلاً ↓↓↓
   // ==========================================================================
   async function openSection(sec) {
     cleanupModules();
 
-    if (sec.id === "admin") { switchView("admin"); return; }
-    if (sec.id === "chat" && window.ChatPro) { window.ChatPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "memories" && window.MemoriesPro) { window.MemoriesPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "calendar" && window.CalendarPro) { window.CalendarPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "special_dates" && window.SpecialDatesPro) { window.SpecialDatesPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "story" && window.StoryPro) { window.StoryPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "future" && window.FuturePro) { window.FuturePro.render($("#mainContent"), getCtx()); return; }
-    // ↓ قسم الرسالة اليومية (Daily Message) المضاف الآن ↓
-    if (sec.id === "daily" && window.DailyPro) { window.DailyPro.render($("#mainContent"), getCtx()); return; }
+    // قسم لوحة الإدارة
+    if (sec.id === "admin") {
+      switchView("admin");
+      return;
+    }
 
+    // قسم المحادثات (ChatPro)
+    if (sec.id === "chat" && window.ChatPro) {
+      window.ChatPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم الذكريات (Memories)
+    if (sec.id === "memories" && window.MemoriesPro) {
+      window.MemoriesPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم التقويم (Calendar)
+    if (sec.id === "calendar" && window.CalendarPro) {
+      window.CalendarPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم التواريخ الخاصة (Special Dates)
+    if (sec.id === "special_dates" && window.SpecialDatesPro) {
+      window.SpecialDatesPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم قصتنا (Our Story)
+    if (sec.id === "story" && window.StoryPro) {
+      window.StoryPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم مستقبلنا (Our Future)
+    if (sec.id === "future" && window.FuturePro) {
+      window.FuturePro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // قسم الرسالة اليومية (Daily Message)
+    if (sec.id === "daily" && window.DailyPro) {
+      window.DailyPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // ↓↓ قسم المساحة المشتركة (Shared Space) المضاف الآن ↓↓
+    if (sec.id === "shared" && window.SharedPro) {
+      window.SharedPro.render($("#mainContent"), getCtx());
+      return;
+    }
+
+    // الأقسام المتبقية (سيتم استبدالها بواجهات كاملة لاحقاً: الكبسولة والمفاجآت)
     const tableMap = {
       time_capsule: "time_capsules",
-      surprise: "surprises",
-      shared: "shared_notes"
+      surprise: "surprises"
     };
     const table = tableMap[sec.id];
     let rows = [];
@@ -326,12 +388,13 @@
         <pre style="font-size:12px;overflow:auto;max-height:260px;background:var(--color-surface-muted);padding:10px;border-radius:8px;">${JSON.stringify(rows, null, 2)}</pre>
       </div>
     `;
+
     const back = $("#backHomeBtn");
     if (back) back.onclick = function () { switchView("home"); };
   }
 
   // ==========================================================================
-  // 10) التبديل بين الصفحات الرئيسية
+  // 10) التبديل بين الصفحات الرئيسية (الرئيسية / الوسائط / الإحصائيات / الإدارة / الخروج)
   // ==========================================================================
   function switchView(view) {
     closeDrawer();
@@ -349,6 +412,9 @@
     if (view === "logout") sb.auth.signOut();
   }
 
+  // ==========================================================================
+  // 11) إظهار/إخفاء التطبيق وشاشة الدخول
+  // ==========================================================================
   async function enterApp() {
     if (state.entering) return;
     state.entering = true;
@@ -367,12 +433,14 @@
   }
 
   // ==========================================================================
-  // 11) أحداث الواجهة والقائمة الجانبية
+  // 12) أحداث الواجهة (القائمة الجانبية + أزرار شاشة الدخول)
   // ==========================================================================
   const openBtn = $("#openDrawerBtn");
   if (openBtn) openBtn.onclick = openDrawer;
+
   const closeBtn = $("#closeDrawerBtn");
   if (closeBtn) closeBtn.onclick = closeDrawer;
+
   const overlay = $("#drawerOverlay");
   if (overlay) overlay.onclick = closeDrawer;
 
@@ -381,22 +449,27 @@
   });
 
   const togglePass = $("#togglePass");
-  if (togglePass) togglePass.onclick = function () {
-    const inp = $("#passwordInput");
-    if (inp) inp.type = inp.type === "password" ? "text" : "password";
-  };
+  if (togglePass) {
+    togglePass.onclick = function () {
+      const inp = $("#passwordInput");
+      if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    };
+  }
 
   const showSignupLink = $("#showSignupLink");
   if (showSignupLink) showSignupLink.onclick = function (e) { e.preventDefault(); showAuthPanel("signup"); };
+
   const showForgotLink = $("#showForgotLink");
   if (showForgotLink) showForgotLink.onclick = function (e) { e.preventDefault(); showAuthPanel("forgot"); };
+
   const backToLoginLink1 = $("#backToLoginLink1");
   if (backToLoginLink1) backToLoginLink1.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
+
   const backToLoginLink2 = $("#backToLoginLink2");
   if (backToLoginLink2) backToLoginLink2.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
 
   // ==========================================================================
-  // 12) المصادقة (دخول / تسجيل / استعادة)
+  // 13) نماذج المصادقة (دخول / تسجيل / استعادة كلمة المرور)
   // ==========================================================================
   const loginForm = $("#loginForm");
   if (loginForm) {
@@ -441,17 +514,27 @@
         if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
         if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
-        const res = await sb.auth.signUp({ email, password, options: { data: { display_name: displayName } } });
+        const res = await sb.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: displayName } }
+        });
         if (res.error) throw res.error;
 
         let session = res.data.session, user = res.data.user;
+
         if (!session) {
           const loginRes = await sb.auth.signInWithPassword({ email, password });
-          if (loginRes.error) throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
+          if (loginRes.error) {
+            throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
+          }
           session = loginRes.data.session;
           user = loginRes.data.user;
         }
-        if (!session || !user) throw new Error("لم يتم إنشاء جلسة دخول.");
+
+        if (!session || !user) {
+          throw new Error("لم يتم إنشاء جلسة دخول. تأكد من إيقاف Confirm email في Supabase.");
+        }
 
         state.user = user;
         const ok = await loadProfile();
@@ -476,6 +559,7 @@
       const btn = $("#forgotBtn");
       btn.disabled = true;
       const email = $("#forgotEmail").value.trim();
+
       try {
         const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
         if (res.error) throw res.error;
@@ -491,7 +575,7 @@
   window.__AUTH_BOUND__ = true;
 
   // ==========================================================================
-  // 13) مراقبة حالة الدخول وبدء التشغيل
+  // 14) مراقبة حالة الدخول (Auth State) وبدء التشغيل (BOOT)
   // ==========================================================================
   sb.auth.onAuthStateChange(function (_event, session) {
     if (session && session.user) {
@@ -518,10 +602,15 @@
       if (sess && sess.user) {
         state.user = sess.user;
         const ok = await loadProfile();
-        if (ok) { await enterApp(); registerDevice(); }
+        if (ok) {
+          await enterApp();
+          registerDevice();
+        }
       } else {
         showAuth();
       }
-    } catch (_) { showAuth(); }
+    } catch (_) {
+      showAuth();
+    }
   })();
 })();
