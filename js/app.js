@@ -30,6 +30,7 @@
     entering: false
   };
 
+  // أدوات اختيار العناصر
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
@@ -142,7 +143,7 @@
   }
 
   // ==========================================================================
-  // 5) تسجيل جهاز المستخدم و IP
+  // 5) تسجيل جهاز المستخدم و IP (يظهر في الإحصائيات للمدير)
   // ==========================================================================
   async function registerDevice() {
     if (!state.user) return;
@@ -253,7 +254,7 @@
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
-  // تنظيف الأقسام قبل الانتقال من قسم لآخر
+  // تنظيف الأقسام قبل الانتقال من قسم لآخر (إلغاء Realtime وإغلاق النوافذ)
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -268,8 +269,9 @@
     if (window.DailyPro && window.DailyPro.cleanup) window.DailyPro.cleanup();
     if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
-    // ↓↓ تنظيف صندوق المفاجآت ↓↓
     if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
+    // ↓↓ تنظيف لوحة عالمنا ↓↓
+    if (window.OurWorldPro && window.OurWorldPro.cleanup) window.OurWorldPro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
@@ -322,10 +324,11 @@
     if (sec.id === "daily" && window.DailyPro) { window.DailyPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "shared" && window.SharedPro) { window.SharedPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "time_capsule" && window.TimeCapsulePro) { window.TimeCapsulePro.render($("#mainContent"), getCtx()); return; }
-    // ↓↓ قسم صندوق المفاجآت المضاف الآن ↓↓
     if (sec.id === "surprise" && window.SurpriseBoxPro) { window.SurpriseBoxPro.render($("#mainContent"), getCtx()); return; }
+    // ↓↓ قسم لوحة عالمنا (Our World Dashboard) المضاف الآن ↓↓
+    if (sec.id === "ourworld" && window.OurWorldPro) { window.OurWorldPro.render($("#mainContent"), getCtx()); return; }
 
-    // أي قسم غير مبني بعد (مثل Our World Dashboard)
+    // أي قسم غير مبني بعد
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
@@ -338,7 +341,7 @@
   }
 
   // ==========================================================================
-  // 10) التبديل بين الصفحات الرئيسية
+  // 10) التبديل بين الصفحات الرئيسية (الرئيسية / الوسائط / الإحصائيات / الإدارة / الخروج)
   // ==========================================================================
   function switchView(view) {
     closeDrawer();
@@ -377,7 +380,7 @@
   }
 
   // ==========================================================================
-  // 12) أحداث الواجهة
+  // 12) أحداث الواجهة (القائمة الجانبية + أزرار شاشة الدخول)
   // ==========================================================================
   const openBtn = $("#openDrawerBtn");
   if (openBtn) openBtn.onclick = openDrawer;
@@ -413,7 +416,7 @@
   if (backToLoginLink2) backToLoginLink2.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
 
   // ==========================================================================
-  // 13) نماذج المصادقة
+  // 13) نماذج المصادقة (دخول / تسجيل / استعادة كلمة المرور)
   // ==========================================================================
   const loginForm = $("#loginForm");
   if (loginForm) {
@@ -514,7 +517,7 @@
   window.__AUTH_BOUND__ = true;
 
   // ==========================================================================
-  // 14) مراقبة حالة الدخول وبدء التشغيل
+  // 14) مراقبة حالة الدخول (Auth State) وبدء التشغيل (BOOT)
   // ==========================================================================
   sb.auth.onAuthStateChange(function (_event, session) {
     if (session && session.user) {
