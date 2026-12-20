@@ -1,25 +1,30 @@
-// ملف app.js الرئيسي — ChatPro / Our World (بدون قسم عالمنا)
 // ============================================================================
+// ملف app.js الرئيسي — ChatPro / Our World
+// يحتوي على: التهيئة، الحالة العامة، تحميل البيانات الديناميكية،
+// تسجيل الأجهزة، الصلاحيات، التنقل بين الأقسام، والمصادقة.
+// ============================================================================
+
 (function () {
   "use strict";
 
+  // منع ربط الأحداث مرتين
   window.__AUTH_BOUND__ = false;
   if (!window.APP_CONFIG || !window.supabase) return;
 
   // ==========================================================================
-  // 1) التهيئة والحالة العامة
+  // 1) التهيئة والحالة العامة (STATE)
   // ==========================================================================
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
 
   const state = {
-    user: null,
-    profile: null,
-    permissions: [],
-    settings: {},
-    strings: {},
-    tokens: {},
-    sections: [],
+    user: null,          // مستخدم Supabase الحالي
+    profile: null,       // صف البروفايل (الاسم، الدور، الحظر...)
+    permissions: [],     // الصلاحيات القادمة من get_my_permissions()
+    settings: {},        // جدول app_settings
+    strings: {},         // جدول ui_strings (النصوص)
+    tokens: {},          // جدول theme_tokens (الألوان/الثيم)
+    sections: [],        // جدول sections (الأقسام)
     currentView: "home",
     adminTab: "strings",
     entering: false
@@ -29,7 +34,7 @@
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   // ==========================================================================
-  // 2) أدوات واجهة المستخدم
+  // 2) أدوات واجهة المستخدم (إشعارات، رسائل، القائمة الجانبية)
   // ==========================================================================
   function toast(msg) {
     const el = $("#toast");
@@ -71,7 +76,7 @@
   }
 
   // ==========================================================================
-  // 3) الثيم والنصوص الديناميكية
+  // 3) الثيم والنصوص الديناميكية (theme_tokens / ui_strings)
   // ==========================================================================
   function tokenToCssVar(name) {
     return "--" + name.replace(/[._]/g, "-");
@@ -107,7 +112,7 @@
   }
 
   // ==========================================================================
-  // 4) تحميل البيانات الديناميكية
+  // 4) تحميل البيانات الديناميكية من Supabase
   // ==========================================================================
   async function loadDynamicData() {
     try {
@@ -137,7 +142,7 @@
   }
 
   // ==========================================================================
-  // 5) تسجيل الجهاز والـ IP
+  // 5) تسجيل جهاز المستخدم و IP (يظهر في الإحصائيات للمدير)
   // ==========================================================================
   async function registerDevice() {
     if (!state.user) return;
@@ -178,7 +183,7 @@
   }
 
   // ==========================================================================
-  // 6) البروفايل والصلاحيات وفحص الحظر
+  // 6) تحميل البروفايل والصلاحيات + فحص الحظر/الحذف
   // ==========================================================================
   async function loadProfile() {
     if (!state.user) return false;
@@ -235,7 +240,7 @@
   }
 
   // ==========================================================================
-  // 7) أدوات مساعدة
+  // 7) أدوات مساعدة عامة
   // ==========================================================================
   function sectionTitle(sec) { return state.strings[sec.title_key] || sec.id; }
 
@@ -248,6 +253,7 @@
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
+  // تنظيف الأقسام قبل الانتقال من قسم لآخر (إلغاء Realtime وإغلاق النوافذ)
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -263,12 +269,13 @@
     if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
     if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
+    // ↓↓ تنظيف دليل الاستخدام ↓↓
     if (window.GuidePro && window.GuidePro.cleanup) window.GuidePro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
   // ==========================================================================
-  // 8) الصفحة الرئيسية
+  // 8) الصفحة الرئيسية وعرض بطاقات الأقسام
   // ==========================================================================
   function renderHome() {
     cleanupModules();
@@ -300,7 +307,8 @@
   }
 
   // ==========================================================================
-  // 9) توجيه الأقسام (بدون OurWorldPro)
+  // 9) توجيه الأقسام (فتح القسم المناسب عند الضغط على بطاقته)
+  //    ↓↓↓ أضف هنا أي قسم جديد مستقبلاً ↓↓↓
   // ==========================================================================
   async function openSection(sec) {
     cleanupModules();
@@ -316,7 +324,10 @@
     if (sec.id === "shared" && window.SharedPro) { window.SharedPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "time_capsule" && window.TimeCapsulePro) { window.TimeCapsulePro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "surprise" && window.SurpriseBoxPro) { window.SurpriseBoxPro.render($("#mainContent"), getCtx()); return; }
+    // ↓↓ قسم دليل الاستخدام المضاف الآن ↓↓
+    if (sec.id === "guide" && window.GuidePro) { window.GuidePro.render($("#mainContent"), getCtx()); return; }
 
+    // أي قسم غير مبني بعد
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
@@ -329,7 +340,7 @@
   }
 
   // ==========================================================================
-  // 10) التبديل بين الصفحات
+  // 10) التبديل بين الصفحات الرئيسية
   // ==========================================================================
   function switchView(view) {
     closeDrawer();
@@ -348,7 +359,7 @@
   }
 
   // ==========================================================================
-  // 11) إظهار/إخفاء التطبيق
+  // 11) إظهار/إخفاء التطبيق وشاشة الدخول
   // ==========================================================================
   async function enterApp() {
     if (state.entering) return;
@@ -404,7 +415,7 @@
   if (backToLoginLink2) backToLoginLink2.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
 
   // ==========================================================================
-  // 13) نماذج المصادقة
+  // 13) نماذج المصادقة (دخول / تسجيل / استعادة كلمة المرور)
   // ==========================================================================
   const loginForm = $("#loginForm");
   if (loginForm) {
