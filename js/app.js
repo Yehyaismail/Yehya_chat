@@ -11,7 +11,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   // ==========================================================================
-  // 1) التهيئة والحالة العامة (STATE)
+  // 1) التهيئة والحالة العامة
   // ==========================================================================
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
