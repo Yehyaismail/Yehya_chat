@@ -1,3 +1,6 @@
+// ============================================================================
+// js/chat.js — المحادثات (مع حذف لدي / للجميع + تحديد متعدد)
+// ============================================================================
 (function () {
   "use strict";
 
@@ -6,125 +9,91 @@
   const style = document.createElement("style");
   style.id = "chatpro-styles";
   style.textContent = `
-    /* تنسيقات صفحة المحادثات والقائمة */
-    .chat-wrap { display: flex; flex-direction: column; gap: 12px; }
-    .chat-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    .chat-top-actions .btn-primary { width: auto; flex: 1; padding: 10px 12px; font-size: 13px; }
-    .chat-search-box { position: relative; }
-    .chat-search-box input { width: 100%; padding: 12px 38px 12px 14px; border-radius: 14px; border: 1.5px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 14px; outline: none; }
-    .chat-search-box input:focus { border-color: var(--color-brand-primary); }
-    .chat-search-box .s-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); opacity: .6; font-size: 14px; }
-    .chat-tabs { display: flex; gap: 8px; }
-    .chat-tab { flex: 1; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); font-family: inherit; font-size: 12px; font-weight: 700; color: var(--color-text-muted); cursor: pointer; }
-    .chat-tab.active { background: var(--color-brand-gradient); color: #fff; border-color: transparent; box-shadow: var(--shadow-sm); }
-    .chat-conv-list { display: flex; flex-direction: column; gap: 8px; }
-    .chat-conv-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform .12s; }
-    .chat-conv-item:active { transform: scale(.99); }
-    .chat-avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--color-brand-gradient); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; flex-shrink: 0; overflow: hidden; }
-    .chat-avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .chat-conv-info { flex: 1; min-width: 0; }
-    .chat-conv-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 5px; }
-    .chat-conv-preview { font-size: 12px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-    .chat-conv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
-    .chat-conv-time { font-size: 10px; color: var(--color-text-muted); }
-    .chat-badge { background: var(--color-brand-primary); color: #fff; font-size: 10px; font-weight: 800; min-width: 19px; height: 19px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
+    .chat-wrap { display:flex; flex-direction:column; gap:12px; }
+    .chat-top-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .chat-top-actions .btn-primary { width:auto; flex:1; padding:10px 12px; font-size:13px; }
+    .chat-search-box { position:relative; }
+    .chat-search-box input { width:100%; padding:12px 38px 12px 14px; border-radius:14px; border:1.5px solid var(--color-border); background:var(--color-surface); font-family:inherit; font-size:14px; outline:none; }
+    .chat-search-box input:focus { border-color:var(--color-brand-primary); }
+    .chat-search-box .s-icon { position:absolute; right:12px; top:50%; transform:translateY(-50%); opacity:.6; font-size:14px; }
+    .chat-tabs { display:flex; gap:8px; }
+    .chat-tab { flex:1; padding:8px 6px; border-radius:12px; border:1px solid var(--color-border); background:var(--color-surface); font-family:inherit; font-size:12px; font-weight:700; color:var(--color-text-muted); cursor:pointer; }
+    .chat-tab.active { background:var(--color-brand-gradient); color:#fff; border-color:transparent; box-shadow:var(--shadow-sm); }
+    .chat-conv-list { display:flex; flex-direction:column; gap:8px; }
+    .chat-conv-item { display:flex; align-items:center; gap:12px; padding:12px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; cursor:pointer; box-shadow:var(--shadow-sm); transition:transform .12s; }
+    .chat-conv-item:active { transform:scale(.99); }
+    .chat-avatar { width:46px; height:46px; border-radius:50%; background:var(--color-brand-gradient); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; flex-shrink:0; overflow:hidden; }
+    .chat-avatar img { width:100%; height:100%; object-fit:cover; }
+    .chat-conv-info { flex:1; min-width:0; }
+    .chat-conv-title { font-size:14px; font-weight:700; display:flex; align-items:center; gap:5px; }
+    .chat-conv-preview { font-size:12px; color:var(--color-text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+    .chat-conv-meta { display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0; }
+    .chat-conv-time { font-size:10px; color:var(--color-text-muted); }
+    .chat-badge { background:var(--color-brand-primary); color:#fff; font-size:10px; font-weight:800; min-width:19px; height:19px; border-radius:999px; display:flex; align-items:center; justify-content:center; padding:0 5px; }
+    .chat-conv-menu-btn { background:transparent; border:none; cursor:pointer; font-size:16px; color:var(--color-text-muted); padding:2px 4px; line-height:1; }
+    .chat-conv-menu-btn:hover { color:var(--color-text); }
 
-    /* غرفة المحادثة: تملأ الشاشة بالكامل بين الهيدر والأسفل */
-    #appView.chat-active {
-      height: 100vh;
-      height: 100dvh;
-      overflow: hidden;
-      padding-bottom: 0;
-    }
-    #mainContent.chat-active {
-      flex: 1;
-      min-height: 0;
-      height: auto;
-      max-height: none;
-      overflow: hidden;
-      padding: 8px 10px 8px;
-      display: flex;
-      flex-direction: column;
-    }
-    .chat-room {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      min-height: 0;
-      width: 100%;
-    }
-    .chat-room-header {
-      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-      background: var(--color-surface); border: 1px solid var(--color-border);
-      border-radius: 16px; margin-bottom: 8px; flex-shrink: 0;
-      box-shadow: var(--shadow-sm);
-    }
-    .chat-back { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--color-text); padding: 4px 8px; }
-    .chat-room-title { font-size: 15px; font-weight: 800; }
-    .chat-room-sub { font-size: 11px; color: var(--color-success); }
-    .chat-messages {
-      flex: 1; min-height: 0; overflow-y: auto; padding: 10px 4px;
-      display: flex; flex-direction: column; gap: 10px;
-      -webkit-overflow-scrolling: touch;
-    }
-    .chat-msg-row { display: flex; flex-direction: column; align-self: flex-start; max-width: 86%; }
-    .chat-msg-row.me { align-self: flex-end; align-items: flex-end; }
-    .chat-sender-name { font-size: 10px; color: var(--color-text-muted); margin-bottom: 3px; padding: 0 4px; }
-    .chat-bubble { padding: 10px 13px; border-radius: 18px 18px 18px 4px; background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-sm); font-size: 14px; word-break: break-word; position: relative; cursor: pointer; }
-    .chat-msg-row.me .chat-bubble { background: var(--color-brand-gradient); color: #fff; border: none; border-radius: 18px 18px 4px 18px; }
-    .chat-reply-quote { font-size: 11px; padding: 5px 8px; border-right: 3px solid var(--color-brand-primary); background: rgba(124,58,237,.08); border-radius: 6px; margin-bottom: 6px; opacity: .85; }
-    .chat-msg-row.me .chat-reply-quote { border-right-color: #fff; background: rgba(255,255,255,.18); }
-    .chat-bubble-meta { font-size: 10px; opacity: .7; text-align: left; margin-top: 4px; }
-    .chat-bubble.deleted { opacity: .65; font-style: italic; }
-    .chat-media-img, .chat-media-video { max-width: 230px; max-height: 240px; border-radius: 12px; margin-bottom: 6px; display: block; }
-    .chat-media-audio { width: 220px; margin-bottom: 6px; }
-    .chat-media-file { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline; font-size: 12px; margin-bottom: 6px; }
-    .chat-reactions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
-    .chat-react-pill { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
-    .chat-msg-row.me .chat-react-pill { background: rgba(255,255,255,.9); color: #1e1b4b; }
+    #appView.chat-active { height:100vh; height:100dvh; overflow:hidden; padding-bottom:0; }
+    #mainContent.chat-active { flex:1; min-height:0; height:auto; max-height:none; overflow:hidden; padding:8px 10px 8px; display:flex; flex-direction:column; }
+    .chat-room { display:flex; flex-direction:column; height:100%; min-height:0; width:100%; }
+    .chat-room-header { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; margin-bottom:8px; flex-shrink:0; box-shadow:var(--shadow-sm); }
+    .chat-back { background:none; border:none; font-size:20px; cursor:pointer; color:var(--color-text); padding:4px 8px; }
+    .chat-room-title { font-size:15px; font-weight:800; }
+    .chat-room-sub { font-size:11px; color:var(--color-success); }
+    .chat-select-btn { background:transparent; border:1px solid var(--color-border); border-radius:10px; padding:6px 10px; font-family:inherit; font-size:11px; font-weight:700; color:var(--color-text); cursor:pointer; }
+    .chat-select-btn.active { background:var(--color-brand-primary); color:#fff; border-color:transparent; }
+    .chat-messages { flex:1; min-height:0; overflow-y:auto; padding:10px 4px; display:flex; flex-direction:column; gap:10px; -webkit-overflow-scrolling:touch; }
+    .chat-msg-row { display:flex; flex-direction:column; align-self:flex-start; max-width:86%; position:relative; }
+    .chat-msg-row.me { align-self:flex-end; align-items:flex-end; }
+    .chat-sender-name { font-size:10px; color:var(--color-text-muted); margin-bottom:3px; padding:0 4px; }
+    .chat-bubble { padding:10px 13px; border-radius:18px 18px 18px 4px; background:var(--color-surface); border:1px solid var(--color-border); box-shadow:var(--shadow-sm); font-size:14px; word-break:break-word; position:relative; cursor:pointer; }
+    .chat-msg-row.me .chat-bubble { background:var(--color-brand-gradient); color:#fff; border:none; border-radius:18px 18px 4px 18px; }
+    .chat-reply-quote { font-size:11px; padding:5px 8px; border-right:3px solid var(--color-brand-primary); background:rgba(124,58,237,.08); border-radius:6px; margin-bottom:6px; opacity:.85; }
+    .chat-msg-row.me .chat-reply-quote { border-right-color:#fff; background:rgba(255,255,255,.18); }
+    .chat-bubble-meta { font-size:10px; opacity:.7; text-align:left; margin-top:4px; }
+    .chat-bubble.deleted { opacity:.65; font-style:italic; }
+    .chat-media-img, .chat-media-video { max-width:230px; max-height:240px; border-radius:12px; margin-bottom:6px; display:block; }
+    .chat-media-audio { width:220px; margin-bottom:6px; }
+    .chat-media-file { display:inline-flex; align-items:center; gap:6px; color:inherit; text-decoration:underline; font-size:12px; margin-bottom:6px; }
+    .chat-reactions { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
+    .chat-react-pill { background:var(--color-surface); border:1px solid var(--color-border); border-radius:999px; padding:2px 8px; font-size:12px; cursor:pointer; }
+    .chat-msg-row.me .chat-react-pill { background:rgba(255,255,255,.9); color:#1e1b4b; }
 
-    /* صندوق كتابة الرسائل الثابت والواضح */
-    .chat-composer-wrap {
-      flex-shrink: 0;
-      background: var(--color-surface);
-      border: 1.5px solid var(--color-brand-primary);
-      border-radius: 18px;
-      padding: 8px;
-      box-shadow: 0 -4px 18px rgba(124, 58, 237, 0.12);
-      margin-top: 6px;
-      margin-bottom: 4px;
-    }
-    .chat-banner { display: flex; align-items: center; justify-content: space-between; background: var(--color-surface-muted); padding: 6px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
-    .chat-banner button { background: none; border: none; cursor: pointer; font-weight: 700; color: var(--color-danger); }
-    .chat-composer { display: flex; align-items: center; gap: 6px; }
-    .chat-composer input[type="text"] {
-      flex: 1;
-      border: 1.5px solid var(--color-border);
-      background: #ffffff;
-      border-radius: 14px;
-      padding: 11px 12px;
-      font-family: inherit;
-      font-size: 15px;
-      outline: none;
-      color: var(--color-text);
-      min-width: 0;
-    }
-    .chat-composer input[type="text"]:focus { border-color: var(--color-brand-primary); }
-    .chat-icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-surface-muted); cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .chat-send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--color-brand-gradient); color: #fff; cursor: pointer; font-size: 17px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--shadow-sm); }
-    .chat-send-btn:disabled { opacity: .55; }
+    /* Selection mode */
+    .chat-msg-row.selecting { padding-right:34px; }
+    .chat-msg-row.me.selecting { padding-right:0; padding-left:34px; }
+    .chat-chk { position:absolute; top:16px; right:6px; width:24px; height:24px; border-radius:8px; border:2px solid var(--color-brand-primary); background:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:900; color:var(--color-brand-primary); z-index:3; }
+    .chat-msg-row.me .chat-chk { right:auto; left:6px; }
+    .chat-chk.on { background:var(--color-brand-primary); color:#fff; }
+    .chat-msg-row.selected .chat-bubble { box-shadow:0 0 0 2px var(--color-brand-primary), var(--shadow-sm); }
+    .chat-selection-bar { flex-shrink:0; background:var(--color-surface); border:1.5px solid var(--color-brand-primary); border-radius:14px; padding:8px 10px; margin-top:6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; box-shadow:0 -4px 18px rgba(124,58,237,.12); }
+    .chat-selection-count { font-size:12px; font-weight:800; color:var(--color-brand-primary); margin-right:auto; }
+    .chat-sel-btn { border:1px solid var(--color-border); background:var(--color-surface-muted); border-radius:10px; padding:7px 10px; font-family:inherit; font-size:11px; font-weight:700; cursor:pointer; color:var(--color-text); }
+    .chat-sel-btn.primary { background:var(--color-brand-primary); color:#fff; border-color:transparent; }
+    .chat-sel-btn.danger { background:#fee2e2; color:#991b1b; border-color:#fecaca; }
+    .chat-sel-btn:disabled { opacity:.5; cursor:not-allowed; }
 
-    /* القوائم المنبثقة */
-    .chat-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
-    .chat-sheet { background: var(--color-surface); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .chat-sheet h4 { font-size: 14px; margin-bottom: 4px; text-align: center; color: var(--color-text-muted); }
-    .chat-sheet-btn { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--color-surface-muted); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--color-text); text-align: center; }
-    .chat-sheet-btn.danger { background: #fee2e2; color: #991b1b; }
-    .chat-emoji-row { display: flex; justify-content: space-around; padding: 6px 0; }
-    .chat-emoji-choice { font-size: 24px; background: none; border: none; cursor: pointer; padding: 6px; }
-    .chat-picker-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .chat-user-option { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--color-surface-muted); cursor: pointer; }
-    .chat-user-option.selected { outline: 2px solid var(--color-brand-primary); }
+    .chat-composer-wrap { flex-shrink:0; background:var(--color-surface); border:1.5px solid var(--color-brand-primary); border-radius:18px; padding:8px; box-shadow:0 -4px 18px rgba(124,58,237,.12); margin-top:6px; margin-bottom:4px; }
+    .chat-banner { display:flex; align-items:center; justify-content:space-between; background:var(--color-surface-muted); padding:6px 10px; border-radius:10px; font-size:12px; margin-bottom:6px; }
+    .chat-banner button { background:none; border:none; cursor:pointer; font-weight:700; color:var(--color-danger); }
+    .chat-composer { display:flex; align-items:center; gap:6px; }
+    .chat-composer input[type="text"] { flex:1; border:1.5px solid var(--color-border); background:#fff; border-radius:14px; padding:11px 12px; font-family:inherit; font-size:15px; outline:none; color:var(--color-text); min-width:0; }
+    .chat-composer input[type="text"]:focus { border-color:var(--color-brand-primary); }
+    .chat-icon-btn { width:40px; height:40px; border-radius:50%; border:1px solid var(--color-border); background:var(--color-surface-muted); cursor:pointer; font-size:18px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .chat-send-btn { width:42px; height:42px; border-radius:50%; border:none; background:var(--color-brand-gradient); color:#fff; cursor:pointer; font-size:17px; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:var(--shadow-sm); }
+    .chat-send-btn:disabled { opacity:.55; }
+
+    .chat-overlay { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:190; display:flex; align-items:flex-end; justify-content:center; }
+    .chat-sheet { background:var(--color-surface); width:100%; max-width:480px; border-radius:20px 20px 0 0; padding:16px; display:flex; flex-direction:column; gap:10px; }
+    .chat-sheet h4 { font-size:14px; margin-bottom:4px; text-align:center; color:var(--color-text-muted); }
+    .chat-sheet-btn { width:100%; padding:12px; border:none; border-radius:12px; background:var(--color-surface-muted); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; color:var(--color-text); text-align:center; }
+    .chat-sheet-btn.danger { background:#fee2e2; color:#991b1b; }
+    .chat-sheet-btn.red { background:#dc2626; color:#fff; }
+    .chat-emoji-row { display:flex; justify-content:space-around; padding:6px 0; }
+    .chat-emoji-choice { font-size:24px; background:none; border:none; cursor:pointer; padding:6px; }
+    .chat-picker-panel { background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+    .chat-user-option { display:flex; align-items:center; gap:10px; padding:8px; border-radius:12px; background:var(--color-surface-muted); cursor:pointer; }
+    .chat-user-option.selected { outline:2px solid var(--color-brand-primary); }
   `;
   document.head.appendChild(style);
 
@@ -133,7 +102,6 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-
   function fmtTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -142,7 +110,6 @@
     if (d.toDateString() === now.toDateString()) return t;
     return d.toLocaleDateString("ar-EG", { month: "short", day: "numeric" }) + " " + t;
   }
-
   function isRecent(iso, seconds) {
     if (!iso) return false;
     return (Date.now() - new Date(iso).getTime()) < seconds * 1000;
@@ -159,22 +126,25 @@
   let editingMsg = null;
   let typingTimer = null;
   let lastTypingSent = 0;
+  let selectionMode = false;
+  let selectedMsgs = new Set();
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
   }
-
+  function currentUserId() {
+    return ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : null;
+  }
   function cleanupChatUI() {
     unsubscribeChannel();
+    selectionMode = false;
+    selectedMsgs.clear();
     const main = document.getElementById("mainContent");
     const app = document.querySelector(".app-wrap") || document.getElementById("appView");
     if (main) main.classList.remove("chat-active");
     if (app) app.classList.remove("chat-active");
   }
-
-  function fitChatHeight() {
-    // يتم ضبط الارتفاع تلقائياً بـ CSS (flex + 100dvh)
-  }
+  function fitChatHeight() {}
 
   async function loadProfiles() {
     profilesMap = {};
@@ -185,7 +155,7 @@
         if (me) profilesMap[me.id] = me;
         return;
       }
-      (data || []).forEach((p) => { profilesMap[p.id] = p; });
+      (data || []).forEach(function (p) { profilesMap[p.id] = p; });
     } catch (_) {
       const me = ctxRef.state.profile;
       if (me) profilesMap[me.id] = me;
@@ -207,42 +177,84 @@
     if (conv.other_user && conv.other_user.id) return conv.other_user;
     return null;
   }
-
   function convTitle(conv) {
     if (conv.type === "group") return conv.title || "مجموعة";
     const o = getOtherUser(conv);
     return (o && o.display_name) || "محادثة خاصة";
   }
-
   function convInitial(conv) {
     const t = convTitle(conv).trim();
     return t ? t[0].toUpperCase() : "💬";
   }
-
   function renderAvatarHtml(conv) {
     const o = getOtherUser(conv);
     if (o && o.avatar_url) return `<img src="${esc(o.avatar_url)}" alt="">`;
     if (conv.avatar_url) return `<img src="${esc(conv.avatar_url)}" alt="">`;
     return esc(convInitial(conv));
   }
-
   function unsubscribeChannel() {
     if (activeChannel && ctxRef && ctxRef.sb) {
       ctxRef.sb.removeChannel(activeChannel);
       activeChannel = null;
     }
   }
-
   async function touchLastSeen() {
     if (!ctxRef || !ctxRef.state.user) return;
     try {
-      await ctxRef.sb
-        .from("profiles")
-        .update({ last_seen_at: new Date().toISOString() })
-        .eq("id", ctxRef.state.user.id);
+      await ctxRef.sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", ctxRef.state.user.id);
     } catch (_) {}
   }
 
+  /* ================= حذف المحادثة ================= */
+  async function deleteConversation(convId, forAll) {
+    if (forAll) {
+      if (!confirm("حذف المحادثة نهائياً من قاعدة البيانات (للجميع)؟ سيتم حذف كل الرسائل ولا يمكن التراجع.")) return;
+      const { error } = await ctxRef.sb.from("conversations").delete().eq("id", convId);
+      if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+      ctxRef.toast("تم حذف المحادثة للجميع ✅");
+    } else {
+      if (!confirm("إخفاء هذه المحادثة عنك فقط؟")) return;
+      const { error } = await ctxRef.sb.from("conversation_members")
+        .update({ is_hidden: true })
+        .eq("conversation_id", convId).eq("user_id", currentUserId());
+      if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+      ctxRef.toast("تم إخفاء المحادثة عنك ✅");
+    }
+    await loadConversations();
+    renderListView("all", "", false, false);
+  }
+
+  function openConvMenu(conv) {
+    const overlay = document.createElement("div");
+    overlay.className = "chat-overlay";
+    const uid = currentUserId();
+    const canAll = isAdminUser() || (conv.type === "group" && conv.role === "owner");
+    const isCreator = conv.created_by === uid;
+    const showAll = isAdminUser() || isCreator;
+
+    overlay.innerHTML = `
+      <div class="chat-sheet">
+        <h4>${esc(convTitle(conv))}</h4>
+        <button class="chat-sheet-btn danger" id="cmHide">🙈 حذف لدي (إخفاء فقط)</button>
+        ${showAll ? `<button class="chat-sheet-btn red" id="cmDelAll">🗑️ حذف للجميع (نهائي)</button>` : ""}
+        <button class="chat-sheet-btn" id="cmCancel">إلغاء</button>
+      </div>
+    `;
+    overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
+    overlay.querySelector("#cmCancel").onclick = function () { overlay.remove(); };
+    overlay.querySelector("#cmHide").onclick = async function () {
+      overlay.remove();
+      await deleteConversation(conv.id, false);
+    };
+    const allBtn = overlay.querySelector("#cmDelAll");
+    if (allBtn) allBtn.onclick = async function () {
+      overlay.remove();
+      await deleteConversation(conv.id, true);
+    };
+    document.body.appendChild(overlay);
+  }
+
+  /* ================= قائمة المحادثات ================= */
   function renderListView(filterTab, searchQuery, showDirectPicker, showGroupPicker) {
     cleanupChatUI();
     currentConvId = null;
@@ -255,10 +267,10 @@
     const q = (searchQuery || "").trim().toLowerCase();
 
     let list = conversations.slice();
-    if (tab === "direct") list = list.filter((c) => c.type === "direct");
-    if (tab === "group") list = list.filter((c) => c.type === "group");
+    if (tab === "direct") list = list.filter(function (c) { return c.type === "direct"; });
+    if (tab === "group") list = list.filter(function (c) { return c.type === "group"; });
     if (q) {
-      list = list.filter((c) => {
+      list = list.filter(function (c) {
         const title = convTitle(c).toLowerCase();
         const lm = (c.last_message && c.last_message.body) ? String(c.last_message.body).toLowerCase() : "";
         return title.includes(q) || lm.includes(q);
@@ -279,48 +291,40 @@
             </p>
           </div>
         `}
-
         <div class="chat-search-box">
           <input id="chatSearchInput" type="text" placeholder="إبحث في المحادثات..." value="${esc(searchQuery || "")}">
           <span class="s-icon">🔍</span>
         </div>
-
         <div class="chat-tabs">
           <button class="chat-tab ${tab === "all" ? "active" : ""}" data-tab="all">الجميع</button>
           <button class="chat-tab ${tab === "direct" ? "active" : ""}" data-tab="direct">مباشرة</button>
           <button class="chat-tab ${tab === "group" ? "active" : ""}" data-tab="group">المجموعات</button>
         </div>
-
         <div id="chatPickerArea"></div>
-
         <div class="chat-conv-list" id="chatConvList"></div>
       </div>
     `;
 
     const pickerArea = rootRef.querySelector("#chatPickerArea");
     const convList = rootRef.querySelector("#chatConvList");
-
-    const otherUsers = Object.values(profilesMap).filter((u) => u.id !== ctxRef.state.user.id);
+    const otherUsers = Object.values(profilesMap).filter(function (u) { return u.id !== currentUserId(); });
 
     if (admin && showDirectPicker) {
       pickerArea.innerHTML = `
         <div class="chat-picker-panel">
           <strong style="font-size:13px;">اختر مستخدماً لبدء محادثة:</strong>
-          ${otherUsers.length
-            ? otherUsers.map((u) => `
-                <div class="chat-user-option" data-direct-user="${esc(u.id)}">
-                  <div class="chat-avatar" style="width:36px;height:36px;font-size:14px;">${esc((u.display_name || "U")[0].toUpperCase())}</div>
-                  <div style="flex:1;font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</div>
-                </div>
-              `).join("")
-            : `<p style="font-size:12px;color:var(--color-text-muted);">لا يوجد مستخدمون آخرون بعد.</p>`
-          }
+          ${otherUsers.length ? otherUsers.map(function (u) {
+            return `<div class="chat-user-option" data-direct-user="${esc(u.id)}">
+              <div class="chat-avatar" style="width:36px;height:36px;font-size:14px;">${esc((u.display_name || "U")[0].toUpperCase())}</div>
+              <div style="flex:1;font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</div>
+            </div>`;
+          }).join("") : `<p style="font-size:12px;color:var(--color-text-muted);">لا يوجد مستخدمون آخرون بعد.</p>`}
           <button class="btn-secondary" id="cancelPicker">إلغاء</button>
         </div>
       `;
-      pickerArea.querySelector("#cancelPicker").onclick = () => renderListView(tab, searchQuery, false, false);
-      pickerArea.querySelectorAll("[data-direct-user]").forEach((el) => {
-        el.onclick = async () => {
+      pickerArea.querySelector("#cancelPicker").onclick = function () { renderListView(tab, searchQuery, false, false); };
+      pickerArea.querySelectorAll("[data-direct-user]").forEach(function (el) {
+        el.onclick = async function () {
           const otherId = el.getAttribute("data-direct-user");
           const { data, error } = await ctxRef.sb.rpc("create_or_get_direct_conversation", { p_other_user: otherId });
           if (error) { ctxRef.toast("خطأ: " + error.message); return; }
@@ -336,15 +340,12 @@
           <strong style="font-size:13px;">إنشاء مجموعة جديدة:</strong>
           <input class="input" id="newGroupTitle" placeholder="اسم المجموعة">
           <div style="display:flex;flex-direction:column;gap:6px;">
-            ${otherUsers.length
-              ? otherUsers.map((u) => `
-                  <label class="chat-user-option" style="cursor:pointer;">
-                    <input type="checkbox" value="${esc(u.id)}" class="grp-member-chk">
-                    <span style="font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</span>
-                  </label>
-                `).join("")
-              : `<p style="font-size:12px;color:var(--color-text-muted);">أضف مستخدمين أولاً.</p>`
-            }
+            ${otherUsers.length ? otherUsers.map(function (u) {
+              return `<label class="chat-user-option" style="cursor:pointer;">
+                <input type="checkbox" value="${esc(u.id)}" class="grp-member-chk">
+                <span style="font-size:13px;font-weight:700;">${esc(u.display_name || "مستخدم")}</span>
+              </label>`;
+            }).join("") : `<p style="font-size:12px;color:var(--color-text-muted);">أضف مستخدمين أولاً.</p>`}
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn-primary" id="confirmNewGroup">إنشاء</button>
@@ -352,11 +353,11 @@
           </div>
         </div>
       `;
-      pickerArea.querySelector("#cancelGroup").onclick = () => renderListView(tab, searchQuery, false, false);
-      pickerArea.querySelector("#confirmNewGroup").onclick = async () => {
+      pickerArea.querySelector("#cancelGroup").onclick = function () { renderListView(tab, searchQuery, false, false); };
+      pickerArea.querySelector("#confirmNewGroup").onclick = async function () {
         const title = pickerArea.querySelector("#newGroupTitle").value.trim();
         if (!title) { ctxRef.toast("اكتب اسم المجموعة"); return; }
-        const ids = Array.from(pickerArea.querySelectorAll(".grp-member-chk:checked")).map((c) => c.value);
+        const ids = Array.from(pickerArea.querySelectorAll(".grp-member-chk:checked")).map(function (c) { return c.value; });
         const { data, error } = await ctxRef.sb.rpc("create_group_conversation", { p_title: title, p_member_ids: ids });
         if (error) { ctxRef.toast("خطأ: " + error.message); return; }
         await loadConversations();
@@ -367,56 +368,64 @@
     if (!list.length) {
       convList.innerHTML = `<div class="panel" style="text-align:center;"><p style="font-size:13px;color:var(--color-text-muted);">لا توجد محادثات بعد.</p></div>`;
     } else {
-      list.forEach((conv) => {
+      list.forEach(function (conv) {
         const o = getOtherUser(conv);
         const online = o && isRecent(o.last_seen_at, 90);
         let preview = "ابدأ المحادثة...";
-        if (conv.last_message) {
-          preview = conv.last_message.body ? conv.last_message.body : "📎 مرفق";
-        }
+        if (conv.last_message) preview = conv.last_message.body ? conv.last_message.body : "📎 مرفق";
 
         const item = document.createElement("div");
         item.className = "chat-conv-item";
         item.innerHTML = `
           <div class="chat-avatar">${renderAvatarHtml(conv)}</div>
           <div class="chat-conv-info">
-            <div class="chat-conv-title">
-              ${esc(convTitle(conv))}
-              ${conv.is_pinned ? "📌" : ""}
-              ${online ? `<span style="width:8px;height:8px;background:#10b981;border-radius:50%;display:inline-block;"></span>` : ""}
-            </div>
+            <div class="chat-conv-title">${esc(convTitle(conv))}${conv.is_pinned ? " 📌" : ""}${online ? ' <span style="width:8px;height:8px;background:#10b981;border-radius:50%;display:inline-block;"></span>' : ""}</div>
             <div class="chat-conv-preview">${esc(preview)}</div>
           </div>
           <div class="chat-conv-meta">
             <span class="chat-conv-time">${conv.last_message ? fmtTime(conv.last_message.created_at) : ""}</span>
             ${conv.unread_count > 0 ? `<span class="chat-badge">${conv.unread_count}</span>` : ""}
+            <button class="chat-conv-menu-btn" data-conv-menu="${esc(conv.conversation_id)}" title="خيارات">⋮</button>
           </div>
         `;
-        item.onclick = () => openConversation(conv.conversation_id);
+        item.onclick = function (e) {
+          if (e.target && e.target.closest && e.target.closest(".chat-conv-menu-btn")) return;
+          openConversation(conv.conversation_id);
+        };
         convList.appendChild(item);
+      });
+
+      convList.querySelectorAll("[data-conv-menu]").forEach(function (btn) {
+        btn.onclick = function (e) {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-conv-menu");
+          const conv = conversations.find(function (c) { return c.conversation_id === id; });
+          if (conv) openConvMenu(conv);
+        };
       });
     }
 
     if (admin) {
       const btnNewDirect = rootRef.querySelector("#btnNewDirect");
       const btnNewGroup = rootRef.querySelector("#btnNewGroup");
-      if (btnNewDirect) btnNewDirect.onclick = () => renderListView(tab, searchQuery, true, false);
-      if (btnNewGroup) btnNewGroup.onclick = () => renderListView(tab, searchQuery, false, true);
+      if (btnNewDirect) btnNewDirect.onclick = function () { renderListView(tab, searchQuery, true, false); };
+      if (btnNewGroup) btnNewGroup.onclick = function () { renderListView(tab, searchQuery, false, true); };
     }
 
-    rootRef.querySelectorAll(".chat-tab").forEach((b) => {
-      b.onclick = () => renderListView(b.getAttribute("data-tab"), searchQuery, false, false);
+    rootRef.querySelectorAll(".chat-tab").forEach(function (b) {
+      b.onclick = function () { renderListView(b.getAttribute("data-tab"), searchQuery, false, false); };
     });
 
     const searchInput = rootRef.querySelector("#chatSearchInput");
-    searchInput.oninput = () => {
+    searchInput.oninput = function () {
       clearTimeout(searchInput._t);
-      searchInput._t = setTimeout(() => {
+      searchInput._t = setTimeout(function () {
         renderListView(tab, searchInput.value, false, false);
       }, 250);
     };
   }
 
+  /* ================= الرسائل ================= */
   async function loadMessages(convId) {
     const { data, error } = await ctxRef.sb
       .from("messages")
@@ -434,7 +443,7 @@
 
   function findReplyTarget(msg) {
     if (!msg.reply_to_id) return null;
-    return messages.find((m) => m.id === msg.reply_to_id) || null;
+    return messages.find(function (m) { return m.id === msg.reply_to_id; }) || null;
   }
 
   function renderMessagesInto(container) {
@@ -444,80 +453,78 @@
       return;
     }
 
-    messages.forEach((msg) => {
-      const isMe = msg.sender_id === ctxRef.state.user.id;
+    const uid = currentUserId();
+
+    messages.forEach(function (msg) {
+      const isMe = msg.sender_id === uid;
+      const isSelected = selectedMsgs.has(msg.id);
       const row = document.createElement("div");
-      row.className = "chat-msg-row " + (isMe ? "me" : "");
+      row.className = "chat-msg-row " + (isMe ? "me" : "") + (selectionMode ? " selecting" : "") + (isSelected ? " selected" : "");
 
       const sender = profilesMap[msg.sender_id];
       const senderName = (sender && sender.display_name) || (isMe ? "أنت" : "مستخدم");
 
       let inner = "";
-
       if (msg.deleted_at) {
         inner = `<div class="chat-bubble deleted">🚫 تم حذف هذه الرسالة</div>`;
       } else {
         let replyHtml = "";
         const target = findReplyTarget(msg);
         if (target) {
-          const targetText = target.deleted_at ? "رسالة محذوفة" : (target.body || "📎 مرفق");
-          replyHtml = `<div class="chat-reply-quote">↩ ${esc(String(targetText).slice(0, 80))}</div>`;
+          const tTxt = target.deleted_at ? "رسالة محذوفة" : (target.body || "📎 مرفق");
+          replyHtml = `<div class="chat-reply-quote">↩ ${esc(String(tTxt).slice(0, 80))}</div>`;
         }
-
         let mediaHtml = "";
         if (Array.isArray(msg.media) && msg.media.length) {
-          msg.media.forEach((m) => {
+          msg.media.forEach(function (m) {
             if (m.resource_type === "image") {
               mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener"><img src="${esc(m.url)}" class="chat-media-img" alt=""></a>`;
             } else if (m.resource_type === "video") {
               const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
-              if (isAudio) {
-                mediaHtml += `<audio controls src="${esc(m.url)}" class="chat-media-audio"></audio>`;
-              } else {
-                mediaHtml += `<video src="${esc(m.url)}" controls class="chat-media-video"></video>`;
-              }
+              if (isAudio) mediaHtml += `<audio controls src="${esc(m.url)}" class="chat-media-audio"></audio>`;
+              else mediaHtml += `<video src="${esc(m.url)}" controls class="chat-media-video"></video>`;
             } else {
               mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
             }
           });
         }
-
         const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
         const editedMark = msg.edited_at ? " • معدّل" : "";
-
-        inner = `
-          <div class="chat-bubble" data-msg-id="${esc(msg.id)}">
-            ${replyHtml}
-            ${mediaHtml}
-            ${bodyHtml}
-            <div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}</div>
-          </div>
-        `;
+        inner = `<div class="chat-bubble" data-msg-id="${esc(msg.id)}">${replyHtml}${mediaHtml}${bodyHtml}<div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}</div></div>`;
       }
 
       const reactions = Array.isArray(msg.message_reactions) ? msg.message_reactions : [];
       const grouped = {};
-      reactions.forEach((r) => { grouped[r.emoji] = (grouped[r.emoji] || 0) + 1; });
-      const reactionKeys = Object.keys(grouped);
+      reactions.forEach(function (r) { grouped[r.emoji] = (grouped[r.emoji] || 0) + 1; });
+      const rKeys = Object.keys(grouped);
       let reactionsHtml = "";
-      if (reactionKeys.length) {
-        reactionsHtml = `<div class="chat-reactions">` +
-          reactionKeys.map((em) => `<button class="chat-react-pill" data-react-msg="${esc(msg.id)}" data-emoji="${esc(em)}">${esc(em)} ${grouped[em]}</button>`).join("") +
-          `</div>`;
+      if (rKeys.length) {
+        reactionsHtml = `<div class="chat-reactions">${rKeys.map(function (em) {
+          return `<button class="chat-react-pill" data-react-msg="${esc(msg.id)}" data-emoji="${esc(em)}">${esc(em)} ${grouped[em]}</button>`;
+        }).join("")}</div>`;
       }
 
       row.innerHTML = `
+        ${selectionMode ? `<button class="chat-chk ${isSelected ? "on" : ""}" data-chk="${esc(msg.id)}">${isSelected ? "✓" : ""}</button>` : ""}
         ${!isMe ? `<div class="chat-sender-name">${esc(senderName)}</div>` : ""}
         ${inner}
         ${reactionsHtml}
       `;
 
       const bubble = row.querySelector(".chat-bubble");
-      if (bubble) bubble.onclick = () => openMessageSheet(msg);
+      if (bubble) {
+        bubble.onclick = function () {
+          if (selectionMode) { toggleMsgSelection(msg.id); return; }
+          openMessageSheet(msg);
+        };
+      }
+      const chk = row.querySelector("[data-chk]");
+      if (chk) chk.onclick = function (e) { e.stopPropagation(); toggleMsgSelection(msg.id); };
 
-      row.querySelectorAll(".chat-react-pill").forEach((btn) => {
-        btn.onclick = async (e) => {
+      row.querySelectorAll(".chat-react-pill").forEach(function (btn) {
+        btn.onclick = async function (e) {
           e.stopPropagation();
+          if (selectionMode) return;
           await toggleReaction(msg, btn.getAttribute("data-emoji"));
         };
       });
@@ -528,24 +535,139 @@
     container.scrollTop = container.scrollHeight;
   }
 
-  async function toggleReaction(msg, emoji) {
-    const mine = (msg.message_reactions || []).find(
-      (r) => r.user_id === ctxRef.state.user.id && r.emoji === emoji
-    );
-    if (mine) {
-      await ctxRef.sb
-        .from("message_reactions")
-        .delete()
-        .eq("message_id", msg.id)
-        .eq("user_id", ctxRef.state.user.id)
-        .eq("emoji", emoji);
-    } else {
-      await ctxRef.sb.from("message_reactions").insert({
-        message_id: msg.id,
-        user_id: ctxRef.state.user.id,
-        emoji: emoji
+  function toggleMsgSelection(id) {
+    if (selectedMsgs.has(id)) selectedMsgs.delete(id);
+    else selectedMsgs.add(id);
+    updateSelectionBar();
+    const box = rootRef.querySelector("#chatMessagesBox");
+    if (box) renderMessagesInto(box);
+  }
+
+  function updateSelectionBar() {
+    const bar = rootRef.querySelector("#chatSelectionBar");
+    if (!bar) return;
+    const cnt = selectedMsgs.size;
+    bar.querySelector("#selCount").textContent = cnt + " محدد";
+    const hideBtn = bar.querySelector("#selHideBtn");
+    const delBtn = bar.querySelector("#selDelBtn");
+    if (hideBtn) hideBtn.disabled = cnt === 0;
+    if (delBtn) delBtn.disabled = cnt === 0;
+  }
+
+  function enterSelectionMode() {
+    selectionMode = true;
+    selectedMsgs.clear();
+    const box = rootRef.querySelector("#chatMessagesBox");
+    if (box) renderMessagesInto(box);
+    showSelectionBar();
+    const selBtn = rootRef.querySelector("#chatSelectBtn");
+    if (selBtn) { selBtn.textContent = "✕ إلغاء"; selBtn.classList.add("active"); }
+    const composer = rootRef.querySelector("#chatComposerWrap");
+    if (composer) composer.style.display = "none";
+  }
+
+  function exitSelectionMode() {
+    selectionMode = false;
+    selectedMsgs.clear();
+    const box = rootRef.querySelector("#chatMessagesBox");
+    if (box) renderMessagesInto(box);
+    hideSelectionBar();
+    const selBtn = rootRef.querySelector("#chatSelectBtn");
+    if (selBtn) { selBtn.textContent = "☑️ تحديد"; selBtn.classList.remove("active"); }
+    const composer = rootRef.querySelector("#chatComposerWrap");
+    if (composer) composer.style.display = "block";
+  }
+
+  function showSelectionBar() {
+    let bar = rootRef.querySelector("#chatSelectionBar");
+    if (bar) return;
+    const wrap = rootRef.querySelector(".chat-room");
+    if (!wrap) return;
+    bar = document.createElement("div");
+    bar.id = "chatSelectionBar";
+    bar.className = "chat-selection-bar";
+    bar.innerHTML = `
+      <span class="chat-selection-count" id="selCount">0 محدد</span>
+      <button class="chat-sel-btn" id="selAllBtn">تحديد الكل</button>
+      <button class="chat-sel-btn danger" id="selHideBtn" disabled>🙈 حذف لدي</button>
+      <button class="chat-sel-btn primary" id="selDelBtn" disabled>🗑️ حذف للجميع</button>
+    `;
+    wrap.appendChild(bar);
+    bar.querySelector("#selAllBtn").onclick = function () {
+      if (selectedMsgs.size === messages.length) {
+        selectedMsgs.clear();
+      } else {
+        messages.forEach(function (m) { selectedMsgs.add(m.id); });
+      }
+      updateSelectionBar();
+      const box = rootRef.querySelector("#chatMessagesBox");
+      if (box) renderMessagesInto(box);
+    };
+    bar.querySelector("#selHideBtn").onclick = async function () {
+      if (!selectedMsgs.size) return;
+      if (!confirm(`إخفاء ${selectedMsgs.size} رسالة عنك فقط؟`)) return;
+      const ids = Array.from(selectedMsgs);
+      const uid = currentUserId();
+      const rows = ids.map(function (id) { return { message_id: id, user_id: uid }; });
+      const { error } = await ctxRef.sb.from("message_hides").insert(rows);
+      if (error && !error.message.includes("duplicate")) {
+        ctxRef.toast("خطأ: " + error.message);
+        return;
+      }
+      ctxRef.toast("تم حذف " + ids.length + " رسالة عنك ✅");
+      exitSelectionMode();
+      await refreshMessages();
+    };
+    bar.querySelector("#selDelBtn").onclick = async function () {
+      if (!selectedMsgs.size) return;
+      const uid = currentUserId();
+      const admin = isAdminUser();
+      const toDelete = messages.filter(function (m) {
+        if (!selectedMsgs.has(m.id)) return false;
+        return admin || m.sender_id === uid;
       });
+      if (!toDelete.length) {
+        ctxRef.toast("لا يمكنك حذف رسائل الآخرين للجميع");
+        return;
+      }
+      if (!confirm(`حذف ${toDelete.length} رسالة نهائياً من قاعدة البيانات للجميع؟`)) return;
+      const ids = toDelete.map(function (m) { return m.id; });
+      const { error } = await ctxRef.sb.from("messages").delete().in("id", ids);
+      if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+      ctxRef.toast("تم حذف " + ids.length + " رسالة للجميع ✅");
+      exitSelectionMode();
+      await refreshMessages();
+    };
+    updateSelectionBar();
+  }
+
+  function hideSelectionBar() {
+    const bar = rootRef.querySelector("#chatSelectionBar");
+    if (bar) bar.remove();
+  }
+
+  /* ================= Message actions ================= */
+  async function deleteMessageForMe(msg) {
+    const uid = currentUserId();
+    const { error } = await ctxRef.sb.from("message_hides").insert({ message_id: msg.id, user_id: uid });
+    if (error && !error.message.includes("duplicate")) {
+      ctxRef.toast("خطأ: " + error.message);
+      return;
     }
+    ctxRef.toast("تم حذف الرسالة عنك ✅");
+    await refreshMessages();
+  }
+  async function deleteMessageForAll(msg) {
+    const uid = currentUserId();
+    const admin = isAdminUser();
+    if (!admin && msg.sender_id !== uid) {
+      ctxRef.toast("لا يمكنك حذف رسالة الآخرين للجميع");
+      return;
+    }
+    if (!confirm("حذف هذه الرسالة نهائياً من قاعدة البيانات للجميع؟")) return;
+    const { error } = await ctxRef.sb.from("messages").delete().eq("id", msg.id);
+    if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+    ctxRef.toast("تم حذف الرسالة للجميع ✅");
     await refreshMessages();
   }
 
@@ -553,99 +675,87 @@
     if (msg.deleted_at) return;
     const overlay = document.createElement("div");
     overlay.className = "chat-overlay";
-    const isMe = msg.sender_id === ctxRef.state.user.id;
+    const isMe = msg.sender_id === currentUserId();
+    const admin = isAdminUser();
+    const canAll = isMe || admin;
 
     overlay.innerHTML = `
       <div class="chat-sheet">
         <h4>خيارات الرسالة</h4>
         <div class="chat-emoji-row">
-          ${["❤️", "😂", "😮", "👍", "🥺"].map((em) => `<button class="chat-emoji-choice" data-em="${em}">${em}</button>`).join("")}
+          ${["❤️","😂","😮","👍","🥺"].map(function (em) { return `<button class="chat-emoji-choice" data-em="${em}">${em}</button>`; }).join("")}
         </div>
         <button class="chat-sheet-btn" id="sheetReply">↩ رد</button>
         ${isMe ? `<button class="chat-sheet-btn" id="sheetEdit">✏️ تعديل</button>` : ""}
-        ${isMe ? `<button class="chat-sheet-btn danger" id="sheetDelete">🗑️ حذف</button>` : ""}
+        <button class="chat-sheet-btn danger" id="sheetHide">🙈 حذف لدي (يخفي عنك فقط)</button>
+        ${canAll ? `<button class="chat-sheet-btn red" id="sheetDeleteAll">🗑️ حذف للجميع (نهائي)</button>` : ""}
         <button class="chat-sheet-btn" id="sheetClose">إلغاء</button>
       </div>
     `;
-
-    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-    overlay.querySelector("#sheetClose").onclick = () => overlay.remove();
-
-    overlay.querySelectorAll(".chat-emoji-choice").forEach((btn) => {
-      btn.onclick = async () => {
+    overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
+    overlay.querySelector("#sheetClose").onclick = function () { overlay.remove(); };
+    overlay.querySelectorAll(".chat-emoji-choice").forEach(function (btn) {
+      btn.onclick = async function () {
         const em = btn.getAttribute("data-em");
         overlay.remove();
         await toggleReaction(msg, em);
       };
     });
-
-    overlay.querySelector("#sheetReply").onclick = () => {
-      replyTo = msg;
-      editingMsg = null;
-      overlay.remove();
+    overlay.querySelector("#sheetReply").onclick = function () {
+      replyTo = msg; editingMsg = null; overlay.remove();
+      renderComposerBanner();
+      const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.focus();
+    };
+    const editBtn = overlay.querySelector("#sheetEdit");
+    if (editBtn) editBtn.onclick = function () {
+      editingMsg = msg; replyTo = null; overlay.remove();
       renderComposerBanner();
       const inp = rootRef.querySelector("#chatTextInput");
-      if (inp) inp.focus();
+      if (inp) { inp.value = msg.body || ""; inp.focus(); }
     };
-
-    const editBtn = overlay.querySelector("#sheetEdit");
-    if (editBtn) {
-      editBtn.onclick = () => {
-        editingMsg = msg;
-        replyTo = null;
-        overlay.remove();
-        renderComposerBanner();
-        const inp = rootRef.querySelector("#chatTextInput");
-        if (inp) {
-          inp.value = msg.body || "";
-          inp.focus();
-        }
-      };
-    }
-
-    const delBtn = overlay.querySelector("#sheetDelete");
-    if (delBtn) {
-      delBtn.onclick = async () => {
-        overlay.remove();
-        await ctxRef.sb
-          .from("messages")
-          .update({ deleted_at: new Date().toISOString(), body: null })
-          .eq("id", msg.id);
-        await refreshMessages();
-        ctxRef.toast("تم حذف الرسالة");
-      };
-    }
-
+    overlay.querySelector("#sheetHide").onclick = async function () {
+      overlay.remove();
+      await deleteMessageForMe(msg);
+    };
+    const delAllBtn = overlay.querySelector("#sheetDeleteAll");
+    if (delAllBtn) delAllBtn.onclick = async function () {
+      overlay.remove();
+      await deleteMessageForAll(msg);
+    };
     document.body.appendChild(overlay);
+  }
+
+  async function toggleReaction(msg, emoji) {
+    const uid = currentUserId();
+    const mine = (msg.message_reactions || []).find(function (r) { return r.user_id === uid && r.emoji === emoji; });
+    if (mine) {
+      await ctxRef.sb.from("message_reactions").delete().eq("message_id", msg.id).eq("user_id", uid).eq("emoji", emoji);
+    } else {
+      await ctxRef.sb.from("message_reactions").insert({ message_id: msg.id, user_id: uid, emoji: emoji });
+    }
+    await refreshMessages();
   }
 
   function renderComposerBanner() {
     const banner = rootRef.querySelector("#chatComposerBanner");
     if (!banner) return;
-
     if (editingMsg) {
       banner.innerHTML = `<span>✏️ تعديل الرسالة</span><button id="cancelBanner">إلغاء</button>`;
       banner.style.display = "flex";
-      banner.querySelector("#cancelBanner").onclick = () => {
+      banner.querySelector("#cancelBanner").onclick = function () {
         editingMsg = null;
-        const inp = rootRef.querySelector("#chatTextInput");
-        if (inp) inp.value = "";
+        const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
         renderComposerBanner();
       };
       return;
     }
-
     if (replyTo) {
       const txt = replyTo.body ? replyTo.body.slice(0, 60) : "📎 مرفق";
       banner.innerHTML = `<span>↩ رد على: ${esc(txt)}</span><button id="cancelBanner">إلغاء</button>`;
       banner.style.display = "flex";
-      banner.querySelector("#cancelBanner").onclick = () => {
-        replyTo = null;
-        renderComposerBanner();
-      };
+      banner.querySelector("#cancelBanner").onclick = function () { replyTo = null; renderComposerBanner(); };
       return;
     }
-
     banner.style.display = "none";
     banner.innerHTML = "";
   }
@@ -655,45 +765,32 @@
     messages = await loadMessages(currentConvId);
     const box = rootRef.querySelector("#chatMessagesBox");
     if (box) renderMessagesInto(box);
-    try {
-      await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: currentConvId });
-    } catch (_) {}
+    try { await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: currentConvId }); } catch (_) {}
   }
 
   function subscribeRealtime(convId) {
     unsubscribeChannel();
     const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now());
-
-    ch.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId },
-      async () => { await refreshMessages(); }
-    );
-
-    ch.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "message_reactions" },
-      async () => { await refreshMessages(); }
-    );
-
-    ch.on("broadcast", { event: "typing" }, (payload) => {
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, async function () { await refreshMessages(); });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, async function () { await refreshMessages(); });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, async function () { await refreshMessages(); });
+    ch.on("broadcast", { event: "typing" }, function (payload) {
       if (!payload || !payload.payload) return;
-      if (payload.payload.user_id === ctxRef.state.user.id) return;
+      if (payload.payload.user_id === currentUserId()) return;
       const sub = rootRef.querySelector("#chatRoomSub");
       if (sub) {
         sub.textContent = "يكتب الآن...";
         sub.style.color = "var(--color-brand-primary)";
         clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => { updateRoomSub(); }, 2500);
+        typingTimer = setTimeout(function () { updateRoomSub(); }, 2500);
       }
     });
-
     ch.subscribe();
     activeChannel = ch;
   }
 
   function updateRoomSub() {
-    const conv = conversations.find((c) => c.conversation_id === currentConvId);
+    const conv = conversations.find(function (c) { return c.conversation_id === currentConvId; });
     const sub = rootRef.querySelector("#chatRoomSub");
     if (!conv || !sub) return;
     if (conv.type === "group") {
@@ -717,77 +814,47 @@
     if (!currentConvId) return;
     const body = (text || "").trim();
     if (!file && !body && !editingMsg) return;
-
     try {
       if (editingMsg) {
         if (!body) { ctxRef.toast("لا يمكن ترك الرسالة فارغة"); return; }
-        const { error } = await ctxRef.sb
-          .from("messages")
-          .update({ body: body, edited_at: new Date().toISOString() })
-          .eq("id", editingMsg.id);
+        const { error } = await ctxRef.sb.from("messages").update({ body: body, edited_at: new Date().toISOString() }).eq("id", editingMsg.id);
         if (error) throw error;
         editingMsg = null;
-        const inp = rootRef.querySelector("#chatTextInput");
-        if (inp) inp.value = "";
+        const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
         renderComposerBanner();
         await refreshMessages();
         return;
       }
-
       if (file) {
         ctxRef.toast("جاري رفع المرفق...");
         const uploaded = await window.CLCloud.uploadAuto(file);
-
-        const { data: msg, error: msgErr } = await ctxRef.sb
-          .from("messages")
-          .insert({
-            conversation_id: currentConvId,
-            sender_id: ctxRef.state.user.id,
-            body: body || null,
-            reply_to_id: replyTo ? replyTo.id : null
-          })
-          .select()
-          .single();
-
+        const { data: msg, error: msgErr } = await ctxRef.sb.from("messages").insert({
+          conversation_id: currentConvId, sender_id: currentUserId(), body: body || null,
+          reply_to_id: replyTo ? replyTo.id : null
+        }).select().single();
         if (msgErr) throw msgErr;
-
         const { error: medErr } = await ctxRef.sb.from("media").insert({
-          message_id: msg.id,
-          owner_id: ctxRef.state.user.id,
-          cloudinary_public_id: uploaded.cloudinary_public_id,
-          resource_type: uploaded.resource_type,
-          url: uploaded.url,
-          mime: uploaded.mime,
-          size_bytes: uploaded.size_bytes,
-          width: uploaded.width,
-          height: uploaded.height,
-          duration_seconds: uploaded.duration_seconds,
-          original_filename: uploaded.original_filename,
-          folder: uploaded.folder
+          message_id: msg.id, owner_id: currentUserId(),
+          cloudinary_public_id: uploaded.cloudinary_public_id, resource_type: uploaded.resource_type,
+          url: uploaded.url, mime: uploaded.mime, size_bytes: uploaded.size_bytes,
+          width: uploaded.width, height: uploaded.height, duration_seconds: uploaded.duration_seconds,
+          original_filename: uploaded.original_filename, folder: uploaded.folder
         });
-
         if (medErr) throw medErr;
-
         replyTo = null;
-        const inp = rootRef.querySelector("#chatTextInput");
-        if (inp) inp.value = "";
+        const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
         renderComposerBanner();
         await refreshMessages();
         ctxRef.toast("تم إرسال المرفق ✅");
         return;
       }
-
       const { error } = await ctxRef.sb.from("messages").insert({
-        conversation_id: currentConvId,
-        sender_id: ctxRef.state.user.id,
-        body: body,
+        conversation_id: currentConvId, sender_id: currentUserId(), body: body,
         reply_to_id: replyTo ? replyTo.id : null
       });
       if (error) throw error;
-
       replyTo = null;
-      const inp = rootRef.querySelector("#chatTextInput");
-      if (inp) inp.value = "";
+      const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
       renderComposerBanner();
       await refreshMessages();
     } catch (err) {
@@ -798,12 +865,11 @@
 
   async function openConversation(convId) {
     currentConvId = convId;
+    selectionMode = false;
+    selectedMsgs.clear();
     await touchLastSeen();
-    try {
-      await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId });
-    } catch (_) {}
-
-    const conv = conversations.find((c) => c.conversation_id === convId);
+    try { await ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId }); } catch (_) {}
+    const conv = conversations.find(function (c) { return c.conversation_id === convId; });
     messages = await loadMessages(convId);
 
     const mainEl = document.getElementById("mainContent");
@@ -815,18 +881,15 @@
       <div class="chat-room">
         <div class="chat-room-header">
           <button class="chat-back" id="chatBackBtn">←</button>
-          <div class="chat-avatar" style="width:40px;height:40px;font-size:15px;">
-            ${conv ? renderAvatarHtml(conv) : "💬"}
-          </div>
+          <div class="chat-avatar" style="width:40px;height:40px;font-size:15px;">${conv ? renderAvatarHtml(conv) : "💬"}</div>
           <div style="flex:1;min-width:0;">
             <div class="chat-room-title">${esc(conv ? convTitle(conv) : "محادثة")}</div>
             <div class="chat-room-sub" id="chatRoomSub"></div>
           </div>
+          <button class="chat-select-btn" id="chatSelectBtn" title="تحديد رسائل">☑️ تحديد</button>
         </div>
-
         <div class="chat-messages" id="chatMessagesBox"></div>
-
-        <div class="chat-composer-wrap">
+        <div class="chat-composer-wrap" id="chatComposerWrap">
           <div class="chat-banner" id="chatComposerBanner" style="display:none;"></div>
           <div class="chat-composer">
             <input type="file" id="chatFileInput" style="display:none;" accept="image/*,video/*,audio/*,.pdf">
@@ -838,10 +901,13 @@
       </div>
     `;
 
-    rootRef.querySelector("#chatBackBtn").onclick = async () => {
+    rootRef.querySelector("#chatBackBtn").onclick = async function () {
       cleanupChatUI();
       await loadConversations();
       renderListView("all", "", false, false);
+    };
+    rootRef.querySelector("#chatSelectBtn").onclick = function () {
+      if (selectionMode) exitSelectionMode(); else enterSelectionMode();
     };
 
     const msgBox = rootRef.querySelector("#chatMessagesBox");
@@ -853,46 +919,33 @@
     const attachBtn = rootRef.querySelector("#chatAttachBtn");
     const fileInput = rootRef.querySelector("#chatFileInput");
 
-    sendBtn.onclick = () => sendMessage(textInput.value, null);
-    textInput.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage(textInput.value, null);
-      }
+    sendBtn.onclick = function () { sendMessage(textInput.value, null); };
+    textInput.onkeydown = function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(textInput.value, null); }
     };
-
-    textInput.oninput = () => {
+    textInput.oninput = function () {
       const now = Date.now();
       if (activeChannel && now - lastTypingSent > 1200) {
         lastTypingSent = now;
-        activeChannel.send({
-          type: "broadcast",
-          event: "typing",
-          payload: { user_id: ctxRef.state.user.id }
-        });
+        activeChannel.send({ type: "broadcast", event: "typing", payload: { user_id: currentUserId() } });
       }
     };
-
-    attachBtn.onclick = () => fileInput.click();
-    fileInput.onchange = async () => {
+    attachBtn.onclick = function () { fileInput.click(); };
+    fileInput.onchange = async function () {
       if (!fileInput.files || !fileInput.files.length) return;
       const file = fileInput.files[0];
       fileInput.value = "";
       await sendMessage(textInput.value, file);
     };
-
     subscribeRealtime(convId);
   }
 
   window.addEventListener("resize", fitChatHeight);
 
   window.ChatPro = {
-    cleanup() {
-      cleanupChatUI();
-    },
+    cleanup() { cleanupChatUI(); },
     async render(container, ctx) {
-      rootRef = container;
-      ctxRef = ctx;
+      rootRef = container; ctxRef = ctx;
       rootRef.innerHTML = `<div class="panel"><p>جاري تحميل المحادثات...</p></div>`;
       await touchLastSeen();
       await loadProfiles();
