@@ -440,3 +440,111 @@
       }
     };
   }
+
+  const signupForm = $("#signupForm");
+  if (signupForm) {
+    signupForm.onsubmit = async function (e) {
+      e.preventDefault();
+      showAuthMessage("");
+      const btn = $("#signupBtn");
+      btn.disabled = true;
+
+      const displayName = $("#signupName").value.trim();
+      const email = $("#signupEmail").value.trim();
+      const password = $("#signupPassword").value;
+      const confirm = $("#signupConfirm").value;
+
+      try {
+        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+        if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
+
+        const res = await sb.auth.signUp({
+          email, password,
+          options: { data: { display_name: displayName } }
+        });
+        if (res.error) throw res.error;
+
+        let session = res.data.session, user = res.data.user;
+
+        if (!session) {
+          const loginRes = await sb.auth.signInWithPassword({ email, password });
+          if (loginRes.error) throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
+          session = loginRes.data.session;
+          user = loginRes.data.user;
+        }
+
+        if (!session || !user) throw new Error("لم يتم إنشاء جلسة دخول. تأكد من إيقاف Confirm email في Supabase.");
+
+        state.user = user;
+        const ok = await loadProfile();
+        if (!ok) return;
+
+        toast("تم إنشاء الحساب والدخول بنجاح 🎉");
+        await enterApp();
+        registerDevice();
+      } catch (err) {
+        showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  const forgotForm = $("#forgotForm");
+  if (forgotForm) {
+    forgotForm.onsubmit = async function (e) {
+      e.preventDefault();
+      showAuthMessage("");
+      const btn = $("#forgotBtn");
+      btn.disabled = true;
+      const email = $("#forgotEmail").value.trim();
+
+      try {
+        const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+        if (res.error) throw res.error;
+        showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
+      } catch (err) {
+        showAuthMessage("خطأ: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  window.__AUTH_BOUND__ = true;
+
+  // ==========================================================================
+  // 14) مراقبة حالة الدخول وبدء التشغيل
+  // ==========================================================================
+  sb.auth.onAuthStateChange(function (_event, session) {
+    if (session && session.user) {
+      state.user = session.user;
+      setTimeout(async function () {
+        const ok = await loadProfile();
+        if (!ok) return;
+        await enterApp();
+        registerDevice();
+      }, 0);
+    } else {
+      state.user = null;
+      state.profile = null;
+      state.permissions = [];
+      setTimeout(function () { showAuth(); }, 0);
+    }
+  });
+
+  (async function boot() {
+    await loadDynamicData();
+    try {
+      const res = await sb.auth.getSession();
+      const sess = res && res.data ? res.data.session : null;
+      if (sess && sess.user) {
+        state.user = sess.user;
+        const ok = await loadProfile();
+        if (ok) { await enterApp(); registerDevice(); }
+      } else {
+        showAuth();
+      }
+    } catch (_) { showAuth(); }
+  })();
+})();
