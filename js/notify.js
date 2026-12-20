@@ -1,6 +1,7 @@
 // ============================================================================
-// js/notify.js — إشعارات الشارات (Badges) على بطاقات الأقسام (نسخة آمنة)
-// لا تستخدم MutationObserver حتى لا تسبب حلقة لا نهائية.
+// js/notify.js — إشعارات شاملة لكل الأقسام (شامل + Realtime)
+// 🔴 أحمر = يحتاج إجراء (chat, daily, capsule, surprise)
+// 🟠 برتقالي = معلومة (calendar, special_dates, memories, story, shared, future)
 // ============================================================================
 (function () {
   "use strict";
@@ -14,9 +15,9 @@
 
   /* ===== Styles ===== */
   if (!document.getElementById("notify-pro-styles")) {
-    const style = document.createElement("style");
-    style.id = "notify-pro-styles";
-    style.textContent = `
+    const st = document.createElement("style");
+    st.id = "notify-pro-styles";
+    st.textContent = `
       .sec-card { position: relative; }
       .sec-badge {
         position: absolute; top: 8px; left: 8px;
@@ -27,26 +28,37 @@
         box-shadow: 0 2px 6px rgba(239,68,68,.45);
         z-index: 5; font-family: inherit;
       }
+      .sec-badge.info {
+        background: #f59e0b;
+        box-shadow: 0 2px 6px rgba(245,158,11,.45);
+      }
       .sec-badge.hidden { display: none !important; }
     `;
-    document.head.appendChild(style);
+    document.head.appendChild(st);
   }
 
+  /* ===== State ===== */
   let sectionsMap = {};
-  let badgeCounts = { daily: 0, time_capsule: 0, surprise: 0 };
-  let refreshTimer = null;
-  let pollTimer = null;
-  let channels = [];
+  let badgeCounts = {};
   let currentUser = null;
-  let isStarting = false;
-  let applying = false;
+  let pollTimer = null;
+  let refreshTimer = null;
+  let channels = [];
 
+  const INFO_SECTIONS = ["calendar", "special_dates", "future", "memories", "story", "shared"];
+  const SECTION_NAMES = {
+    chat: "المحادثات", memories: "الذكريات", calendar: "التقويم",
+    story: "قصتنا", special_dates: "التواريخ الخاصة",
+    time_capsule: "الكبسولة الزمنية", surprise: "صندوق المفاجآت",
+    future: "مستقبلنا", daily: "الرسالة اليومية", shared: "المساحة المشتركة"
+  };
+
+  /* ===== Helpers ===== */
   function pad2(n) { return String(n).padStart(2, "0"); }
   function todayLocal() {
     const n = new Date();
     return n.getFullYear() + "-" + pad2(n.getMonth() + 1) + "-" + pad2(n.getDate());
   }
-
   function showLocalToast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -56,6 +68,7 @@
     el._timer = setTimeout(function () { el.classList.add("hidden"); }, 3200);
   }
 
+  /* ===== Load section map ===== */
   async function loadSectionsMap() {
     try {
       const results = await Promise.all([
@@ -66,125 +79,191 @@
       (results[1].data || []).forEach(function (r) { strings[r.key] = r.value; });
       const map = {};
       (results[0].data || []).forEach(function (s) {
-        const title = strings[s.title_key] || s.id;
-        map[title] = s.id;
+        map[strings[s.title_key] || s.id] = s.id;
       });
       sectionsMap = map;
-    } catch (e) {
-      console.warn("notify loadSectionsMap failed", e);
-    }
+    } catch (_) {}
   }
 
-  async function refreshBadges() {
-    if (!currentUser) return;
+  /* ===== Compute all badges ===== */
+  async function computeBadges(user) {
+    const tk = todayLocal();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const today = now.toISOString().slice(0, 10);
+    const later3 = new Date(now.getTime() + 3 * 86400000).toISOString().slice(0, 10);
+    const later7 = new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10);
+    const since3 = new Date(now.getTime() - 3 * 86400000).toISOString();
+    const since7 = new Date(now.getTime() - 7 * 86400000).toISOString();
 
-    let dailyCount = 0;
-    try {
-      const res = await sb
-        .from("daily_messages")
+    const results = await Promise.allSettled([
+      sb.from("daily_messages")
         .select("id, recipient_id, author_id, scheduled_for, created_at, daily_message_reads(user_id)")
         .order("scheduled_for", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }),
+      sb.from("time_capsules").select("id").eq("recipient_id", user.id).eq("is_opened", false).lte("unlock_at", nowIso),
+      sb.from("surprises").select("id").eq("recipient_id", user.id).eq("is_opened", false).lte("reveal_at", nowIso),
+      sb.rpc("get_my_conversations"),
+      sb.from("calendar_events").select("id").gte("event_date", today).lte("event_date", later3),
+      sb.rpc("get_special_dates_summary"),
+      sb.from("memories").select("id, created_by").gte("created_at", since7),
+      sb.from("story_chapters").select("id, created_by").gte("created_at", since7),
+      sb.from("shared_notes").select("id, updated_by").gte("updated_at", since3),
+      sb.from("future_goals").select("id").eq("is_done", false).gte("target_date", today).lte("target_date", later7),
+      sb.from("future_goals").select("id").eq("is_done", true).gte("updated_at", since3)
+    ]);
 
-      const rows = (res.data || []).filter(function (m) {
-        if (!m.recipient_id) return true;
-        return m.recipient_id === currentUser.id || m.author_id === currentUser.id;
+    const badges = {
+      daily: 0, time_capsule: 0, surprise: 0,
+      chat: 0, calendar: 0, special_dates: 0,
+      memories: 0, story: 0, shared: 0, future: 0
+    };
+
+    if (results[0].status === "fulfilled" && !results[0].value.error) {
+      const rows = (results[0].value.data || []).filter(function (m) {
+        return !m.recipient_id || m.recipient_id === user.id || m.author_id === user.id;
       });
-
-      const tk = todayLocal();
       const todays = rows.filter(function (m) {
         const sf = m.scheduled_for ? String(m.scheduled_for).slice(0, 10) : null;
         const ca = m.created_at ? String(m.created_at).slice(0, 10) : null;
-        if (sf === tk) return true;
-        if (!sf && ca === tk) return true;
-        return false;
+        return sf === tk || (!sf && ca === tk);
       });
-
-      const firstToday = todays[0] || null;
-      if (firstToday) {
-        const reads = Array.isArray(firstToday.daily_message_reads) ? firstToday.daily_message_reads : [];
-        const readByMe = reads.some(function (r) { return r.user_id === currentUser.id; });
-        dailyCount = readByMe ? 0 : 1;
+      for (let i = 0; i < todays.length; i++) {
+        const m = todays[i];
+        const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
+        if (!reads.some(function (r) { return r.user_id === user.id; })) {
+          badges.daily = 1;
+          break;
+        }
       }
-    } catch (e) { console.warn("daily badge failed", e); }
-
-    let capsuleCount = 0;
-    try {
-      const nowIso = new Date().toISOString();
-      const res = await sb
-        .from("time_capsules")
-        .select("id")
-        .eq("recipient_id", currentUser.id)
-        .eq("is_opened", false)
-        .lte("unlock_at", nowIso);
-      capsuleCount = (res.data || []).length;
-    } catch (e) { console.warn("capsule badge failed", e); }
-
-    let surpriseCount = 0;
-    try {
-      const nowIso = new Date().toISOString();
-      const res = await sb
-        .from("surprises")
-        .select("id")
-        .eq("recipient_id", currentUser.id)
-        .eq("is_opened", false)
-        .lte("reveal_at", nowIso);
-      surpriseCount = (res.data || []).length;
-    } catch (e) { /* طبيعي إن لم يكن القسم جاهزاً */ }
-
-    badgeCounts = { daily: dailyCount, time_capsule: capsuleCount, surprise: surpriseCount };
-    applyBadges();
-
-    const sessionKey = "notify_toast_" + currentUser.id;
-    if (!sessionStorage.getItem(sessionKey) && (dailyCount > 0 || capsuleCount > 0 || surpriseCount > 0)) {
-      sessionStorage.setItem(sessionKey, "1");
-      const msgs = [];
-      if (dailyCount > 0) msgs.push("💌 لديك رسالة يومية جديدة");
-      if (capsuleCount > 0) msgs.push("⏳ لديك كبسولة جاهزة للفتح");
-      if (surpriseCount > 0) msgs.push("🎁 لديك مفاجأة جاهزة");
-      setTimeout(function () { showLocalToast(msgs.join(" • ")); }, 1200);
     }
+    if (results[1].status === "fulfilled" && !results[1].value.error) {
+      badges.time_capsule = (results[1].value.data || []).length;
+    }
+    if (results[2].status === "fulfilled" && !results[2].value.error) {
+      badges.surprise = (results[2].value.data || []).length;
+    }
+    if (results[3].status === "fulfilled" && !results[3].value.error) {
+      let total = 0;
+      (results[3].value.data || []).forEach(function (c) { total += Number(c.unread_count || 0); });
+      badges.chat = total;
+    }
+    if (results[4].status === "fulfilled" && !results[4].value.error) {
+      badges.calendar = (results[4].value.data || []).length;
+    }
+    if (results[5].status === "fulfilled" && !results[5].value.error) {
+      let cnt = 0;
+      (results[5].value.data || []).forEach(function (d) {
+        const until = Number(d.days_until);
+        if (until >= 0 && until <= 7) cnt++;
+      });
+      badges.special_dates = cnt;
+    }
+    if (results[6].status === "fulfilled" && !results[6].value.error) {
+      badges.memories = (results[6].value.data || []).filter(function (m) { return m.created_by !== user.id; }).length;
+    }
+    if (results[7].status === "fulfilled" && !results[7].value.error) {
+      badges.story = (results[7].value.data || []).filter(function (s) { return s.created_by !== user.id; }).length;
+    }
+    if (results[8].status === "fulfilled" && !results[8].value.error) {
+      badges.shared = (results[8].value.data || []).filter(function (n) { return n.updated_by !== user.id; }).length;
+    }
+    let fc = 0;
+    if (results[9].status === "fulfilled" && !results[9].value.error) fc += (results[9].value.data || []).length;
+    if (results[10].status === "fulfilled" && !results[10].value.error) fc += (results[10].value.data || []).length;
+    badges.future = fc;
+
+    return badges;
   }
 
+  /* ===== Apply badges to DOM ===== */
   function applyBadges() {
-    if (applying) return;
-    applying = true;
-    try {
-      const grid = document.getElementById("sectionsGrid");
-      if (!grid) return;
-      const cards = grid.querySelectorAll(".sec-card");
-      cards.forEach(function (card) {
-        const titleEl = card.querySelector(".sec-title");
-        if (!titleEl) return;
-        const title = titleEl.textContent.trim();
-        const secId = sectionsMap[title];
-        if (!secId) return;
+    const grid = document.getElementById("sectionsGrid");
+    if (!grid) return;
+    grid.querySelectorAll(".sec-card").forEach(function (card) {
+      const titleEl = card.querySelector(".sec-title");
+      if (!titleEl) return;
+      const title = titleEl.textContent.trim();
+      const secId = sectionsMap[title];
+      if (!secId) return;
 
-        const count = badgeCounts[secId] || 0;
-        let badge = card.querySelector(".sec-badge");
-        if (!badge) {
-          badge = document.createElement("span");
-          badge.className = "sec-badge hidden";
-          card.appendChild(badge);
-        }
-        const newText = count > 0 ? (count > 9 ? "9+" : String(count)) : "";
-        if (badge.textContent !== newText) badge.textContent = newText;
-        const shouldHide = count <= 0;
-        if (badge.classList.contains("hidden") !== shouldHide) {
-          badge.classList.toggle("hidden", shouldHide);
-        }
-      });
-    } finally {
-      applying = false;
+      const count = badgeCounts[secId] || 0;
+      let badge = card.querySelector(".sec-badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "sec-badge hidden";
+        card.appendChild(badge);
+      }
+      badge.textContent = count > 0 ? (count > 9 ? "9+" : String(count)) : "";
+      badge.classList.toggle("hidden", count <= 0);
+      badge.classList.toggle("info", INFO_SECTIONS.indexOf(secId) !== -1);
+      if (count > 0) {
+        const name = SECTION_NAMES[secId] || secId;
+        badge.title = name + ": " + count;
+      } else {
+        badge.removeAttribute("title");
+      }
+    });
+  }
+
+  /* ===== Refresh flow ===== */
+  async function refreshBadges() {
+    if (!currentUser) return;
+    await loadSectionsMap();
+    const badges = await computeBadges(currentUser);
+    badgeCounts = badges;
+    applyBadges();
+    maybeToastSummary(badges);
+  }
+
+  function maybeToastSummary(badges) {
+    if (!currentUser) return;
+    const hash = Object.values(badges).join(",");
+    const key = "notify_toast_" + currentUser.id;
+    if (sessionStorage.getItem(key) === hash) return;
+    sessionStorage.setItem(key, hash);
+
+    const parts = [];
+    if (badges.chat > 0) parts.push("💬 " + badges.chat + " رسالة");
+    if (badges.daily > 0) parts.push("💌 رسالة يومية");
+    if (badges.time_capsule > 0) parts.push("⏳ " + badges.time_capsule + " كبسولة");
+    if (badges.surprise > 0) parts.push("🎁 " + badges.surprise + " مفاجأة");
+    if (badges.calendar > 0) parts.push("📅 " + badges.calendar + " مناسبة");
+    if (badges.special_dates > 0) parts.push("✨ " + badges.special_dates + " تاريخ");
+    if (badges.memories > 0) parts.push("📸 " + badges.memories + " ذكرى");
+    if (badges.story > 0) parts.push("📖 " + badges.story + " فصل");
+    if (badges.shared > 0) parts.push("📝 " + badges.shared + " ملاحظة");
+    if (badges.future > 0) parts.push("🌟 " + badges.future + " هدف");
+
+    if (parts.length) {
+      setTimeout(function () {
+        showLocalToast("🔔 لديك: " + parts.slice(0, 4).join(" • ") + (parts.length > 4 ? " والمزيد" : ""));
+      }, 1200);
     }
   }
 
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(async function () {
-      await loadSectionsMap();
-      await refreshBadges();
-    }, 600);
+    refreshTimer = setTimeout(refreshBadges, 500);
+  }
+
+  /* ===== Realtime ===== */
+  const REALTIME_TABLES = [
+    "daily_messages", "daily_message_reads",
+    "time_capsules", "surprises",
+    "messages", "conversations", "conversation_members",
+    "calendar_events", "special_dates",
+    "memories", "story_chapters", "shared_notes", "future_goals"
+  ];
+
+  function setupRealtime() {
+    teardownRealtime();
+    const ch = sb.channel("notify_pro_" + Date.now());
+    REALTIME_TABLES.forEach(function (tbl) {
+      ch.on("postgres_changes", { event: "*", schema: "public", table: tbl }, scheduleRefresh);
+    });
+    ch.subscribe();
+    channels = [ch];
   }
 
   function teardownRealtime() {
@@ -192,21 +271,9 @@
     channels = [];
   }
 
-  function setupRealtime() {
-    teardownRealtime();
-    const ch = sb.channel("notify_pro_" + Date.now());
-    ["daily_messages", "daily_message_reads", "time_capsules", "surprises"].forEach(function (tbl) {
-      ch.on("postgres_changes", { event: "*", schema: "public", table: tbl }, function () {
-        scheduleRefresh();
-      });
-    });
-    ch.subscribe();
-    channels = [ch];
-  }
-
+  /* ===== Polling + Start/Stop ===== */
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
-    // فحص خفيف فقط لتطبيق الشارات على البطاقات (بدون استعلامات)
     pollTimer = setInterval(function () {
       if (currentUser) applyBadges();
     }, 1500);
@@ -216,40 +283,37 @@
   }
 
   async function startForUser(user) {
-    if (isStarting) return;
-    isStarting = true;
-    try {
-      currentUser = user;
-      await loadSectionsMap();
-      await refreshBadges();
-      setupRealtime();
-      startPolling();
-    } finally {
-      isStarting = false;
-    }
+    currentUser = user;
+    await loadSectionsMap();
+    await refreshBadges();
+    setupRealtime();
+    startPolling();
   }
 
   function stop() {
     currentUser = null;
     teardownRealtime();
     stopPolling();
-    badgeCounts = { daily: 0, time_capsule: 0, surprise: 0 };
+    badgeCounts = {};
     applyBadges();
   }
 
+  /* ===== Auth watcher ===== */
   sb.auth.onAuthStateChange(function (_ev, session) {
     if (session && session.user) {
-      setTimeout(function () { startForUser(session.user); }, 100);
+      setTimeout(function () { startForUser(session.user); }, 150);
     } else {
       stop();
     }
   });
 
+  /* ===== Extra refresh triggers ===== */
   window.addEventListener("focus", scheduleRefresh);
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") scheduleRefresh();
   });
 
+  /* ===== Boot ===== */
   (async function boot() {
     try {
       const res = await sb.auth.getSession();
