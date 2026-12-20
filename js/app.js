@@ -243,7 +243,6 @@
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
-  // تنظيف الأقسام قبل الانتقال من قسم لآخر
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -255,6 +254,7 @@
     if (window.SpecialDatesPro && window.SpecialDatesPro.cleanup) window.SpecialDatesPro.cleanup();
     if (window.StoryPro && window.StoryPro.cleanup) window.StoryPro.cleanup();
     if (window.FuturePro && window.FuturePro.cleanup) window.FuturePro.cleanup();
+    if (window.DailyPro && window.DailyPro.cleanup) window.DailyPro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
@@ -300,13 +300,13 @@
     if (sec.id === "calendar" && window.CalendarPro) { window.CalendarPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "special_dates" && window.SpecialDatesPro) { window.SpecialDatesPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "story" && window.StoryPro) { window.StoryPro.render($("#mainContent"), getCtx()); return; }
-    // ↓ قسم مستقبلنا (Our Future) المضاف الآن ↓
     if (sec.id === "future" && window.FuturePro) { window.FuturePro.render($("#mainContent"), getCtx()); return; }
+    // ↓ قسم الرسالة اليومية (Daily Message) المضاف الآن ↓
+    if (sec.id === "daily" && window.DailyPro) { window.DailyPro.render($("#mainContent"), getCtx()); return; }
 
     const tableMap = {
       time_capsule: "time_capsules",
       surprise: "surprises",
-      daily: "daily_messages",
       shared: "shared_notes"
     };
     const table = tableMap[sec.id];
