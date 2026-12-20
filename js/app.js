@@ -1,4 +1,3 @@
-// ============================================================================
 // ملف app.js الرئيسي — ChatPro / Our World (بدون قسم عالمنا)
 // ============================================================================
 (function () {
@@ -264,6 +263,7 @@
     if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
     if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
+    if (window.GuidePro && window.GuidePro.cleanup) window.GuidePro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
