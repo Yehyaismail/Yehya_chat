@@ -1,3 +1,8 @@
+// ============================================================================
+// js/admin.js — لوحة الإدارة
+// التبويبات: النصوص، الألوان والثيم، الأقسام، الهوية، الصلاحيات، المستخدمون
+// ============================================================================
+
 (function () {
   "use strict";
 
@@ -6,6 +11,7 @@
     async render(container, ctx) {
       const { sb, state, toast, loadDynamicData, applyTokens, applyStrings } = ctx;
 
+      // التحقق من الصلاحية
       if (!state.profile || state.profile.role !== "admin") {
         container.innerHTML = `<div class="panel"><h3>غير مصرح</h3><p>هذه اللوحة للمدير فقط.</p></div>`;
         return;
@@ -16,16 +22,17 @@
       container.innerHTML = `
         <div class="tabs">
           <button class="tab-btn ${tab === "strings" ? "active" : ""}" data-tab="strings">النصوص</button>
-          <button class="tab-btn ${tab === "tokens" ? "active" : ""}" data-tab="tokens">الألوان</button>
+          <button class="tab-btn ${tab === "tokens" ? "active" : ""}" data-tab="tokens">الألوان والثيم</button>
           <button class="tab-btn ${tab === "sections" ? "active" : ""}" data-tab="sections">الأقسام</button>
           <button class="tab-btn ${tab === "branding" ? "active" : ""}" data-tab="branding">الهوية</button>
           <button class="tab-btn ${tab === "permissions" ? "active" : ""}" data-tab="permissions">الصلاحيات</button>
+          <button class="tab-btn ${tab === "users" ? "active" : ""}" data-tab="users">👥 المستخدمون</button>
         </div>
         <div id="adminBody"></div>
       `;
 
-      container.querySelectorAll(".tab-btn").forEach((b) => {
-        b.onclick = () => {
+      container.querySelectorAll(".tab-btn").forEach(function (b) {
+        b.onclick = function () {
           state.adminTab = b.getAttribute("data-tab");
           window.AdminPro.render(container, ctx);
         };
@@ -33,12 +40,15 @@
 
       const body = container.querySelector("#adminBody");
 
+      // ======================================================================
+      // 1) تبويب النصوص (ui_strings)
+      // ======================================================================
       if (tab === "strings") {
         const res = await sb.from("ui_strings").select("*").eq("locale", "ar").order("key");
         const rows = res.data || [];
         body.innerHTML = `<div class="panel"><h3>تعديل النصوص (${rows.length})</h3><div id="stringsList"></div></div>`;
         const list = body.querySelector("#stringsList");
-        rows.forEach((item) => {
+        rows.forEach(function (item) {
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
@@ -48,8 +58,8 @@
           `;
           list.appendChild(div);
         });
-        list.querySelectorAll(".save-string").forEach((btn) => {
-          btn.onclick = async () => {
+        list.querySelectorAll(".save-string").forEach(function (btn) {
+          btn.onclick = async function () {
             const key = btn.getAttribute("data-key");
             const input = list.querySelector(`input[data-key="${key}"]`);
             const { error } = await sb.from("ui_strings").update({ value: input.value }).eq("key", key).eq("locale", "ar");
@@ -61,12 +71,15 @@
         });
       }
 
+      // ======================================================================
+      // 2) تبويب الألوان والثيم (theme_tokens)
+      // ======================================================================
       if (tab === "tokens") {
         const res = await sb.from("theme_tokens").select("*").order("category");
         const rows = res.data || [];
         body.innerHTML = `<div class="panel"><h3>تعديل الألوان والثيم (${rows.length})</h3><div id="tokensList"></div></div>`;
         const list = body.querySelector("#tokensList");
-        rows.forEach((item) => {
+        rows.forEach(function (item) {
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
@@ -76,8 +89,8 @@
           `;
           list.appendChild(div);
         });
-        list.querySelectorAll(".save-token").forEach((btn) => {
-          btn.onclick = async () => {
+        list.querySelectorAll(".save-token").forEach(function (btn) {
+          btn.onclick = async function () {
             const name = btn.getAttribute("data-token");
             const input = list.querySelector(`input[data-token="${name}"]`);
             const { error } = await sb.from("theme_tokens").update({ value: input.value }).eq("token_name", name);
@@ -89,12 +102,15 @@
         });
       }
 
+      // ======================================================================
+      // 3) تبويب الأقسام (sections)
+      // ======================================================================
       if (tab === "sections") {
         const res = await sb.from("sections").select("*").order("sort_order");
         const rows = res.data || [];
         body.innerHTML = `<div class="panel"><h3>إدارة الأقسام (${rows.length})</h3><div id="secList"></div></div>`;
         const list = body.querySelector("#secList");
-        rows.forEach((sec) => {
+        rows.forEach(function (sec) {
           const title = state.strings[sec.title_key] || sec.id;
           const div = document.createElement("div");
           div.className = "list-row";
@@ -107,8 +123,8 @@
           `;
           list.appendChild(div);
         });
-        list.querySelectorAll(".save-sec").forEach((btn) => {
-          btn.onclick = async () => {
+        list.querySelectorAll(".save-sec").forEach(function (btn) {
+          btn.onclick = async function () {
             const id = btn.getAttribute("data-sec");
             const chk = list.querySelector(`input[data-sec-en="${id}"]`);
             const { error } = await sb.from("sections").update({ is_enabled: chk.checked }).eq("id", id);
@@ -119,6 +135,9 @@
         });
       }
 
+      // ======================================================================
+      // 4) تبويب الهوية (branding)
+      // ======================================================================
       if (tab === "branding") {
         const brand = state.settings.branding || {};
         body.innerHTML = `
@@ -133,7 +152,7 @@
             <button class="btn-primary" id="saveBrand">حفظ الهوية</button>
           </div>
         `;
-        body.querySelector("#saveBrand").onclick = async () => {
+        body.querySelector("#saveBrand").onclick = async function () {
           const newBrand = {
             ...brand,
             app_name: body.querySelector("#brandName").value.trim(),
@@ -148,6 +167,9 @@
         };
       }
 
+      // ======================================================================
+      // 5) تبويب الصلاحيات (permissions + roles)
+      // ======================================================================
       if (tab === "permissions") {
         const [permsRes, rolesRes, usersRes] = await Promise.all([
           sb.from("permissions").select("*").order("id"),
@@ -158,17 +180,17 @@
         const perms = permsRes.data || [];
         const roles = rolesRes.data || [];
         const users = usersRes.data || [];
-        const memberRole = roles.find((r) => r.name === "member");
+        const memberRole = roles.find(function (r) { return r.name === "member"; });
         const rolePermsRes = memberRole
           ? await sb.from("role_permissions").select("permission_id").eq("role_id", memberRole.id)
           : { data: [] };
-        const memberPermSet = new Set((rolePermsRes.data || []).map((x) => x.permission_id));
+        const memberPermSet = new Set((rolePermsRes.data || []).map(function (x) { return x.permission_id; }));
 
         body.innerHTML = `
           <div class="panel">
             <h3>صلاحيات المستخدمين (دور العضو)</h3>
             <p style="font-size:12px;color:var(--color-text-muted);margin-bottom:10px;">
-              أنت كمدير تملك كل الصلاحيات دائماً. من هنا تمنح أو تسحب الصلاحيات لبقية المستخدمين (دور member). أي تغيير يُطبق فوراً في قاعدة البيانات (RLS) والواجهة.
+              أنت كمدير تملك كل الصلاحيات دائماً. من هنا تمنح أو تسحب الصلاحيات لبقية المستخدمين (دور member). أي تغيير يُطبَّق فوراً في قاعدة البيانات (RLS) والواجهة.
             </p>
             <div id="permGroups"></div>
           </div>
@@ -180,18 +202,18 @@
 
         const groupsEl = body.querySelector("#permGroups");
         const bySec = {};
-        perms.forEach((p) => {
+        perms.forEach(function (p) {
           const sec = p.section_id || "general";
           if (!bySec[sec]) bySec[sec] = [];
           bySec[sec].push(p);
         });
 
-        Object.keys(bySec).forEach((secId) => {
+        Object.keys(bySec).forEach(function (secId) {
           const secTitle = secId === "general" ? "عام" : (state.strings["section." + secId] || secId);
           const groupDiv = document.createElement("div");
           groupDiv.style.cssText = "border:1px solid var(--color-border);border-radius:14px;padding:10px;margin-bottom:10px;background:var(--color-surface-muted);";
           groupDiv.innerHTML = `<strong style="display:block;font-size:13px;margin-bottom:6px;">${secTitle}</strong>`;
-          bySec[secId].forEach((p) => {
+          bySec[secId].forEach(function (p) {
             const row = document.createElement("label");
             row.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;cursor:pointer;";
             const checked = memberPermSet.has(p.id) ? "checked" : "";
@@ -204,8 +226,8 @@
           groupsEl.appendChild(groupDiv);
         });
 
-        groupsEl.querySelectorAll("input[data-perm]").forEach((chk) => {
-          chk.onchange = async () => {
+        groupsEl.querySelectorAll("input[data-perm]").forEach(function (chk) {
+          chk.onchange = async function () {
             if (!memberRole) return;
             const permId = chk.getAttribute("data-perm");
             if (chk.checked) {
@@ -218,7 +240,7 @@
         });
 
         const usersList = body.querySelector("#usersRolesList");
-        users.forEach((u) => {
+        users.forEach(function (u) {
           const isSelf = u.id === state.user.id;
           const div = document.createElement("div");
           div.className = "list-row";
@@ -236,8 +258,8 @@
           usersList.appendChild(div);
         });
 
-        usersList.querySelectorAll("select[data-user-role]").forEach((sel) => {
-          sel.onchange = async () => {
+        usersList.querySelectorAll("select[data-user-role]").forEach(function (sel) {
+          sel.onchange = async function () {
             const uid = sel.getAttribute("data-user-role");
             const role = sel.value;
             const { error } = await sb.from("profiles").update({ role }).eq("id", uid);
@@ -246,6 +268,16 @@
           };
         });
       }
+
+      // ======================================================================
+      // 6) تبويب المستخدمين (admin_users.js) — الجديد
+      //    يتضمن: البريد اليدوي للإشعارات، سجل الإشعارات، إدارة المستخدمين
+      //    (تعديل/كلمة مرور/بريد/حظر/حذف + عرض IP والجهاز والمتصفح)
+      // ======================================================================
+      if (tab === "users" && window.AdminUsersPro) {
+        window.AdminUsersPro.render(body, ctx);
+      }
+
     }
   };
 })();
