@@ -2,9 +2,9 @@
 // scripts/send-reminders.mjs
 // يعمل يومياً عبر GitHub Actions (الساعة 9 صباحاً السعودية):
 //   1) Ping إلى Supabase لمنع الخمول.
-//   2) تذكير المناسبات الخاصة (special_dates).
-//   3) إشعار الرسالة اليومية (daily_messages): إذا لم يفتح المستخدم الموقع اليوم
-//      ولم يقرأ رسالة اليوم، يُرسل له بريداً يخبره بوجود رسالة ورابط الموقع.
+//   2) تذكير المناسبات الخاصة.
+//   3) إشعار الرسالة اليومية.
+// جميع الرسائل تُرسل إلى قائمة يدوية (app_settings.notifications.email_to).
 // ============================================================================
 
 import { createClient } from '@supabase/supabase-js';
@@ -90,7 +90,16 @@ async function getSettings() {
   return settings;
 }
 
-// ===== 1) تذكيرات المناسبات الخاصة =====
+function resolveRecipients(notif) {
+  let recipients = Array.isArray(notif.email_to) ? notif.email_to.filter(Boolean) : [];
+  if (!recipients.length && FALLBACK_TO) {
+    recipients = FALLBACK_TO.split(',').map(s => s.trim()).filter(Boolean);
+  }
+  if (!recipients.length) recipients = [GMAIL_USER];
+  return recipients;
+}
+
+/* ===== 1) تذكيرات المناسبات الخاصة ===== */
 async function sendSpecialDateReminders(transporter, recipients, todayStr, todayDate) {
   let dates = [];
   try {
@@ -105,6 +114,8 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
     return;
   }
 
+  const recipientKey = recipients.join(',');
+
   for (const row of dates) {
     const next = nextOccurrence(row, todayDate);
     if (!next) continue;
@@ -113,8 +124,6 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
     if (diff !== daysBefore) continue;
 
     const targetStr = fmtYMD(next);
-    const recipientKey = recipients.join(',');
-
     const { data: existing } = await supabase
       .from('notification_log')
       .select('id')
@@ -127,12 +136,12 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
       .maybeSingle();
 
     if (existing) {
-      console.log('Already sent special_date reminder:', row.title);
+      console.log('Already sent special_date:', row.title);
       continue;
     }
 
     const whenTxt = diff === 1 ? 'غداً' : `بعد ${diff} أيام`;
-    const subject = `تذكير: ${row.title} - ${whenTxt}`;
+    const subject = `🎂 تذكير: ${row.title} - ${whenTxt}`;
     const html = `
       <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">
         <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe;">
@@ -141,7 +150,10 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
           <p style="color:#444;">📅 التاريخ القادم: <strong>${escHtml(formatArabicDate(next))}</strong></p>
           <p style="color:#444;">⏳ الموعد: <strong>${escHtml(whenTxt)}</strong></p>
           ${row.description ? `<p style="color:#444; white-space:pre-wrap;">${escHtml(row.description)}</p>` : ''}
-          <p style="color:#6b7280; font-size:12px; margin-top:24px;">أُرسلت هذه الرسالة تلقائياً من ChatPro — Our World Together 💗</p>
+          <p style="margin:22px 0; text-align:center;">
+            <a href="${escHtml(SITE_URL)}" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:12px 24px; border-radius:12px; font-weight:800;">🌐 زيارة الموقع</a>
+          </p>
+          <p style="color:#6b7280; font-size:12px; margin-top:24px;">أُرسلت تلقائياً من ChatPro 💗</p>
         </div>
       </div>
     `;
@@ -162,32 +174,20 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
         recipient: recipientKey,
         status: 'sent'
       });
-      console.log('Sent special_date reminder:', row.title);
+      console.log('Sent special_date:', row.title);
     } catch (err) {
-      console.error('Failed to send special_date:', row.title, err.message);
+      console.error('Failed special_date:', row.title, err.message);
     }
   }
 }
 
-// ===== 2) إشعار الرسالة اليومية =====
-async function sendDailyMessageNotifications(transporter, todayStr, todayDate) {
-  // بداية اليوم بتوقيت السعودية (UTC+3)
-  const startOfDayKSA = new Date(todayStr + 'T00:00:00+03:00');
-
-  // جلب مستخدمي Auth مع بريدهم (صلاحية service_role)
-  let authUsers = [];
-  try {
-    const { data, error } = await supabase.auth.admin.listUsers({ perPage: 200 });
-    if (error) throw error;
-    authUsers = (data && data.users) ? data.users : [];
-  } catch (err) {
-    console.warn('Cannot list auth users:', err.message);
+/* ===== 2) إشعار الرسالة اليومية (إلى القائمة اليدوية فقط) ===== */
+async function sendDailyMessageNotifications(transporter, recipients, todayStr) {
+  if (!recipients.length) {
+    console.log('No recipients configured, skipping daily message notification');
     return;
   }
-  const emailByUserId = {};
-  authUsers.forEach(u => { if (u.email) emailByUserId[u.id] = u.email; });
 
-  // جلب الرسائل المجدولة لليوم
   let todayMessages = [];
   try {
     const { data, error } = await supabase
@@ -202,118 +202,100 @@ async function sendDailyMessageNotifications(transporter, todayStr, todayDate) {
   }
 
   if (!todayMessages.length) {
-    console.log('No daily messages scheduled for today');
+    console.log('No daily message scheduled for today');
     return;
   }
 
-  // جلب البروفايلات لمعرفة آخر ظهور (هل فتح الموقع اليوم؟)
-  let profiles = [];
+  const msg = todayMessages[0];
+  const recipientKey = recipients.join(',');
+
+  // هل قرأ الرسالة جميع المستخدمين (غير الكاتب)؟
+  let anyUnread = false;
   try {
-    const { data } = await supabase.from('profiles').select('id, display_name, is_banned, is_deleted, last_seen_at');
-    profiles = data || [];
-  } catch (_) {}
-  const profileById = {};
-  profiles.forEach(p => { profileById[p.id] = p; });
+    const { data: reads } = await supabase
+      .from('daily_message_reads')
+      .select('user_id')
+      .eq('message_id', msg.id);
+    const readUids = new Set((reads || []).map(r => r.user_id));
 
-  for (const msg of todayMessages) {
-    // تحديد المستلمين
-    let targetUserIds = [];
-    if (msg.recipient_id) {
-      targetUserIds = [msg.recipient_id];
-    } else {
-      targetUserIds = profiles
-        .filter(p => p.id !== msg.author_id && !p.is_banned && !p.is_deleted)
-        .map(p => p.id);
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('is_banned', false)
+      .eq('is_deleted', false);
+
+    for (const p of (profiles || [])) {
+      if (p.id === msg.author_id) continue;
+      if (!readUids.has(p.id)) { anyUnread = true; break; }
     }
+  } catch (err) {
+    console.warn('Cannot check reads:', err.message);
+    anyUnread = true;
+  }
 
-    for (const uid of targetUserIds) {
-      const email = emailByUserId[uid];
-      if (!email) continue;
+  if (!anyUnread) {
+    console.log('All recipients already read the daily message');
+    return;
+  }
 
-      const profile = profileById[uid];
+  // منع التكرار
+  const { data: existing } = await supabase
+    .from('notification_log')
+    .select('id')
+    .eq('event_kind', 'daily_message')
+    .eq('event_id', msg.id)
+    .eq('target_date', todayStr)
+    .eq('sent_for_date', todayStr)
+    .eq('channel', 'email')
+    .eq('recipient', recipientKey)
+    .maybeSingle();
 
-      // 1) هل قرأ الرسالة؟
-      const { data: readRow } = await supabase
-        .from('daily_message_reads')
-        .select('message_id')
-        .eq('message_id', msg.id)
-        .eq('user_id', uid)
-        .maybeSingle();
-      if (readRow) {
-        console.log('Already read daily message for:', email);
-        continue;
-      }
+  if (existing) {
+    console.log('Already sent daily_message notification');
+    return;
+  }
 
-      // 2) هل فتح الموقع اليوم؟
-      if (profile && profile.last_seen_at) {
-        const lastSeen = new Date(profile.last_seen_at);
-        if (lastSeen >= startOfDayKSA) {
-          console.log('User already opened site today:', email);
-          continue;
-        }
-      }
+  const subject = '💌 لديك رسالة جديدة اليوم في ChatPro';
+  const html = `
+    <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">
+      <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe; text-align:center;">
+        <div style="font-size:42px; margin-bottom:8px;">💌</div>
+        <h2 style="color:#7c3aed; margin-top:0;">لديك رسالة جديدة بانتظارك!</h2>
+        <p style="color:#444; font-size:15px; line-height:1.7;">
+          هناك رسالة يومية جديدة في <strong>عالمنا المشترك</strong>.
+        </p>
+        <p style="margin:22px 0;">
+          <a href="${escHtml(SITE_URL)}" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">
+            🌐 زيارة موقعنا الآن
+          </a>
+        </p>
+        <p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">
+          رابط الموقع: <a href="${escHtml(SITE_URL)}" style="color:#7c3aed;">${escHtml(SITE_URL)}</a>
+        </p>
+        <p style="color:#6b7280; font-size:11px; margin-top:8px;">أُرسلت تلقائياً من ChatPro 💗</p>
+      </div>
+    </div>
+  `;
 
-      // 3) هل أرسلنا له اليوم؟
-      const { data: existing } = await supabase
-        .from('notification_log')
-        .select('id')
-        .eq('event_kind', 'daily_message')
-        .eq('event_id', msg.id)
-        .eq('target_date', todayStr)
-        .eq('sent_for_date', todayStr)
-        .eq('channel', 'email')
-        .eq('recipient', email)
-        .maybeSingle();
-      if (existing) {
-        console.log('Already notified daily message:', email);
-        continue;
-      }
-
-      // إرسال البريد: تنبيه فقط + رابط الموقع
-      const displayName = (profile && profile.display_name) || '';
-      const subject = '💌 لديك رسالة جديدة اليوم في ChatPro';
-      const html = `
-        <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">
-          <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe; text-align:center;">
-            <div style="font-size:42px; margin-bottom:8px;">💌</div>
-            <h2 style="color:#7c3aed; margin-top:0;">${displayName ? escHtml(displayName) + '، ' : ''}لديك رسالة جديدة بانتظارك!</h2>
-            <p style="color:#444; font-size:15px; line-height:1.7;">
-              لم تفتح الموقع اليوم، وهناك رسالة خاصة جديدة تنتظرك في <strong>عالمنا المشترك</strong>.
-            </p>
-            <p style="margin:22px 0;">
-              <a href="${escHtml(SITE_URL)}" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">
-                🌐 زيارة موقعنا الآن
-              </a>
-            </p>
-            <p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">
-              رابط الموقع: <a href="${escHtml(SITE_URL)}" style="color:#7c3aed;">${escHtml(SITE_URL)}</a>
-            </p>
-            <p style="color:#6b7280; font-size:11px; margin-top:8px;">أُرسلت هذه الرسالة تلقائياً من ChatPro — Our World Together 💗</p>
-          </div>
-        </div>
-      `;
-
-      try {
-        await transporter.sendMail({
-          from: `ChatPro <${GMAIL_USER}>`,
-          to: email,
-          subject,
-          html
-        });
-        await supabase.from('notification_log').insert({
-          event_kind: 'daily_message',
-          event_id: msg.id,
-          target_date: todayStr,
-          sent_for_date: todayStr,
-          channel: 'email',
-          recipient: email,
-          status: 'sent'
-        });
-        console.log('Sent daily message notification to:', email);
-      } catch (err) {
-        console.error('Failed daily notification to', email, err.message);
-      }
-    }
+  try {
+    await transporter.sendMail({
+      from: `ChatPro <${GMAIL_USER}>`,
+      to: recipients.join(','),
+      subject,
+      html
+    });
+    await supabase.from('notification_log').insert({
+      event_kind: 'daily_message',
+      event_id: msg.id,
+      target_date: todayStr,
+      sent_for_date: todayStr,
+      channel: 'email',
+      recipient: recipientKey,
+      status: 'sent'
+    });
+    console.log('Sent daily_message notification to:', recipientKey);
+  } catch (err) {
+    console.error('Failed daily_message:', err.message);
   }
 }
 
@@ -336,11 +318,8 @@ async function main() {
     return;
   }
 
-  let recipients = Array.isArray(notif.email_to) ? notif.email_to.filter(Boolean) : [];
-  if (!recipients.length && FALLBACK_TO) {
-    recipients = FALLBACK_TO.split(',').map(s => s.trim()).filter(Boolean);
-  }
-  if (!recipients.length) recipients = [GMAIL_USER];
+  const recipients = resolveRecipients(notif);
+  console.log('Recipients:', recipients.join(', '));
 
   const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -348,7 +327,7 @@ async function main() {
   });
 
   await sendSpecialDateReminders(transporter, recipients, todayStr, todayDate);
-  await sendDailyMessageNotifications(transporter, todayStr, todayDate);
+  await sendDailyMessageNotifications(transporter, recipients, todayStr);
 
   console.log('Done.');
 }
