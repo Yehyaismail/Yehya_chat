@@ -1,6 +1,5 @@
 // ============================================================================
-// js/back-button.js — زرار «الرجوع للرئيسية» العائم
-// يظهر تلقائياً في كل صفحة عدا الرئيسية، ويختفي في شاشة الدخول
+// js/back-button.js — زر «الرجوع للرئيسية» العائم (نسخة محسّنة)
 // ============================================================================
 (function () {
   "use strict";
@@ -8,7 +7,6 @@
   if (window.__BACK_BTN_LOADED__) return;
   window.__BACK_BTN_LOADED__ = true;
 
-  // 1) أنماط الزر
   if (!document.getElementById("back-btn-styles")) {
     const style = document.createElement("style");
     style.id = "back-btn-styles";
@@ -33,6 +31,7 @@
         font-family: inherit;
         transition: transform .15s, opacity .2s;
         opacity: 0.95;
+        -webkit-tap-highlight-color: transparent;
       }
       .back-home-fab:active { transform: scale(0.93); opacity: 1; }
       .back-home-fab.hidden { display: none !important; }
@@ -41,20 +40,31 @@
     document.head.appendChild(style);
   }
 
-  // 2) إنشاء الزر
   const btn = document.createElement("button");
   btn.id = "backHomeFab";
   btn.type = "button";
   btn.className = "back-home-fab hidden";
   btn.setAttribute("aria-label", "الرجوع للرئيسية");
   btn.innerHTML = `<span class="arrow">←</span><span>الرئيسية</span>`;
-  btn.onclick = function () {
-    const homeNav = document.querySelector('.drawer-item[data-nav="home"]');
-    if (homeNav) homeNav.click();
+
+  btn.onclick = function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    // الطريقة الأكثر موثوقية: استدعاء دالة switchView مباشرة من app.js
+    if (typeof window.__appSwitchView === "function") {
+      window.__appSwitchView("home");
+      return;
+    }
+
+    // احتياط: إطلاق حدث يسمعه app.js
+    try {
+      window.dispatchEvent(new CustomEvent("app:navigate-home"));
+    } catch (_) {}
   };
+
   document.body.appendChild(btn);
 
-  // 3) إظهار/إخفاء الزر
   function updateBtn() {
     const isHome = !!document.querySelector("#mainContent .hero-card");
     const authView = document.getElementById("authView");
@@ -63,14 +73,12 @@
     else btn.classList.remove("hidden");
   }
 
-  // 4) مراقبة تغييرات محتوى الصفحة
   const main = document.getElementById("mainContent");
   if (main) {
     const observer = new MutationObserver(updateBtn);
     observer.observe(main, { childList: true, subtree: true });
   }
 
-  // 5) مراقبة تغيّر شاشة الدخول/التطبيق
   const authView = document.getElementById("authView");
   if (authView) {
     const authObs = new MutationObserver(updateBtn);
@@ -82,7 +90,6 @@
     appObs.observe(appView, { attributes: true, attributeFilter: ["class"] });
   }
 
-  // 6) فحص أولي + احتياطي دوري
   updateBtn();
   setInterval(updateBtn, 1500);
 })();
