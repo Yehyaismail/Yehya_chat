@@ -543,6 +543,14 @@
     };
   }
 
+  // كشف دالة التنقل للأزرار العائمة (back-button.js)
+  window.__appSwitchView = switchView;
+
+  // الاستماع لحدث الرجوع للرئيسية (احتياطي)
+  window.addEventListener("app:navigate-home", function () {
+    switchView("home");
+  });
+
   window.__AUTH_BOUND__ = true;
 
   // ==========================================================================
