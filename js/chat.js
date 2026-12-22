@@ -1,5 +1,5 @@
 // ============================================================================
-// js/chat.js — المحادثات (مع حذف لدي / للجميع + تحديد متعدد)
+// js/chat.js — المحادثات (حذف لدي/للجميع + تحديد متعدد + خلفية + حالة مزاجية)
 // ============================================================================
 (function () {
   "use strict";
@@ -22,7 +22,7 @@
     .chat-conv-list { display:flex; flex-direction:column; gap:8px; }
     .chat-conv-item { display:flex; align-items:center; gap:12px; padding:12px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; cursor:pointer; box-shadow:var(--shadow-sm); transition:transform .12s; }
     .chat-conv-item:active { transform:scale(.99); }
-    .chat-avatar { width:46px; height:46px; border-radius:50%; background:var(--color-brand-gradient); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; flex-shrink:0; overflow:hidden; }
+    .chat-avatar { width:46px; height:46px; border-radius:50%; background:var(--color-brand-gradient); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; flex-shrink:0; overflow:hidden; background-size:cover; background-position:center; }
     .chat-avatar img { width:100%; height:100%; object-fit:cover; }
     .chat-conv-info { flex:1; min-width:0; }
     .chat-conv-title { font-size:14px; font-weight:700; display:flex; align-items:center; gap:5px; }
@@ -59,7 +59,6 @@
     .chat-react-pill { background:var(--color-surface); border:1px solid var(--color-border); border-radius:999px; padding:2px 8px; font-size:12px; cursor:pointer; }
     .chat-msg-row.me .chat-react-pill { background:rgba(255,255,255,.9); color:#1e1b4b; }
 
-    /* Selection mode */
     .chat-msg-row.selecting { padding-right:34px; }
     .chat-msg-row.me.selecting { padding-right:0; padding-left:34px; }
     .chat-chk { position:absolute; top:16px; right:6px; width:24px; height:24px; border-radius:8px; border:2px solid var(--color-brand-primary); background:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:900; color:var(--color-brand-primary); z-index:3; }
@@ -228,7 +227,6 @@
     const overlay = document.createElement("div");
     overlay.className = "chat-overlay";
     const uid = currentUserId();
-    const canAll = isAdminUser() || (conv.type === "group" && conv.role === "owner");
     const isCreator = conv.created_by === uid;
     const showAll = isAdminUser() || isCreator;
 
@@ -774,6 +772,10 @@
     ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, async function () { await refreshMessages(); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, async function () { await refreshMessages(); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, async function () { await refreshMessages(); });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, async function () {
+      await loadProfiles();
+      updateRoomSub();
+    });
     ch.on("broadcast", { event: "typing" }, function (payload) {
       if (!payload || !payload.payload) return;
       if (payload.payload.user_id === currentUserId()) return;
@@ -789,25 +791,37 @@
     activeChannel = ch;
   }
 
+  /* ================= الحالة المزاجية وحالة الاتصال ================= */
   function updateRoomSub() {
     const conv = conversations.find(function (c) { return c.conversation_id === currentConvId; });
     const sub = rootRef.querySelector("#chatRoomSub");
     if (!conv || !sub) return;
+
     if (conv.type === "group") {
       sub.textContent = "مجموعة";
       sub.style.color = "var(--color-text-muted)";
       return;
     }
+
     const o = getOtherUser(conv);
-    if (o && isRecent(o.last_seen_at, 90)) {
-      sub.textContent = "متصل الآن ●";
-      sub.style.color = "var(--color-success)";
-    } else if (o && o.last_seen_at) {
-      sub.textContent = "آخر ظهور: " + fmtTime(o.last_seen_at);
-      sub.style.color = "var(--color-text-muted)";
-    } else {
-      sub.textContent = "";
+    const pOther = o ? profilesMap[o.id] : null;
+    const parts = [];
+
+    // الحالة المزاجية للطرف الآخر
+    if (pOther && (pOther.mood_emoji || pOther.mood)) {
+      const moodTxt = ((pOther.mood_emoji || "") + " " + (pOther.mood || "")).trim();
+      if (moodTxt) parts.push(moodTxt);
     }
+
+    // حالة الاتصال
+    if (o && isRecent(o.last_seen_at, 90)) {
+      parts.push("متصل الآن ●");
+    } else if (o && o.last_seen_at) {
+      parts.push("آخر ظهور: " + fmtTime(o.last_seen_at));
+    }
+
+    sub.textContent = parts.join(" • ");
+    sub.style.color = (o && isRecent(o.last_seen_at, 90)) ? "var(--color-success)" : "var(--color-text-muted)";
   }
 
   async function sendMessage(text, file) {
@@ -913,6 +927,18 @@
     const msgBox = rootRef.querySelector("#chatMessagesBox");
     renderMessagesInto(msgBox);
     updateRoomSub();
+
+    // تطبيق خلفية المحادثة من ملفك الشخصي
+    try {
+      const mp = ctxRef.state.profile;
+      if (mp && mp.chat_bg_url) {
+        msgBox.style.backgroundImage = 'linear-gradient(rgba(250,247,255,0.82), rgba(250,247,255,0.82)), url("' + mp.chat_bg_url + '")';
+        msgBox.style.backgroundSize = "cover";
+        msgBox.style.backgroundPosition = "center";
+        msgBox.style.backgroundRepeat = "no-repeat";
+        msgBox.style.borderRadius = "12px";
+      }
+    } catch (_) {}
 
     const textInput = rootRef.querySelector("#chatTextInput");
     const sendBtn = rootRef.querySelector("#chatSendBtn");
