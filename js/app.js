@@ -1,13 +1,12 @@
 // ============================================================================
 // ملف app.js الرئيسي — ChatPro / Our World
 // يحتوي على: التهيئة، الحالة العامة، تحميل البيانات الديناميكية،
-// تسجيل الأجهزة، الصلاحيات، التنقل بين الأقسام، والمصادقة.
+// تسجيل الأجهزة، الصلاحيات، التنقل بين الأقسام، والمصادقة، والملف الشخصي.
 // ============================================================================
 
 (function () {
   "use strict";
 
-  // منع ربط الأحداث مرتين
   window.__AUTH_BOUND__ = false;
   if (!window.APP_CONFIG || !window.supabase) return;
 
@@ -18,13 +17,13 @@
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
 
   const state = {
-    user: null,          // مستخدم Supabase الحالي
-    profile: null,       // صف البروفايل (الاسم، الدور، الحظر...)
-    permissions: [],     // الصلاحيات القادمة من get_my_permissions()
-    settings: {},        // جدول app_settings
-    strings: {},         // جدول ui_strings (النصوص)
-    tokens: {},          // جدول theme_tokens (الألوان/الثيم)
-    sections: [],        // جدول sections (الأقسام)
+    user: null,
+    profile: null,
+    permissions: [],
+    settings: {},
+    strings: {},
+    tokens: {},
+    sections: [],
     currentView: "home",
     adminTab: "strings",
     entering: false
@@ -34,7 +33,7 @@
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   // ==========================================================================
-  // 2) أدوات واجهة المستخدم (إشعارات، رسائل، القائمة الجانبية)
+  // 2) أدوات واجهة المستخدم
   // ==========================================================================
   function toast(msg) {
     const el = $("#toast");
@@ -76,7 +75,7 @@
   }
 
   // ==========================================================================
-  // 3) الثيم والنصوص الديناميكية (theme_tokens / ui_strings)
+  // 3) الثيم والنصوص الديناميكية
   // ==========================================================================
   function tokenToCssVar(name) {
     return "--" + name.replace(/[._]/g, "-");
@@ -112,7 +111,7 @@
   }
 
   // ==========================================================================
-  // 4) تحميل البيانات الديناميكية من Supabase
+  // 4) تحميل البيانات الديناميكية
   // ==========================================================================
   async function loadDynamicData() {
     try {
@@ -142,7 +141,7 @@
   }
 
   // ==========================================================================
-  // 5) تسجيل جهاز المستخدم و IP (يظهر في الإحصائيات للمدير)
+  // 5) تسجيل الجهاز والـ IP
   // ==========================================================================
   async function registerDevice() {
     if (!state.user) return;
@@ -183,7 +182,7 @@
   }
 
   // ==========================================================================
-  // 6) تحميل البروفايل والصلاحيات + فحص الحظر/الحذف
+  // 6) البروفايل والصلاحيات وفحص الحظر
   // ==========================================================================
   async function loadProfile() {
     if (!state.user) return false;
@@ -222,10 +221,32 @@
       if (data.role === "admin" && state.permissions.length === 0) state.permissions = ["*"];
 
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
-      if ($("#avatarCircle")) $("#avatarCircle").textContent = initial;
-      if ($("#drawerAvatar")) $("#drawerAvatar").textContent = initial;
+
+      // صورة الأعلى
+      const av = $("#avatarCircle");
+      if (av) {
+        if (data.avatar_url) av.innerHTML = `<img src="${data.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        else av.textContent = initial;
+      }
+      // صورة القائمة
+      const dAv = $("#drawerAvatar");
+      if (dAv) {
+        if (data.avatar_url) dAv.innerHTML = `<img src="${data.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        else dAv.textContent = initial;
+      }
+      // الاسم والدور
       if ($("#drawerUsername")) $("#drawerUsername").textContent = data.display_name || state.user.email;
       if ($("#drawerRole")) $("#drawerRole").textContent = data.role === "admin" ? "مدير النظام" : "عضو";
+      // الحالة المزاجية
+      const dMood = $("#drawerMood");
+      if (dMood) {
+        if (data.mood_emoji || data.mood) {
+          dMood.textContent = ((data.mood_emoji || "") + " " + (data.mood || "")).trim();
+          dMood.style.display = "block";
+        } else {
+          dMood.style.display = "none";
+        }
+      }
 
       const isAdmin = data.role === "admin";
       $$(".admin-only").forEach(function (el) {
@@ -240,7 +261,7 @@
   }
 
   // ==========================================================================
-  // 7) أدوات مساعدة عامة
+  // 7) أدوات مساعدة
   // ==========================================================================
   function sectionTitle(sec) { return state.strings[sec.title_key] || sec.id; }
 
@@ -253,7 +274,6 @@
     return { sb, state, toast, switchView, loadDynamicData, applyTokens, applyStrings, can };
   }
 
-  // تنظيف الأقسام قبل الانتقال من قسم لآخر (إلغاء Realtime وإغلاق النوافذ)
   function cleanupModules() {
     const mainEl = $("#mainContent"), appEl = $("#appView");
     if (mainEl) mainEl.classList.remove("chat-active");
@@ -269,13 +289,13 @@
     if (window.SharedPro && window.SharedPro.cleanup) window.SharedPro.cleanup();
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
     if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
-    // ↓↓ تنظيف دليل الاستخدام ↓↓
     if (window.GuidePro && window.GuidePro.cleanup) window.GuidePro.cleanup();
+    if (window.ProfilePro && window.ProfilePro.cleanup) window.ProfilePro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
   // ==========================================================================
-  // 8) الصفحة الرئيسية وعرض بطاقات الأقسام
+  // 8) الصفحة الرئيسية
   // ==========================================================================
   function renderHome() {
     cleanupModules();
@@ -307,8 +327,7 @@
   }
 
   // ==========================================================================
-  // 9) توجيه الأقسام (فتح القسم المناسب عند الضغط على بطاقته)
-  //    ↓↓↓ أضف هنا أي قسم جديد مستقبلاً ↓↓↓
+  // 9) توجيه الأقسام
   // ==========================================================================
   async function openSection(sec) {
     cleanupModules();
@@ -324,10 +343,8 @@
     if (sec.id === "shared" && window.SharedPro) { window.SharedPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "time_capsule" && window.TimeCapsulePro) { window.TimeCapsulePro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "surprise" && window.SurpriseBoxPro) { window.SurpriseBoxPro.render($("#mainContent"), getCtx()); return; }
-    // ↓↓ قسم دليل الاستخدام المضاف الآن ↓↓
     if (sec.id === "guide" && window.GuidePro) { window.GuidePro.render($("#mainContent"), getCtx()); return; }
 
-    // أي قسم غير مبني بعد
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
@@ -340,7 +357,7 @@
   }
 
   // ==========================================================================
-  // 10) التبديل بين الصفحات الرئيسية
+  // 10) التبديل بين الصفحات
   // ==========================================================================
   function switchView(view) {
     closeDrawer();
@@ -355,11 +372,12 @@
     if (view === "media" && window.MediaPro) window.MediaPro.render($("#mainContent"), getCtx());
     if (view === "stats" && window.AdminStatsPro) window.AdminStatsPro.render($("#mainContent"), getCtx());
     if (view === "admin" && window.AdminPro) window.AdminPro.render($("#mainContent"), getCtx());
+    if (view === "profile" && window.ProfilePro) window.ProfilePro.render($("#mainContent"), getCtx());
     if (view === "logout") sb.auth.signOut();
   }
 
   // ==========================================================================
-  // 11) إظهار/إخفاء التطبيق وشاشة الدخول
+  // 11) إظهار/إخفاء التطبيق
   // ==========================================================================
   async function enterApp() {
     if (state.entering) return;
@@ -414,8 +432,20 @@
   const backToLoginLink2 = $("#backToLoginLink2");
   if (backToLoginLink2) backToLoginLink2.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
 
+  // فتح الملف الشخصي عند الضغط على الصورة الرمزية أو كتلة المستخدم
+  const avatarEl = $("#avatarCircle");
+  if (avatarEl) {
+    avatarEl.style.cursor = "pointer";
+    avatarEl.onclick = function () { if (window.ProfilePro) switchView("profile"); };
+  }
+  const drawerUserBlock = document.querySelector(".drawer-user");
+  if (drawerUserBlock) {
+    drawerUserBlock.style.cursor = "pointer";
+    drawerUserBlock.onclick = function () { if (window.ProfilePro) switchView("profile"); };
+  }
+
   // ==========================================================================
-  // 13) نماذج المصادقة (دخول / تسجيل / استعادة كلمة المرور)
+  // 13) نماذج المصادقة
   // ==========================================================================
   const loginForm = $("#loginForm");
   if (loginForm) {
