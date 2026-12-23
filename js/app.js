@@ -1,7 +1,8 @@
 // ============================================================================
 // ملف app.js الرئيسي — ChatPro / Our World
 // يحتوي على: التهيئة، الحالة العامة، تحميل البيانات الديناميكية،
-// تسجيل الأجهزة، الصلاحيات، التنقل بين الأقسام، والمصادقة، والملف الشخصي.
+// تسجيل الأجهزة، الصلاحيات، التنقل بين الأقسام، والمصادقة، والملف الشخصي،
+// والروابط السريعة.
 // ============================================================================
 
 (function () {
@@ -237,7 +238,7 @@
       // الاسم والدور
       if ($("#drawerUsername")) $("#drawerUsername").textContent = data.display_name || state.user.email;
       if ($("#drawerRole")) $("#drawerRole").textContent = data.role === "admin" ? "مدير النظام" : "عضو";
-      // الحالة المزاجية
+      // الحالة المزاجية (إن كان العنصر موجوداً)
       const dMood = $("#drawerMood");
       if (dMood) {
         if (data.mood_emoji || data.mood) {
@@ -290,6 +291,8 @@
     if (window.TimeCapsulePro && window.TimeCapsulePro.cleanup) window.TimeCapsulePro.cleanup();
     if (window.SurpriseBoxPro && window.SurpriseBoxPro.cleanup) window.SurpriseBoxPro.cleanup();
     if (window.GuidePro && window.GuidePro.cleanup) window.GuidePro.cleanup();
+    // ↓↓ تنظيف الروابط السريعة ↓↓
+    if (window.QuickLinksPro && window.QuickLinksPro.cleanup) window.QuickLinksPro.cleanup();
     if (window.ProfilePro && window.ProfilePro.cleanup) window.ProfilePro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
@@ -344,6 +347,8 @@
     if (sec.id === "time_capsule" && window.TimeCapsulePro) { window.TimeCapsulePro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "surprise" && window.SurpriseBoxPro) { window.SurpriseBoxPro.render($("#mainContent"), getCtx()); return; }
     if (sec.id === "guide" && window.GuidePro) { window.GuidePro.render($("#mainContent"), getCtx()); return; }
+    // ↓↓ قسم حساباتي وروابطي المضاف الآن ↓↓
+    if (sec.id === "quick_links" && window.QuickLinksPro) { window.QuickLinksPro.render($("#mainContent"), getCtx()); return; }
 
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
@@ -543,10 +548,10 @@
     };
   }
 
-  // كشف دالة التنقل للأزرار العائمة (back-button.js)
+  // ==========================================================================
+  // 14) كشف دالة التنقل للأزرار العائمة (back-button.js)
+  // ==========================================================================
   window.__appSwitchView = switchView;
-
-  // الاستماع لحدث الرجوع للرئيسية (احتياطي)
   window.addEventListener("app:navigate-home", function () {
     switchView("home");
   });
@@ -554,7 +559,7 @@
   window.__AUTH_BOUND__ = true;
 
   // ==========================================================================
-  // 14) مراقبة حالة الدخول وبدء التشغيل
+  // 15) مراقبة حالة الدخول وبدء التشغيل
   // ==========================================================================
   sb.auth.onAuthStateChange(function (_event, session) {
     if (session && session.user) {
