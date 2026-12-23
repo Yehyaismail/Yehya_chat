@@ -1,5 +1,6 @@
 // ============================================================================
-// js/back-button.js — زر «الرجوع للرئيسية» العائم (نسخة محسّنة)
+// js/back-button.js — زر «الرجوع للرئيسية» العائم
+// يختفي تلقائياً في الرئيسية، شاشة الدخول، وداخل غرف المحادثة
 // ============================================================================
 (function () {
   "use strict";
@@ -50,14 +51,10 @@
   btn.onclick = function (e) {
     e.preventDefault();
     e.stopPropagation();
-
-    // الطريقة الأكثر موثوقية: استدعاء دالة switchView مباشرة من app.js
     if (typeof window.__appSwitchView === "function") {
       window.__appSwitchView("home");
       return;
     }
-
-    // احتياط: إطلاق حدث يسمعه app.js
     try {
       window.dispatchEvent(new CustomEvent("app:navigate-home"));
     } catch (_) {}
@@ -69,14 +66,17 @@
     const isHome = !!document.querySelector("#mainContent .hero-card");
     const authView = document.getElementById("authView");
     const authHidden = authView && !authView.classList.contains("hidden");
-    if (isHome || authHidden) btn.classList.add("hidden");
+    // إخفاء الزر داخل غرف المحادثة (صندوق الإرسال لديه زر ← خاص به)
+    const inChatRoom = !!document.querySelector("#mainContent.chat-active")
+                    || !!document.querySelector(".chat-room");
+    if (isHome || authHidden || inChatRoom) btn.classList.add("hidden");
     else btn.classList.remove("hidden");
   }
 
   const main = document.getElementById("mainContent");
   if (main) {
     const observer = new MutationObserver(updateBtn);
-    observer.observe(main, { childList: true, subtree: true });
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   }
 
   const authView = document.getElementById("authView");
@@ -91,5 +91,5 @@
   }
 
   updateBtn();
-  setInterval(updateBtn, 1500);
+  setInterval(updateBtn, 1200);
 })();
