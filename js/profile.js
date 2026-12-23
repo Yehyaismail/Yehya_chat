@@ -44,6 +44,7 @@
       .pr-preview img { width:100%; height:120px; object-fit:cover; display:block; }
       .pr-preview-avatar { margin-top:6px; border-radius:50%; overflow:hidden; width:80px; height:80px; }
       .pr-preview-avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+      .pr-remove-img { margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 8px; border: 1px solid #fecaca; background: #fee2e2; color: #991b1b; font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
       .pr-mood-grid { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-bottom:6px; }
       .pr-mood-opt { padding:5px 2px; border:1.5px solid var(--color-border); border-radius:10px; background:var(--color-surface); font-size:17px; cursor:pointer; text-align:center; transition:border-color .15s; }
       .pr-mood-opt.selected { border-color:var(--color-brand-primary); background:var(--color-brand-primary); color:#fff; }
@@ -208,6 +209,7 @@
           <div class="pr-preview-avatar" id="prAvatarPreview">
             ${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : ""}
           </div>
+          <button type="button" class="pr-remove-img" id="prRemoveAvatar" style="${p.avatar_url ? '' : 'display:none;'}">🗑️ إزالة الصورة الرمزية</button>
         </div>
 
         <div class="pr-field">
@@ -216,6 +218,7 @@
           <div class="pr-preview" id="prCoverPreview">
             ${p.cover_url ? `<img src="${esc(p.cover_url)}" alt="">` : ""}
           </div>
+          <button type="button" class="pr-remove-img" id="prRemoveCover" style="${p.cover_url ? '' : 'display:none;'}">🗑️ إزالة الغلاف</button>
         </div>
 
         <div class="pr-field">
@@ -224,6 +227,7 @@
           <div class="pr-preview" id="prChatBgPreview">
             ${p.chat_bg_url ? `<img src="${esc(p.chat_bg_url)}" alt="">` : ""}
           </div>
+          <button type="button" class="pr-remove-img" id="prRemoveChatBg" style="${p.chat_bg_url ? '' : 'display:none;'}">🗑️ إزالة خلفية المحادثة</button>
         </div>
 
         <div class="pr-modal-actions">
@@ -235,7 +239,6 @@
     overlay.onclick = function (e) { if (e.target === overlay) closeOverlay(); };
     overlay.querySelector("#prEdCancel").onclick = closeOverlay;
 
-    // اختيار الإيموجي من الشبكة
     overlay.querySelectorAll(".pr-mood-opt").forEach(function (b) {
       b.onclick = function () {
         const em = b.getAttribute("data-emoji");
@@ -245,37 +248,67 @@
       };
     });
 
-    // رفع الصور
     let avatarFile = null, coverFile = null, chatBgFile = null;
+    let removeAvatar = false, removeCover = false, removeChatBg = false;
     const maxSize = 10 * 1024 * 1024;
 
-    overlay.querySelector("#prEdAvatar").onchange = function () {
-      const f = this.files && this.files[0];
+    function clearPreview(previewId) {
+      const el = overlay.querySelector("#" + previewId);
+      if (el) el.innerHTML = "";
+    }
+
+    const avatarInput = overlay.querySelector("#prEdAvatar");
+    avatarInput.onchange = function () {
+      const f = avatarInput.files && avatarInput.files[0];
       if (!f) { avatarFile = null; return; }
-      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); this.value = ""; return; }
-      avatarFile = f;
+      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); avatarInput.value = ""; return; }
+      avatarFile = f; removeAvatar = false;
       overlay.querySelector("#prAvatarPreview").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+      overlay.querySelector("#prRemoveAvatar").style.display = "inline-flex";
     };
-    overlay.querySelector("#prEdCover").onchange = function () {
-      const f = this.files && this.files[0];
+    overlay.querySelector("#prRemoveAvatar").onclick = function () {
+      avatarFile = null; removeAvatar = true;
+      avatarInput.value = "";
+      clearPreview("prAvatarPreview");
+      overlay.querySelector("#prRemoveAvatar").style.display = "none";
+    };
+
+    const coverInput = overlay.querySelector("#prEdCover");
+    coverInput.onchange = function () {
+      const f = coverInput.files && coverInput.files[0];
       if (!f) { coverFile = null; return; }
-      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); this.value = ""; return; }
-      coverFile = f;
+      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); coverInput.value = ""; return; }
+      coverFile = f; removeCover = false;
       overlay.querySelector("#prCoverPreview").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+      overlay.querySelector("#prRemoveCover").style.display = "inline-flex";
     };
-    overlay.querySelector("#prEdChatBg").onchange = function () {
-      const f = this.files && this.files[0];
+    overlay.querySelector("#prRemoveCover").onclick = function () {
+      coverFile = null; removeCover = true;
+      coverInput.value = "";
+      clearPreview("prCoverPreview");
+      overlay.querySelector("#prRemoveCover").style.display = "none";
+    };
+
+    const chatBgInput = overlay.querySelector("#prEdChatBg");
+    chatBgInput.onchange = function () {
+      const f = chatBgInput.files && chatBgInput.files[0];
       if (!f) { chatBgFile = null; return; }
-      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); this.value = ""; return; }
-      chatBgFile = f;
+      if (f.size > maxSize) { toast("الصورة كبيرة جداً (الحد 10 ميجا)"); chatBgInput.value = ""; return; }
+      chatBgFile = f; removeChatBg = false;
       overlay.querySelector("#prChatBgPreview").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+      overlay.querySelector("#prRemoveChatBg").style.display = "inline-flex";
+    };
+    overlay.querySelector("#prRemoveChatBg").onclick = function () {
+      chatBgFile = null; removeChatBg = true;
+      chatBgInput.value = "";
+      clearPreview("prChatBgPreview");
+      overlay.querySelector("#prRemoveChatBg").style.display = "none";
     };
 
     const saveBtn = overlay.querySelector("#prEdSave");
     saveBtn.onclick = async function () {
       saveBtn.disabled = true;
       const oldTxt = saveBtn.textContent;
-
       try {
         const display_name = overlay.querySelector("#prEdName").value.trim();
         const bio = overlay.querySelector("#prEdBio").value.trim();
@@ -285,6 +318,10 @@
         let avatar_url = p.avatar_url || null;
         let cover_url = p.cover_url || null;
         let chat_bg_url = p.chat_bg_url || null;
+
+        if (removeAvatar) avatar_url = null;
+        if (removeCover) cover_url = null;
+        if (removeChatBg) chat_bg_url = null;
 
         if (avatarFile) {
           saveBtn.textContent = "جاري رفع الصورة الرمزية...";
@@ -318,7 +355,6 @@
         closeOverlay();
         toast("تم حفظ الملف الشخصي ✅");
 
-        // تحديث فوري لواجهة المستخدم
         await refreshUIAfterSave({
           display_name: display_name || null,
           bio: bio || null,
@@ -340,14 +376,11 @@
   }
 
   async function refreshUIAfterSave(updated) {
-    // تحديث الحالة في app.js
     if (ctxRef && ctxRef.state && ctxRef.state.profile) {
       ctxRef.state.profile = Object.assign({}, ctxRef.state.profile, updated);
     }
-    // اسم في القائمة الجانبية
     const dName = document.getElementById("drawerUsername");
     if (dName) dName.textContent = updated.display_name || ctxRef.state.user.email;
-    // صورة في القائمة
     const dAv = document.getElementById("drawerAvatar");
     if (dAv) {
       if (updated.avatar_url) {
@@ -356,7 +389,6 @@
         dAv.textContent = (updated.display_name || "U")[0].toUpperCase();
       }
     }
-    // الحالة المزاجية
     const dMood = document.getElementById("drawerMood");
     if (dMood) {
       if (updated.mood_emoji || updated.mood) {
@@ -366,7 +398,6 @@
         dMood.style.display = "none";
       }
     }
-    // صورة الأعلى
     const av = document.getElementById("avatarCircle");
     if (av) {
       if (updated.avatar_url) {
@@ -375,7 +406,6 @@
         av.textContent = (updated.display_name || "U")[0].toUpperCase();
       }
     }
-    // إعادة رسم صفحة الملف
     await renderAll();
   }
 
