@@ -1,0 +1,7 @@
+.github
+scripts
+supabase
+backups
+node_modules
+README.md
+.assetsignore
