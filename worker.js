@@ -135,18 +135,18 @@ async function transcribeImage(env, dataUrl) {
         { type: "text", text: OCR_PROMPT },
         { type: "image_url", image_url: { url: dataUrl } }
       ] }],
-      max_tokens: 1800, temperature: 0.1
+      max_tokens: 1200, temperature: 0.1
     })).trim(),
     async () => pickText(await env.AI.run("@cf/mistralai/mistral-small-3.1-24b-instruct", {
       messages: [{ role: "user", content: [
         { type: "text", text: OCR_PROMPT },
         { type: "image_url", image_url: { url: dataUrl } }
       ] }],
-      max_tokens: 1800, temperature: 0.1
+      max_tokens: 1200, temperature: 0.1
     })).trim(),
     async () => pickText(await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", {
       messages: [{ role: "user", content: OCR_PROMPT }],
-      image: dataUrl, max_tokens: 1800
+      image: dataUrl, max_tokens: 1200
     })).trim(),
     async () => {
       const b64 = dataUrl.split(",")[1] || "";
@@ -166,7 +166,7 @@ async function transcribeImage(env, dataUrl) {
       const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
       const bestArabic = (best.match(/[\u0600-\u06FF]/g) || []).length;
       if (arabic > bestArabic) best = t;
-      if (best.length > 700 && arabic > 300) break;
+      if (arabic > 160) break; // نسخ عربي معقول يكفي، لا نجرّب بقية النماذج
     } catch (_) {}
   }
   return best;
@@ -174,11 +174,11 @@ async function transcribeImage(env, dataUrl) {
 
 async function runPageVision(env, prompt, dataUrls, system, history, opts) {
   opts = opts || {};
+  const texts = await Promise.all(dataUrls.map(function (u) { return transcribeImage(env, u); }));
   const parts = [];
-  for (let i = 0; i < dataUrls.length; i++) {
-    const t = await transcribeImage(env, dataUrls[i]);
+  texts.forEach(function (t, i) {
     if (t) parts.push((dataUrls.length > 1 ? (i === 0 ? "— النصف العلوي من الصفحة —\n" : "— النصف السفلي من الصفحة —\n") : "") + t);
-  }
+  });
   const seen = parts.join("\n").trim();
   if (seen.length < 80) {
     // فشلت القراءة: رجوع للرؤية المباشرة بدل اختراع محتوى
