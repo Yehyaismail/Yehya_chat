@@ -27,8 +27,16 @@
     sections: [],
     currentView: "home",
     adminTab: "strings",
-    entering: false
+    entering: false,
+    recoveryMode: false
   };
+
+  // كشف العودة من رابط استعادة كلمة المرور (Supabase يضيف type=recovery)
+  const recoveryParams = new URLSearchParams(
+    (window.location.hash || "").replace(/^#/, "") + "&" + (window.location.search || "").replace(/^\?/, "")
+  );
+  if (recoveryParams.get("type") === "recovery") state.recoveryMode = true;
+  const recoveryError = recoveryParams.get("error_description") || recoveryParams.get("error");
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -57,10 +65,11 @@
 
   function showAuthPanel(name) {
     showAuthMessage("");
-    const l = $("#loginPanel"), s = $("#signupPanel"), f = $("#forgotPanel");
+    const l = $("#loginPanel"), s = $("#signupPanel"), f = $("#forgotPanel"), r = $("#resetPanel");
     if (l) l.classList.toggle("hidden", name !== "login");
     if (s) s.classList.toggle("hidden", name !== "signup");
     if (f) f.classList.toggle("hidden", name !== "forgot");
+    if (r) r.classList.toggle("hidden", name !== "reset");
   }
 
   function openDrawer() {
@@ -398,7 +407,7 @@
     cleanupModules();
     $("#appView").classList.add("hidden");
     $("#authView").classList.remove("hidden");
-    showAuthPanel("login");
+    showAuthPanel(state.recoveryMode ? "reset" : "login");
   }
 
   // ==========================================================================
@@ -436,6 +445,9 @@
 
   const backToLoginLink2 = $("#backToLoginLink2");
   if (backToLoginLink2) backToLoginLink2.onclick = function (e) { e.preventDefault(); showAuthPanel("login"); };
+
+  const backToLoginLink3 = $("#backToLoginLink3");
+  if (backToLoginLink3) backToLoginLink3.onclick = function (e) { e.preventDefault(); state.recoveryMode = false; showAuthPanel("login"); };
 
   // فتح الملف الشخصي عند الضغط على الصورة الرمزية أو كتلة المستخدم
   const avatarEl = $("#avatarCircle");
@@ -537,11 +549,43 @@
       const email = $("#forgotEmail").value.trim();
 
       try {
-        const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+        const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
         if (res.error) throw res.error;
         showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
       } catch (err) {
         showAuthMessage("خطأ: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  const resetForm = $("#resetForm");
+  if (resetForm) {
+    resetForm.onsubmit = async function (e) {
+      e.preventDefault();
+      showAuthMessage("");
+      const btn = $("#resetBtn");
+      btn.disabled = true;
+      const password = $("#resetPassword").value;
+      const confirm = $("#resetConfirm").value;
+
+      try {
+        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+        if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
+
+        const res = await sb.auth.updateUser({ password });
+        if (res.error) throw res.error;
+
+        state.recoveryMode = false;
+        resetForm.reset();
+        // تنظيف رابط الاستعادة من شريط العنوان
+        try { window.history.replaceState(null, "", window.location.origin + window.location.pathname); } catch (_) {}
+        await sb.auth.signOut();
+        showAuthPanel("login");
+        showAuthMessage("تم تغيير كلمة المرور بنجاح ✅ سجّل الدخول بكلمة المرور الجديدة.", true);
+      } catch (err) {
+        showAuthMessage("فشل تغيير كلمة المرور: " + (err.message || err) + " — قد يكون رابط الاستعادة منتهياً، اطلب رابطاً جديداً من «نسيت كلمة المرور؟»");
       } finally {
         btn.disabled = false;
       }
@@ -561,7 +605,13 @@
   // ==========================================================================
   // 15) مراقبة حالة الدخول وبدء التشغيل
   // ==========================================================================
-  sb.auth.onAuthStateChange(function (_event, session) {
+  sb.auth.onAuthStateChange(function (event, session) {
+    if (event === "PASSWORD_RECOVERY" || (state.recoveryMode && session && session.user)) {
+      state.recoveryMode = true;
+      if (session && session.user) state.user = session.user;
+      setTimeout(function () { showAuth(); }, 0);
+      return;
+    }
     if (session && session.user) {
       state.user = session.user;
       setTimeout(async function () {
@@ -580,10 +630,19 @@
 
   (async function boot() {
     await loadDynamicData();
+    if (recoveryError && !state.recoveryMode) {
+      showAuth();
+      showAuthPanel("forgot");
+      showAuthMessage("رابط الاستعادة غير صالح أو منتهي الصلاحية. أدخل بريدك لطلب رابط جديد.");
+      return;
+    }
     try {
       const res = await sb.auth.getSession();
       const sess = res && res.data ? res.data.session : null;
-      if (sess && sess.user) {
+      if (state.recoveryMode) {
+        if (sess && sess.user) state.user = sess.user;
+        showAuth();
+      } else if (sess && sess.user) {
         state.user = sess.user;
         const ok = await loadProfile();
         if (ok) { await enterApp(); registerDevice(); }

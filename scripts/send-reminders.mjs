@@ -15,7 +15,7 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GMAIL_USER = process.env.GMAIL_USER;
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
 const FALLBACK_TO = process.env.REMINDER_EMAIL_TO || '';
-const SITE_URL = process.env.SITE_URL || 'https://yehyaismail.github.io';
+const SITE_URL = process.env.SITE_URL || 'https://yehya-chat.yehyaa.workers.dev';
 
 if (!SUPABASE_URL || !SERVICE_KEY) {
   console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
@@ -176,7 +176,8 @@ async function sendSpecialDateReminders(transporter, recipients, todayStr, today
       });
       console.log('Sent special_date:', row.title);
     } catch (err) {
-      console.error('Failed special_date:', row.title, err.message);
+      console.error('FAILED to send special_date reminder:', row.title, err.message);
+      throw new Error(`Email send failed (special_date "${row.title}"): ${err.message}`);
     }
   }
 }
@@ -295,17 +296,13 @@ async function sendDailyMessageNotifications(transporter, recipients, todayStr) 
     });
     console.log('Sent daily_message notification to:', recipientKey);
   } catch (err) {
-    console.error('Failed daily_message:', err.message);
+    console.error('FAILED to send daily_message notification:', err.message);
+    throw new Error(`Email send failed (daily_message): ${err.message}`);
   }
 }
 
 async function main() {
   await pingSupabase();
-
-  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
-    console.log('Skip email: GMAIL_USER or GMAIL_APP_PASSWORD missing');
-    return;
-  }
 
   const todayStr = todayKSA();
   const todayDate = parseYMD(todayStr);
@@ -318,6 +315,11 @@ async function main() {
     return;
   }
 
+  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+    // فشل واضح بدل التخطي الصامت: بدون أسرار Gmail لن تصل أي تذكيرات
+    throw new Error('Missing GMAIL_USER or GMAIL_APP_PASSWORD secret in GitHub Actions — reminder emails cannot be sent. Add both secrets in repo Settings > Secrets and variables > Actions (GMAIL_APP_PASSWORD must be a Google App Password).');
+  }
+
   const recipients = resolveRecipients(notif);
   console.log('Recipients:', recipients.join(', '));
 
@@ -325,6 +327,14 @@ async function main() {
     service: 'gmail',
     auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD }
   });
+
+  // التحقق من بيانات Gmail مسبقاً حتى يظهر الخطأ فوراً ولا يمر بصمت
+  try {
+    await transporter.verify();
+    console.log('Gmail transporter verified OK');
+  } catch (err) {
+    throw new Error(`Gmail login failed for GMAIL_USER (check GMAIL_APP_PASSWORD is a valid Google App Password): ${err.message}`);
+  }
 
   await sendSpecialDateReminders(transporter, recipients, todayStr, todayDate);
   await sendDailyMessageNotifications(transporter, recipients, todayStr);

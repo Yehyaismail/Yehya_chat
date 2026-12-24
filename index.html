@@ -131,6 +131,34 @@
         </p>
       </div>
 
+      <!-- 4) تعيين كلمة مرور جديدة (بعد فتح رابط الاستعادة) -->
+      <div id="resetPanel" class="hidden">
+        <div class="auth-welcome">
+          <h2>تعيين كلمة مرور جديدة</h2>
+          <p>أدخل كلمة المرور الجديدة وأكّدها 🔐</p>
+        </div>
+
+        <form id="resetForm">
+          <div class="field">
+            <input type="password" id="resetPassword" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)" required minlength="6" autocomplete="new-password">
+            <span class="icon">🔒</span>
+          </div>
+
+          <div class="field">
+            <input type="password" id="resetConfirm" placeholder="تأكيد كلمة المرور الجديدة" required minlength="6" autocomplete="new-password">
+            <span class="icon">🔐</span>
+          </div>
+
+          <button type="submit" id="resetBtn" class="btn-primary">
+            حفظ كلمة المرور الجديدة
+          </button>
+        </form>
+
+        <p style="text-align:center;font-size:14px;color:var(--color-text-muted);margin-top:22px;">
+          <a href="#" id="backToLoginLink3" style="color:var(--color-brand-primary);font-weight:800;text-decoration:none;">← العودة لتسجيل الدخول</a>
+        </p>
+      </div>
+
     </div>
   </div>
 
@@ -220,7 +248,7 @@
   <script src="js/db_usage.js?v=51"></script>
   <script src="js/notify.js?v=51"></script>
   <script src="js/profile.js?v=52"></script>
-  <script src="js/app.js?v= 56"></script>
+  <script src="js/app.js?v=57"></script>
     <script src="js/quick_links.js?v=56"></script>
   <script src="js/back-button.js?v=56"></script>
 </body>
