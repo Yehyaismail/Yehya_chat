@@ -5469,7 +5469,46 @@
         } else { img.style.transition = ""; img.style.transform = ""; img.style.opacity = ""; }
         pid = null; engaged = false; dead = false; dx = 0;
       }
+      function startDrag(id, x, y) {
+        if (pid !== null) { dead = true; reset(false); return; }
+        if (wrap.classList.contains("zoomed")) return;
+        pid = id; sx = x; sy = y; dx = 0; t0 = Date.now();
+        engaged = false; dead = false;
+      }
+      function moveDrag(id, x, y, ev) {
+        if (pid === null || id !== pid || dead) return;
+        const mx = x - sx, my = y - sy;
+        if (!engaged) {
+          if (Math.abs(my) > 12 && Math.abs(my) >= Math.abs(mx)) { dead = true; return; }
+          if (Math.abs(mx) < 10 || Math.abs(mx) < Math.abs(my) * 1.2) return;
+          engaged = true; wrap.classList.add("swiping");
+          img.style.transition = "none";
+        }
+        dx = mx;
+        if ((dx > 0 && cur >= book.pages) || (dx < 0 && cur <= 1)) dx = dx * 0.28;
+        const w = wrap.clientWidth || 320;
+        const ratio = Math.max(-1, Math.min(1, dx / w));
+        img.style.transform = "translateX(" + dx + "px) rotateY(" + (-ratio * 16) + "deg)";
+        img.style.opacity = String(1 - Math.abs(ratio) * 0.35);
+        if (ev && ev.cancelable) ev.preventDefault();
+      }
+      // لمس صريح لآيفون/سفاري (pointer وحده كان يُلغى بتمرير المتصفح الأفقي)
+      wrap.addEventListener("touchstart", function (e) {
+        if (e.touches.length > 1) { dead = true; reset(false); return; }
+        const t = e.touches[0];
+        startDrag("touch" + t.identifier, t.clientX, t.clientY);
+      }, { passive: true });
+      wrap.addEventListener("touchmove", function (e) {
+        const t = Array.from(e.touches).find(function (x) { return "touch" + x.identifier === pid; });
+        if (t) moveDrag(pid, t.clientX, t.clientY, e);
+      }, { passive: false });
+      wrap.addEventListener("touchend", function (e) {
+        const t = Array.from(e.changedTouches).find(function (x) { return "touch" + x.identifier === pid; });
+        if (t) finish({ pointerId: pid });
+      });
+      wrap.addEventListener("touchcancel", function () { reset(engaged); });
       wrap.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "touch") return; // اللمس يعالجه touch أعلاه
         if (pid !== null) { dead = true; reset(false); return; } // إصبع ثانٍ = قرص تكبير
         if (wrap.classList.contains("zoomed")) return; // مكبّرة: السحب للتحريك داخلها
         pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now();
@@ -5499,7 +5538,7 @@
         const wasEngaged = engaged, dist = dx, dt = Math.max(1, Date.now() - t0);
         const vel = Math.abs(dist) / dt; // px/ms
         const w = wrap.clientWidth || 320;
-        const commit = wasEngaged && (Math.abs(dist) > Math.min(90, w * 0.22) || (Math.abs(dist) > 34 && vel > 0.45));
+        const commit = wasEngaged && (Math.abs(dist) > Math.min(64, w * 0.18) || (Math.abs(dist) > 28 && vel > 0.4));
         if (!commit) { reset(wasEngaged); return; }
         const dir = dist > 0 ? 1 : -1; // يميناً: التالية (+1)، يساراً: السابقة (-1)
         const target = cur + dir;
@@ -7309,8 +7348,16 @@
       .st-book-head .unit{font-size:12px;color:var(--color-text-muted);font-weight:700}
       .st-book-head h2{margin:4px 0;font-size:20px;color:var(--color-brand-primary)}
       .st-book p{font-size:15px;line-height:2.1;margin:0 0 10px}
-      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff;touch-action:pan-y pinch-zoom;perspective:1200px}
-      .st-pageimg{display:block;width:100%;height:auto;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;will-change:transform;transform-origin:right center}
+      .st-pageimg-wrap{overflow:hidden;border-radius:10px;border:1px solid var(--color-border);background:#fff;touch-action:pan-y pinch-zoom;perspective:1200px}
+      .st-pageimg-wrap.zoomed{overflow:auto}
+      .st-pageimg{display:block;width:100%;height:auto;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y pinch-zoom;will-change:transform;transform-origin:right center}
+      .st-ai-launch{width:100%;text-align:right}
+      .st-ai-backdrop{position:fixed;inset:0;background:rgba(15,10,30,.45);z-index:9990;opacity:0;pointer-events:none;transition:opacity .25s}
+      .st-ai-backdrop.open{opacity:1;pointer-events:auto}
+      .st-ai-sheet{position:fixed;left:0;right:0;bottom:0;z-index:9991;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--color-surface,#fff);border-radius:20px 20px 0 0;box-shadow:0 -12px 40px rgba(0,0,0,.28);padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s ease;visibility:hidden}
+      .st-ai-sheet.open{transform:translateY(0);visibility:visible}
+      .st-ai-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-14px;background:var(--color-surface,#fff);padding:10px 0 8px;z-index:2}
+      .st-ai-close{border:none;background:rgba(124,58,237,.12);color:var(--color-text);width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer;flex:none}
       .st-pageimg-wrap.swiping{overflow:hidden}
       .st-pageimg-wrap.swiping .st-pageimg{box-shadow:-18px 0 32px rgba(0,0,0,.18)}
       .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
@@ -8107,8 +8154,12 @@
     const saved = aiStoreLoad()[ctx.key] || {};
     const chat = saved.chat || [];
     const where = ctx.page ? "هذه الصفحة" : "هذا الدرس";
-    return `<div class="st-panel" data-ai-panel="${id}" style="border:2px solid var(--color-brand-primary,#7c3aed)">
-      <b>🤖 وكيل الشرح — ابو مالك يشرح لك</b>
+    return `<div data-ai-panel="${id}">
+      <button class="st-item st-ai-launch" data-ai-open style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 اسأل ابو مالك عن ${where}</b><span>شرح وأسئلة وحل واجب هنا في نفس الصفحة، دون مغادرتها أو فقدان مكانك</span></button>
+      <div class="st-ai-backdrop" data-ai-backdrop></div>
+      <div class="st-ai-sheet" data-ai-sheet role="dialog" aria-label="وكيل الشرح">
+      <div class="st-ai-sheet-head"><b>🤖 وكيل الشرح — ابو مالك يشرح لك</b>
+      <button class="st-ai-close" data-ai-close aria-label="إغلاق">✕</button></div>
       <div style="margin:6px 0"><span class="st-badge">📍 ${esc([ctx.subject, ctx.unit, ctx.lesson, ctx.page ? "صفحة " + ctx.page : ""].filter(Boolean).join(" • "))}</span></div>
       <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -8127,7 +8178,20 @@
       <label style="display:block;margin:10px 0 6px"><b>💬 اسأل عن أي نقطة في ${where}</b></label>
       <textarea data-ai-q rows="2" placeholder="مثال: لم أفهم هذه النقطة، اشرحها بمثال أبسط…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
       <button class="btn-primary st-full-btn" data-ai-ask style="margin-top:8px">💬 اسأل ابو مالك</button>
+      <div data-ai-hw style="margin-top:14px;border-top:1px dashed var(--color-border);padding-top:12px">
+        <b>📷 عندك واجب في ${where}؟</b>
+        <p style="margin:6px 0;font-size:13px;line-height:1.8">صوّر سؤال الواجب أو اختر صورته هنا، وسيشرحه ابو مالك خطوة بخطوة دون أن تغادر الصفحة.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" data-hw-camera style="flex:1;min-width:140px">📷 صوّر السؤال الآن</button>
+          <button type="button" class="btn-secondary" data-hw-library style="flex:1;min-width:140px">🖼️ اختر من الصور</button>
+        </div>
+        <input type="file" data-hw-file-cam accept="image/*" capture="environment" style="display:none">
+        <input type="file" data-hw-file-lib accept="image/*" style="display:none">
+        <div data-hw-preview style="margin-top:8px"></div>
+        <button class="btn-primary st-full-btn" data-hw-send style="margin-top:8px">🤖 اشرح لي حل الواجب خطوة بخطوة</button>
+      </div>
       <div data-ai-err style="margin-top:8px"></div>
+      </div>
     </div>`;
   }
   async function aiCall(ctx, mode, question, history) {
@@ -8154,6 +8218,30 @@
       const out = panel.querySelector("[data-ai-out]");
       const chatBox = panel.querySelector("[data-ai-chat]");
       const errBox = panel.querySelector("[data-ai-err]");
+      const sheet = panel.querySelector("[data-ai-sheet]");
+      const backdrop = panel.querySelector("[data-ai-backdrop]");
+      let savedScrollY = 0;
+      function openSheet(focusHw) {
+        savedScrollY = window.scrollY || 0;
+        sheet.classList.add("open"); backdrop.classList.add("open");
+        document.body.style.overflow = "hidden";
+        if (focusHw) {
+          const hw = panel.querySelector("[data-ai-hw]");
+          if (hw) setTimeout(function () { sheet.scrollTop = hw.offsetTop - 60; }, 320);
+        }
+      }
+      function closeSheet() {
+        sheet.classList.remove("open"); backdrop.classList.remove("open");
+        document.body.style.overflow = "";
+        window.scrollTo(0, savedScrollY);
+      }
+      panel.__openSheet = openSheet;
+      const openBtn = panel.querySelector("[data-ai-open]");
+      if (openBtn) openBtn.onclick = function () { openSheet(false); };
+      const closeBtn = panel.querySelector("[data-ai-close]");
+      if (closeBtn) closeBtn.onclick = closeSheet;
+      if (backdrop) backdrop.onclick = closeSheet;
+      function sheetToBottom() { setTimeout(function () { sheet.scrollTop = sheet.scrollHeight; }, 60); }
       function busy(btn, label) { btn.disabled = true; btn.dataset.old = btn.textContent; btn.textContent = label; }
       function unbusy(btn) { btn.disabled = false; btn.textContent = btn.dataset.old || btn.textContent; }
       function bubble(role, text) {
@@ -8211,7 +8299,7 @@
           const answer = await aiCall(ctx, "exercise", ctx.exerciseText || "");
           pushChat("اشرح حل تمارين " + (ctx.page ? "هذه الصفحة" : "هذا الدرس"), answer);
           chatBox.innerHTML += bubble("assistant", answer);
-          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
+          sheetToBottom();
         } catch (e) {
           errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
         } finally { unbusy(btn); }
@@ -8231,12 +8319,77 @@
           const answer = await aiCall(ctx, "ask", q, history);
           pushChat(q, answer);
           chatBox.innerHTML += bubble("assistant", answer);
-          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
+          sheetToBottom();
         } catch (e) {
           errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
         } finally { unbusy(btn); }
       };
+      // واجب مصوّر داخل اللوحة نفسها
+      let hwImgData = "", hwImgBusy = false;
+      const hwFiles = [panel.querySelector("[data-hw-file-cam]"), panel.querySelector("[data-hw-file-lib]")];
+      const hwPreview = panel.querySelector("[data-hw-preview]");
+      const camBtn = panel.querySelector("[data-hw-camera]"), libBtn = panel.querySelector("[data-hw-library]");
+      if (camBtn) camBtn.onclick = function () { hwFiles[0].click(); };
+      if (libBtn) libBtn.onclick = function () { hwFiles[1].click(); };
+      hwFiles.forEach(function (fileEl) {
+        if (!fileEl) return;
+        fileEl.onchange = function () {
+          const f = fileEl.files && fileEl.files[0];
+          if (!f) return;
+          if (!/^image\//.test(f.type || "")) { errBox.innerHTML = "<p>⚠️ هذا الملف ليس صورة، اختر صورة السؤال 📷</p>"; fileEl.value = ""; return; }
+          hwImgBusy = true;
+          hwPreview.innerHTML = "<p>⏳ جارٍ تجهيز الصورة وضغطها…</p>";
+          const img = new Image(), url = URL.createObjectURL(f);
+          img.onload = function () {
+            URL.revokeObjectURL(url);
+            const max = 1280, scale = Math.min(1, max / Math.max(img.width, img.height));
+            const c = document.createElement("canvas");
+            c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            let quality = 0.82;
+            hwImgData = c.toDataURL("image/jpeg", quality);
+            while (hwImgData.length > 1400000 && quality > 0.4) { quality -= 0.14; hwImgData = c.toDataURL("image/jpeg", quality); }
+            hwImgBusy = false;
+            hwPreview.innerHTML = `<img src="${hwImgData}" alt="معاينة صورة السؤال" style="max-width:100%;border-radius:12px">
+              <div style="font-size:13px;opacity:.75;margin-top:4px">✅ الصورة جاهزة — تأكد أن السؤال واضح فيها</div>`;
+            sheetToBottom();
+          };
+          img.onerror = function () { URL.revokeObjectURL(url); hwImgBusy = false; hwPreview.innerHTML = "<p>⚠️ تعذّر قراءة هذه الصورة، جرّب صورة أخرى 📷</p>"; };
+          img.src = url;
+        };
+      });
+      const hwSend = panel.querySelector("[data-hw-send]");
+      if (hwSend) hwSend.onclick = async function () {
+        const q = panel.querySelector("[data-ai-q]").value.trim();
+        if (hwImgBusy) { errBox.innerHTML = "<p>⏳ الصورة تُجهَّز الآن، انتظر لحظة.</p>"; return; }
+        if (!q && !hwImgData) { errBox.innerHTML = "<p>⚠️ صوّر سؤال الواجب أو اكتبه في خانة السؤال أولاً 📷</p>"; return; }
+        busy(hwSend, "⏳ ابو مالك يقرأ الواجب ويجهّز الحل…"); errBox.innerHTML = "";
+        try {
+          const res = await fetch("/api/homework", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q, subject: ctx.subject || "", lesson: ctx.lesson || "",
+              unit: ctx.unit || "", page: ctx.page || "", contextText: ctx.contextText || undefined,
+              image: hwImgData || undefined })
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الحل الآن");
+          pushChat(q || "📷 سؤال واجب من صورة", data.answer);
+          chatBox.innerHTML += bubble("assistant", data.answer);
+          const list = hwLoad();
+          list.unshift({ question: q, subject: ctx.subject || "", hasImage: !!hwImgData, answer: data.answer,
+            date: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) });
+          hwSave(list);
+          sheetToBottom();
+        } catch (e) {
+          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+        } finally { unbusy(hwSend); }
+      };
     });
+  }
+  function openAiSheetInPage(focusHw) {
+    const panel = rootEl.querySelector("[data-ai-panel]");
+    if (panel && panel.__openSheet) { panel.__openSheet(!!focusHw); return true; }
+    return false;
   }
   function lessonAiCtx(subject, l) {
     const book = BOOK_PAGES[subject.id];
@@ -8720,15 +8873,11 @@
     </div>`;
     bindBack(function () { renderSubject(subject.id); });
     rootEl.querySelector("#stLessonHomework").onclick = function () {
-      const ctx = lessonAiCtx(subject, l);
-      const book = BOOK_PAGES[subject.id];
-      if (tab === "book" && book && pageIdx > 0) {
-        ctx.page = pageIdx - (book.offset || 0) > 0 ? pageIdx - (book.offset || 0) : pageIdx;
-        ctx.imageUrl = bookPageUrl(book, pageIdx);
-        ctx.key = "page:" + book.folder + ":" + pageIdx;
+      // الواجب داخل لوحة الوكيل في نفس الصفحة، دون انتقال أو فقدان مكان القراءة
+      if (!openAiSheetInPage(true)) {
+        renderHomework({ subjectId: subject.id, lessonTitle: l.title, ctx: lessonAiCtx(subject, l),
+          back: function () { renderLesson(subject, l.id, tab, pageIdx); } });
       }
-      renderHomework({ subjectId: subject.id, lessonTitle: l.title, ctx: ctx,
-        back: function () { renderLesson(subject, l.id, tab, pageIdx); } });
     };
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
