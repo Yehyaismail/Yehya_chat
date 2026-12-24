@@ -5399,9 +5399,15 @@
         <div class="st-hint">👆 اسحب ${esc(f[0])} لتدويره • عجلة الفأرة أو نقرتان للتكبير</div></div>`;
     }).join("") + `</div>`;
   }
-  function bookReaderHtml(book, cur, headHtml, modelKind) {
+  function bookReaderHtml(book, cur, headHtml, modelKind, aiCtx) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
+    const ctx = aiCtx || {
+      key: "page:" + book.folder + ":" + cur,
+      subject: book.title, lesson: "", unit: "",
+      page: printed > 0 ? printed : cur,
+      imageUrl: bookPageUrl(book, cur), contextText: "", exerciseText: ""
+    };
     return `<div class="st-book">
         <div class="st-book-head">${headHtml}
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
@@ -5419,9 +5425,11 @@
         <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="صفحة">
         <button id="stGoPageBtn">اذهب</button>
       </div>
-      <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>`;
+      <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>
+      ${aiPanelHtml(ctx)}`;
   }
   function bindBookReader(book, cur, goFn, modelKind) {
+    bindAiPanels();
     const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
     if (pp) pp.onclick = function () { goFn(cur - 1); window.scrollTo(0, 0); };
     if (np) np.onclick = function () { goFn(cur + 1); window.scrollTo(0, 0); };
@@ -7755,6 +7763,156 @@
   function hwLoad() { try { return JSON.parse(localStorage.getItem(hwKey()) || "[]"); } catch (_) { return []; } }
   function hwSave(list) { try { localStorage.setItem(hwKey(), JSON.stringify(list.slice(0, 30))); } catch (_) {} }
 
+  /* ===================== وكيل الشرح والأسئلة (كل مادة وصفحة ودرس) ===================== */
+  let aiPanelSeq = 0;
+  const aiPanelCtx = {};
+  function aiStoreLoad() {
+    try { return JSON.parse(localStorage.getItem(storeKey() + "_ai") || "{}"); } catch (_) { return {}; }
+  }
+  function aiStoreSave(store) {
+    const keys = Object.keys(store);
+    if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete store[k]; });
+    try { localStorage.setItem(storeKey() + "_ai", JSON.stringify(store)); } catch (_) {}
+  }
+  function aiFmt(text) {
+    return esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/^#{1,3}\s*(.+)$/gm, "<b style=\"color:var(--color-brand-primary,#7c3aed)\">$1</b>");
+  }
+  function aiPanelHtml(ctx) {
+    const id = "ai" + (++aiPanelSeq);
+    aiPanelCtx[id] = ctx;
+    const saved = aiStoreLoad()[ctx.key] || {};
+    const chat = saved.chat || [];
+    const where = ctx.page ? "هذه الصفحة" : "هذا الدرس";
+    return `<div class="st-panel" data-ai-panel="${id}" style="border:2px solid var(--color-brand-primary,#7c3aed)">
+      <b>🤖 وكيل الشرح — ابو مالك يشرح لك</b>
+      <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
+        <button class="btn-secondary" data-ai-exercise style="flex:1;min-width:150px">✏️ اشرح حل التمارين</button>
+      </div>
+      <div data-ai-out style="margin-top:10px">${saved.explain
+        ? `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(saved.explain)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`
+        : ""}</div>
+      <div data-ai-chat style="margin-top:10px">${chat.map(function (m) {
+        return `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;line-height:1.9;white-space:pre-wrap;${m.role === "user" ? "background:rgba(124,58,237,.16);margin-inline-start:24px" : "background:rgba(124,58,237,.07);margin-inline-end:24px"}"><b>${m.role === "user" ? "🧑 أنت" : "🤖 ابو مالك"}:</b>\n${aiFmt(m.text)}</div>`;
+      }).join("")}</div>
+      <label style="display:block;margin:10px 0 6px"><b>💬 اسأل عن أي نقطة في ${where}</b></label>
+      <textarea data-ai-q rows="2" placeholder="مثال: لم أفهم هذه النقطة، اشرحها بمثال أبسط…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
+      <button class="btn-primary st-full-btn" data-ai-ask style="margin-top:8px">💬 اسأل ابو مالك</button>
+      <div data-ai-err style="margin-top:8px"></div>
+    </div>`;
+  }
+  async function aiCall(ctx, mode, question, history) {
+    const res = await fetch("/api/explain", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
+        unit: ctx.unit || "", page: ctx.page || "", question: question || "",
+        imageUrl: ctx.imageUrl || undefined,
+        contextText: ctx.contextText || undefined,
+        history: history || undefined
+      })
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الشرح الآن");
+    return data.answer;
+  }
+  function bindAiPanels() {
+    rootEl.querySelectorAll("[data-ai-panel]").forEach(function (panel) {
+      if (panel.getAttribute("data-ai-bound")) return;
+      panel.setAttribute("data-ai-bound", "1");
+      const ctx = aiPanelCtx[panel.getAttribute("data-ai-panel")];
+      if (!ctx) return;
+      const out = panel.querySelector("[data-ai-out]");
+      const chatBox = panel.querySelector("[data-ai-chat]");
+      const errBox = panel.querySelector("[data-ai-err]");
+      function busy(btn, label) { btn.disabled = true; btn.dataset.old = btn.textContent; btn.textContent = label; }
+      function unbusy(btn) { btn.disabled = false; btn.textContent = btn.dataset.old || btn.textContent; }
+      function bubble(role, text) {
+        return `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;line-height:1.9;white-space:pre-wrap;${role === "user" ? "background:rgba(124,58,237,.16);margin-inline-start:24px" : "background:rgba(124,58,237,.07);margin-inline-end:24px"}"><b>${role === "user" ? "🧑 أنت" : "🤖 ابو مالك"}:</b>\n${aiFmt(text)}</div>`;
+      }
+      function pushChat(userText, answer) {
+        const st = aiStoreLoad();
+        st[ctx.key] = st[ctx.key] || {};
+        st[ctx.key].chat = (st[ctx.key].chat || []).concat([
+          { role: "user", text: userText }, { role: "assistant", text: answer }
+        ]).slice(-20);
+        aiStoreSave(st);
+      }
+      function showExplain(text) {
+        out.innerHTML = `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(text)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`;
+        bindAgain();
+      }
+      function bindAgain() {
+        const ag = panel.querySelector("[data-ai-again]");
+        if (ag) ag.onclick = function () { doExplain(true); };
+      }
+      async function doExplain(force) {
+        const store = aiStoreLoad();
+        if (!force && store[ctx.key] && store[ctx.key].explain) { showExplain(store[ctx.key].explain); return; }
+        const btn = panel.querySelector("[data-ai-explain]");
+        busy(btn, "⏳ ابو مالك يقرأ ويجهّز الشرح…"); errBox.innerHTML = "";
+        try {
+          const answer = await aiCall(ctx, "explain");
+          const st = aiStoreLoad();
+          st[ctx.key] = st[ctx.key] || {};
+          st[ctx.key].explain = answer;
+          aiStoreSave(st);
+          showExplain(answer);
+        } catch (e) {
+          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+        } finally { unbusy(btn); }
+      }
+      panel.querySelector("[data-ai-explain]").onclick = function () { doExplain(false); };
+      bindAgain();
+      panel.querySelector("[data-ai-exercise]").onclick = async function () {
+        const btn = this;
+        busy(btn, "⏳ ابو مالك يحل التمارين خطوة بخطوة…"); errBox.innerHTML = "";
+        try {
+          const answer = await aiCall(ctx, "exercise", ctx.exerciseText || "");
+          pushChat("اشرح حل تمارين " + (ctx.page ? "هذه الصفحة" : "هذا الدرس"), answer);
+          chatBox.innerHTML += bubble("assistant", answer);
+          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
+        } catch (e) {
+          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+        } finally { unbusy(btn); }
+      };
+      panel.querySelector("[data-ai-ask]").onclick = async function () {
+        const qEl = panel.querySelector("[data-ai-q]");
+        const q = qEl.value.trim();
+        if (!q) { errBox.innerHTML = "<p>⚠️ اكتب سؤالك أولاً 💬</p>"; return; }
+        const btn = this;
+        busy(btn, "⏳ ابو مالك يفكّر في سؤالك…"); errBox.innerHTML = "";
+        const st0 = aiStoreLoad();
+        const prevChat = (st0[ctx.key] && st0[ctx.key].chat) || [];
+        const history = prevChat.slice(-8).map(function (m) { return { role: m.role, content: m.text }; });
+        chatBox.innerHTML += bubble("user", q);
+        qEl.value = "";
+        try {
+          const answer = await aiCall(ctx, "ask", q, history);
+          pushChat(q, answer);
+          chatBox.innerHTML += bubble("assistant", answer);
+          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
+        } catch (e) {
+          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+        } finally { unbusy(btn); }
+      };
+    });
+  }
+  function lessonAiCtx(subject, l) {
+    const book = BOOK_PAGES[subject.id];
+    return {
+      key: "lesson:" + l.id,
+      subject: subject.name, lesson: l.title, unit: l.unit || "",
+      page: l.page || "",
+      imageUrl: book && l.page ? bookPageUrl(book, l.page + (book.offset || 0)) : "",
+      contextText: (l.body || []).join("\n").slice(0, 3500),
+      exerciseText: l.example ? l.example.q : ""
+    };
+  }
+
   function renderHomework(opts) {
     cleanup();
     opts = opts || {};
@@ -7882,7 +8040,7 @@
     const done = s.lessons.filter(function (l) { return l.body; }).length;
     rootEl.innerHTML = `<div class="st-wrap">${header(s.icon + " " + s.name)}
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
-      <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس مكتملة المحتوى والباقي قيد الإعداد تباعاً</p></div>
+      <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس بشرح مكتوب، وكل درس بلا استثناء له شرح وحلول وأسئلة بالذكاء الاصطناعي 🤖</p></div>
       <button class="st-item" id="stSubHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 وكيل حلول الواجب — ${esc(s.name)}</b><span>📷 صوّر سؤال واجب ${esc(s.name)} أو اختر صورته، ويشرحه لك خطوة بخطوة</span></button>
       ${resumeFor(loadProgress(), s.id) && resumeFor(loadProgress(), s.id).lessonId ? `<button class="st-resume" id="stResumeBtn">▶️ أكمل من حيث توقفت في ${esc(s.name)}<span>${esc(resumeLabel(resumeFor(loadProgress(), s.id)))}</span></button>` : ""}
       ${s.units.map(function (u, ui) {
@@ -7891,7 +8049,7 @@
         <button class="btn-secondary" data-unit-eval="${ui}">📝 تقويم</button></div>
         <div class="st-list">${u.lessons.map(function (l) {
           return `<button class="st-item" data-lesson="${l.id}"><b>${esc(l.title)}</b>
-            <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "قريباً ⏳"}</span></button>`;
+            <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "🤖 شرح وحلول وأسئلة بالذكاء الاصطناعي"}</span></button>`;
         }).join("")}</div>`;
       }).join("")}
       <button class="btn-primary st-full-btn" id="stSubTrain">🎯 تدرّب على ${esc(s.name)}</button>
@@ -8029,7 +8187,7 @@
         pages.push({ head: heads[Math.min(i, heads.length - 1)], html: "<p>" + esc(t) + "</p>" });
       });
     } else {
-      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". شرحه قيد الإعداد وسيُضاف هنا قريباً بإذن الله ⏳</p>" });
+      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". اضغط «🤖 اشرح لي هذا الدرس» أسفل الصفحة وسيشرحه لك ابو مالك الآن شرحاً كاملاً، واسأله عن أي نقطة 💬</p>" });
     }
     const m = lessonModel(l);
     if (m) pages.push({ head: "الشكل ثلاثي الأبعاد", model: m,
@@ -8079,7 +8237,14 @@
         const start = Math.max(1, Math.min((l.page || 1) + (book.offset || 0), book.pages));
         const cur = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, book.pages)) : start;
         content = bookReaderHtml(book, cur,
-          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`);
+          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`, null, {
+            key: "page:" + book.folder + ":" + cur,
+            subject: subject.name, lesson: l.title, unit: l.unit || "",
+            page: cur - (book.offset || 0) > 0 ? cur - (book.offset || 0) : cur,
+            imageUrl: bookPageUrl(book, cur),
+            contextText: (l.body || []).join("\n").slice(0, 2000),
+            exerciseText: l.example ? l.example.q : ""
+          });
         pageIdx = cur;
       } else {
         const pages = lessonPages(subject, l, idx);
@@ -8104,7 +8269,7 @@
       content = lqs.length ? `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
         <p style="margin-top:8px">${lqs.length} أسئلة في ${Math.max(2, lqs.length)} دقائق، والنتيجة في النهاية دون تصحيح فوري، كالامتحان الحقيقي.</p>
         <button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button></div>`
-        : `<div class="st-empty">اختبار هذا الدرس قيد الإعداد ⏳</div>`;
+        : `<div class="st-panel"><p style="margin:0 0 8px">اختبر نفسك في هذا الدرس: اطلب من ابو مالك أسئلة، أو اسأله عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     } else if (tab === "explain") {
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
@@ -8113,10 +8278,11 @@
             return `<h3 class="st-sec-h">${heads[Math.min(i, heads.length - 1)]}</h3><p>${esc(t)}</p>`;
           }).join("")}
           ${lessonModel(l) ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب النموذج لتدويره ثلاثي الأبعاد</div>` : ""}
-        </div>`;
+        </div>` + aiPanelHtml(lessonAiCtx(subject, l));
       } else {
-        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}</span>
-          <p style="margin-top:8px">هذا الدرس قيد الإعداد، وسيُضاف شرحه قريباً بإذن الله ⏳</p></div>`;
+        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}${l.page ? " • صفحة " + l.page + " في الكتاب" : ""}</span>
+          <p style="margin-top:8px">شرح هذا الدرس جاهز الآن بالذكاء الاصطناعي من صفحة كتابه نفسها 🤖 اضغط زر الشرح أسفله، واسأل عن أي نقطة، واطلب حل تمارينه خطوة بخطوة.</p></div>`
+          + aiPanelHtml(lessonAiCtx(subject, l));
       }
     } else if (tab === "questions") {
       content = lqs.length ? `<div class="st-panel"><span class="st-badge">أسئلة خاصة بدرس: ${esc(l.title)}</span>
@@ -8126,7 +8292,7 @@
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
         }).join("")}</div>`
-        : `<div class="st-empty">أسئلة هذا الدرس قيد الإعداد ⏳<br>تدرّب الآن بأسئلة المادة كاملة من الزر أسفل الصفحة.</div>`;
+        : `<div class="st-panel"><p style="margin:0 0 8px">أسئلة هذا الدرس عند ابو مالك: اسأله «اعطني أسئلة على هذا الدرس مع الحل» أو اسأل عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     } else if (tab === "solutions") {
       const exBook = BOOK_PAGES[subject.id];
       let exPages = "";
@@ -8143,15 +8309,17 @@
           <p style="margin:0;font-size:14px;line-height:1.9">${esc(l.example.q)}</p>
           <div id="stSteps" class="hidden"><ol>${l.example.steps.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ol>
           <p style="margin:0;font-weight:800;color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</p></div>
-          <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button></div>`
-        : `<div class="st-empty">تمارين هذا الدرس قيد الإعداد ⏳</div>`);
+          <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button>
+          <button class="btn-primary" id="stAiExercise" style="margin-top:10px;margin-inline-start:8px">🤖 اشرح هذا التمرين بأسلوب آخر</button></div>`
+        : `<div class="st-panel"><p style="margin:0">تمارين هذا الدرس من صفحات كتابه أعلاه، واضغط «✏️ اشرح حل التمارين» أسفله ليحلها لك ابو مالك خطوة بخطوة 🤖</p></div>`)
+        + aiPanelHtml(lessonAiCtx(subject, l));
     } else {
       const sum = lessonSummary(l);
       content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص درس: ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
         </div>`
-        : `<div class="st-empty">تلخيص هذا الدرس قيد الإعداد ⏳</div>`;
+        : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند ابو مالك: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     }
     stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
     saveResume(subject.id, { lessonId: l.id, lessonTitle: l.title, unit: l.unit || null, tab: tab, page: pageIdx });
@@ -8222,6 +8390,12 @@
         saveProgress(pr);
       };
     });
+    bindAiPanels();
+    const aiExBtn = rootEl.querySelector("#stAiExercise");
+    if (aiExBtn) aiExBtn.onclick = function () {
+      const panelBtn = rootEl.querySelector("[data-ai-exercise]");
+      if (panelBtn) { panelBtn.scrollIntoView({ behavior: "smooth" }); panelBtn.click(); }
+    };
     rootEl.querySelector("#stLessonTrain").onclick = function () { renderQuiz("train", subject.id); };
     const lt = rootEl.querySelector("#stLessonTest");
     if (lt) lt.onclick = function () {
