@@ -5407,6 +5407,7 @@
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
         <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
         ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
+        ${cur > 1 ? `<img src="${bookPageUrl(book, cur - 1)}" alt="" style="display:none">` : ""}
         ${figureBoxesHtml(book, cur)}
         <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
       </div>
@@ -5417,7 +5418,8 @@
         <button id="stZoomPage" title="تكبير الصفحة">🔍</button>
         <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="صفحة">
         <button id="stGoPageBtn">اذهب</button>
-      </div>`;
+      </div>
+      <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>`;
   }
   function bindBookReader(book, cur, goFn, modelKind) {
     const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
@@ -5432,6 +5434,79 @@
     rootEl.querySelectorAll(".st-fig-canvas").forEach(function (cv) {
       mountModel(cv, cv.getAttribute("data-model") || modelKind || figureModel(book.folder, ""));
     });
+    // تقليب الصفحات بالسحب بالإصبع (كتاب عربي: سحب يميناً = التالية، يساراً = السابقة)
+    // لا يتعارض مع التمرير العمودي ولا التكبير بالقرص ولا تدوير الأشكال تحت الصفحة.
+    (function bindSwipe() {
+      const wrap = rootEl.querySelector("#stPageWrap");
+      const img = rootEl.querySelector("#stPageImg");
+      if (!wrap || !img) return;
+      img.draggable = false;
+      // دخول الصفحة الجديدة منزلقة من جهة التقليب
+      if (window.__stFlipDir) {
+        const dir = window.__stFlipDir; window.__stFlipDir = 0;
+        img.style.transition = "none";
+        img.style.transform = "translateX(" + (-dir * 46) + "%) rotateY(" + (dir * 14) + "deg)";
+        img.style.opacity = "0.35";
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          img.style.transition = "transform .22s ease-out, opacity .22s ease-out";
+          img.style.transform = ""; img.style.opacity = "";
+        }); });
+      }
+      let pid = null, sx = 0, sy = 0, dx = 0, t0 = 0, engaged = false, dead = false;
+      function reset(animate) {
+        wrap.classList.remove("swiping");
+        if (animate) {
+          img.style.transition = "transform .18s ease-out, opacity .18s ease-out";
+          img.style.transform = ""; img.style.opacity = "";
+        } else { img.style.transition = ""; img.style.transform = ""; img.style.opacity = ""; }
+        pid = null; engaged = false; dead = false; dx = 0;
+      }
+      wrap.addEventListener("pointerdown", function (e) {
+        if (pid !== null) { dead = true; reset(false); return; } // إصبع ثانٍ = قرص تكبير
+        if (wrap.classList.contains("zoomed")) return; // مكبّرة: السحب للتحريك داخلها
+        pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now();
+        engaged = false; dead = false;
+      });
+      wrap.addEventListener("pointermove", function (e) {
+        if (pid === null || e.pointerId !== pid || dead) return;
+        const mx = e.clientX - sx, my = e.clientY - sy;
+        if (!engaged) {
+          if (Math.abs(my) > 14 && Math.abs(my) >= Math.abs(mx)) { dead = true; return; } // تمرير عمودي
+          if (Math.abs(mx) < 14 || Math.abs(mx) < Math.abs(my) * 1.25) return;
+          engaged = true; wrap.classList.add("swiping");
+          img.style.transition = "none";
+          try { wrap.setPointerCapture(pid); } catch (err) {}
+        }
+        dx = mx;
+        // مقاومة عند أول/آخر صفحة
+        if ((dx > 0 && cur >= book.pages) || (dx < 0 && cur <= 1)) dx = dx * 0.28;
+        const w = wrap.clientWidth || 320;
+        const ratio = Math.max(-1, Math.min(1, dx / w));
+        img.style.transform = "translateX(" + dx + "px) rotateY(" + (-ratio * 16) + "deg)";
+        img.style.opacity = String(1 - Math.abs(ratio) * 0.35);
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
+      function finish(e) {
+        if (pid === null || (e && e.pointerId !== pid)) return;
+        const wasEngaged = engaged, dist = dx, dt = Math.max(1, Date.now() - t0);
+        const vel = Math.abs(dist) / dt; // px/ms
+        const w = wrap.clientWidth || 320;
+        const commit = wasEngaged && (Math.abs(dist) > Math.min(90, w * 0.22) || (Math.abs(dist) > 34 && vel > 0.45));
+        if (!commit) { reset(wasEngaged); return; }
+        const dir = dist > 0 ? 1 : -1; // يميناً: التالية (+1)، يساراً: السابقة (-1)
+        const target = cur + dir;
+        if (target < 1 || target > book.pages) { reset(true); return; }
+        wrap.classList.remove("swiping");
+        img.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+        img.style.transform = "translateX(" + (dir * 108) + "%) rotateY(" + (-dir * 22) + "deg)";
+        img.style.opacity = "0.15";
+        pid = null; engaged = false;
+        window.__stFlipDir = dir;
+        setTimeout(function () { goFn(target); window.scrollTo(0, 0); }, 150);
+      }
+      wrap.addEventListener("pointerup", finish);
+      wrap.addEventListener("pointercancel", function (e) { if (e.pointerId === pid) reset(engaged); });
+    })();
     const gb = rootEl.querySelector("#stGoPageBtn");
     if (gb) gb.onclick = function () {
       const v = parseInt(rootEl.querySelector("#stGoPage").value, 10);
@@ -7226,8 +7301,10 @@
       .st-book-head .unit{font-size:12px;color:var(--color-text-muted);font-weight:700}
       .st-book-head h2{margin:4px 0;font-size:20px;color:var(--color-brand-primary)}
       .st-book p{font-size:15px;line-height:2.1;margin:0 0 10px}
-      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff}
-      .st-pageimg{display:block;width:100%;height:auto}
+      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff;touch-action:pan-y pinch-zoom;perspective:1200px}
+      .st-pageimg{display:block;width:100%;height:auto;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;will-change:transform;transform-origin:right center}
+      .st-pageimg-wrap.swiping{overflow:hidden}
+      .st-pageimg-wrap.swiping .st-pageimg{box-shadow:-18px 0 32px rgba(0,0,0,.18)}
       .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
       .st-figboxes{display:flex;flex-direction:column;gap:12px;margin-top:12px}
       .st-figbox{background:var(--color-surface);border:1.5px solid var(--color-brand-primary);border-radius:16px;padding:12px;box-shadow:var(--shadow-sm)}
