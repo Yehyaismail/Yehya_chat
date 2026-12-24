@@ -5385,7 +5385,7 @@
   // أشكال كل صفحة كما في الكتاب: {folder:{pdfPage:[[اسم الشكل, نوع النموذج],...]}}
   // تُعرض صناديق الأشكال تحت صفحة الكتاب مباشرة، كل شكل في صندوقه، ولا يظهر
   // أي نموذج عام في صفحة لا شكل فيها.
-  const PAGE_FIGURES = /*__PAGE_FIGURES__*/{"math":{"8":[["شكل (١-١)","complex"]],"11":[["شكل (١-٢)","complex"],["شكل (١-٣)","complex-multi"]],"25":[["شكل (١-٤)","complex"]],"46":[["شكل (٢-١)","axes"]],"76":[["شكل (٣-١)","axes"]],"84":[["شكل (٣-٢)","axes"]],"90":[["شكل (٣-٣)","axes"]],"101":[["شكل (٣-٤)","axes"],["شكل (٣-٥)","axes"]],"105":[["شكل (٤-١)","cone"]],"106":[["شكل (٤-٢)","cone"]],"107":[["شكل (٤-٣)","cone"],["شكل (٤-٤)","cone"]],"108":[["شكل (٤-٥)","cone"],["شكل (٤-٦)","cone"],["شكل (٤-٧)","cone"]],"109":[["شكل (٤-٨)","cone"],["شكل (٤-٩)","cone"],["شكل (٤-١٠)","cone"],["شكل (٤-١١)","cone"]],"110":[["شكل (٤-١٢)","cone"]],"111":[["شكل (٤-١٣)","cone"],["شكل (٤-١٤)","cone"]],"112":[["شكل (٤-١٥)","cone"]],"113":[["شكل (٤-١٦)","cone"],["شكل (٤-١٧)","cone"]],"114":[["شكل (٤-١٨)","cone"]],"115":[["شكل (٤-١٩)","cone"]],"118":[["شكل (٤-٢٠)","cone"]],"119":[["شكل (٤-٢١)","cone"],["شكل (٤-٢٢)","cone"]],"120":[["شكل (٤-٢٣)","cone"]],"121":[["شكل (٤-٢٤)","cone"]],"123":[["شكل (٤-٢٥)","cone"]],"125":[["شكل (٤-٢٦)","cone"]],"127":[["شكل (٤-٢٧)","cone"]],"130":[["شكل (٤-٢٨)","cone"]],"135":[["شكل (٥-١)","axes"]],"136":[["شكل (٥-٢)","axes"],["شكل (٥-٣)","axes"]],"137":[["شكل (٥-٤)","axes"],["شكل (٥-٥)","axes"]],"138":[["شكل (٥-٦)","axes"],["شكل (٥-٧)","axes"]],"139":[["شكل (٥-٨)","axes"]],"140":[["شكل (٥-٩)","axes"],["شكل (٥-١٠)","axes"]],"141":[["شكل (٥-١١)","axes"]],"142":[["شكل (٥-١٢)","axes"]],"143":[["شكل (٥-١٣)","axes"],["شكل (٥-١٤)","axes"],["شكل (٥-١٥)","axes"]],"144":[["شكل (٥-١٦)","axes"],["شكل (٥-١٧)","axes"]],"145":[["شكل (٥-١٨)","axes"]],"146":[["شكل (٥-١٩)","axes"]],"147":[["شكل (٥-٢٠)","axes"]],"148":[["شكل (٥-٢١)","axes"]],"149":[["شكل (٥-٢٢)","axes"],["شكل (٥-٢٣)","axes"],["شكل (٥-٢٤)","axes"]],"151":[["شكل (٥-٢٥)","axes"],["شكل (٥-٢٦)","axes"],["شكل (٥-٢٧)","axes"]],"152":[["شكل (٥-٢٨)","axes"],["شكل (٥-٢٩)","axes"]],"153":[["شكل (٥-٣٠)","axes"]]},"physics":{"11":[["شكل (١-١)","collision"]],"12":[["شكل (١-٢)","collision"]],"16":[["شكل (١-٣)","collision"],["شكل (١-٤)","collision"]],"17":[["شكل (١-٥)","collision"]],"20":[["شكل (١-٦)","collision"]],"21":[["شكل (١-٧)","collision"],["شكل (١-٨)","collision"]],"24":[["شكل (١-٩)","collision"],["شكل (١-١٠)","collision"]]}};
+  const PAGE_FIGURES = /*__PAGE_FIGURES__*/{"math":{"8":[["شكل (١-١)","complex"]],"11":[["شكل (١-٢)","complex"],["شكل (١-٣)","complex-multi"]],"25":[["شكل (١-٤)","complex"]],"46":[["شكل (٢-١)","axes"]],"76":[["شكل (٣-١)","axes"]],"84":[["شكل (٣-٢)","axes"]],"90":[["شكل (٣-٣)","axes"]],"101":[["شكل (٣-٤)","axes"],["شكل (٣-٥)","axes"]],"105":[["شكل (٤-١)","cone"]],"106":[["شكل (٤-٢)","cone"]],"107":[["شكل (٤-٣)","cone"],["شكل (٤-٤)","cone"]],"108":[["شكل (٤-٥)","cone"],["شكل (٤-٦)","cone"],["شكل (٤-٧)","cone"]],"109":[["شكل (٤-٨)","cone"],["شكل (٤-٩)","cone"],["شكل (٤-١٠)","cone"],["شكل (٤-١١)","cone"]],"110":[["شكل (٤-١٢)","cone"]],"111":[["شكل (٤-١٣)","cone"],["شكل (٤-١٤)","cone"]],"112":[["شكل (٤-١٥)","cone"]],"113":[["شكل (٤-١٦)","cone"],["شكل (٤-١٧)","cone"]],"114":[["شكل (٤-١٨)","cone"]],"115":[["شكل (٤-١٩)","cone"]],"118":[["شكل (٤-٢٠)","cone"]],"119":[["شكل (٤-٢١)","cone"],["شكل (٤-٢٢)","cone"]],"120":[["شكل (٤-٢٣)","cone"]],"121":[["شكل (٤-٢٤)","cone"]],"123":[["شكل (٤-٢٥)","cone"]],"125":[["شكل (٤-٢٦)","cone"]],"127":[["شكل (٤-٢٧)","cone"]],"130":[["شكل (٤-٢٨)","cone"]],"135":[["شكل (٥-١)","axes"]],"136":[["شكل (٥-٢)","axes"],["شكل (٥-٣)","axes"]],"137":[["شكل (٥-٤)","axes"],["شكل (٥-٥)","axes"]],"138":[["شكل (٥-٦)","axes"],["شكل (٥-٧)","axes"]],"139":[["شكل (٥-٨)","axes"]],"140":[["شكل (٥-٩)","axes"],["شكل (٥-١٠)","axes"]],"141":[["شكل (٥-١١)","axes"]],"142":[["شكل (٥-١٢)","axes"]],"143":[["شكل (٥-١٣)","axes"],["شكل (٥-١٤)","axes"],["شكل (٥-١٥)","axes"]],"144":[["شكل (٥-١٦)","axes"],["شكل (٥-١٧)","axes"]],"145":[["شكل (٥-١٨)","axes"]],"146":[["شكل (٥-١٩)","axes"]],"147":[["شكل (٥-٢٠)","axes"]],"148":[["شكل (٥-٢١)","axes"]],"149":[["شكل (٥-٢٢)","axes"],["شكل (٥-٢٣)","axes"],["شكل (٥-٢٤)","axes"]],"151":[["شكل (٥-٢٥)","axes"],["شكل (٥-٢٦)","axes"],["شكل (٥-٢٧)","axes"]],"152":[["شكل (٥-٢٨)","axes"],["شكل (٥-٢٩)","axes"]],"153":[["شكل (٥-٣٠)","axes"]],"184":[["شكل (٦-١)","axes"]],"186":[["شكل (٦-٢)","axes"]],"187":[["شكل (٦-٣)","axes"]],"191":[["شكل (٦-٤)","axes"]],"192":[["شكل (٦-٥)","axes"]],"193":[["شكل (٦-٦)","axes"]],"197":[["شكل (٦-٧)","axes"],["شكل (٦-٨)","axes"]],"201":[["شكل (٦-٩)","axes"],["شكل (٦-١٠)","axes"]],"202":[["شكل (٦-١١)","axes"]],"203":[["شكل (٦-١٢)","axes"]],"206":[["شكل (٦-١٣)","axes"]],"207":[["شكل (٦-١٤)","axes"]],"209":[["شكل (٦-١٥)","axes"]],"229":[["شكل (٧-١)","axes"]],"249":[["شكل (٧-٢)","axes"]],"250":[["شكل (٧-٣)","axes"],["شكل (٧-٤)","axes"]],"251":[["شكل (٧-٥)","axes"]],"252":[["شكل (٧-٦)","axes"]],"253":[["شكل (٧-٧)","axes"],["شكل (٧-٨)","axes"]],"254":[["شكل (٧-٩)","axes"]],"255":[["شكل (٧-١٠)","axes"],["شكل (٧-١١)","axes"]],"256":[["شكل (٧-١٢)","axes"],["شكل (٧-١٣)","axes"]]},"physics":{"11":[["شكل (١-١)","collision"]],"12":[["شكل (١-٢)","collision"]],"16":[["شكل (١-٣)","collision"],["شكل (١-٤)","collision"]],"17":[["شكل (١-٥)","collision"]],"20":[["شكل (١-٦)","collision"]],"21":[["شكل (١-٧)","collision"],["شكل (١-٨)","collision"]],"24":[["شكل (١-٩)","collision"],["شكل (١-١٠)","collision"]],"26":[["شكل (١-١١)","collision"]],"31":[["شكل (٢-١)","collision"]],"38":[["شكل (٢-٢)","collision"]],"40":[["شكل (٢-٣)","collision"],["شكل (٢-٤)","collision"]],"41":[["شكل (٢-٥)","collision"]],"46":[["شكل (٢-٦)","collision"]],"47":[["شكل (٢-٧)","collision"]],"48":[["شكل (٢-٨)","collision"]],"49":[["شكل (٢-٩)","collision"]],"52":[["شكل (٢-١٠)","collision"]],"53":[["شكل (٢-١١)","collision"]],"55":[["شكل (٢-١٢)","collision"],["شكل (٢-١٣)","collision"]],"56":[["شكل (٢-١٤)","collision"],["شكل (٢-١٥)","collision"]],"64":[["شكل (٣-١)","collision"]],"67":[["شكل (٣-٢)","collision"]],"68":[["شكل (٣-٣)","collision"]],"69":[["شكل (٣-٤)","collision"]],"71":[["شكل (٣-٥)","collision"]],"74":[["شكل (٣-٦)","collision"]],"79":[["شكل (٣-٧)","collision"]]}};
   function pageFigures(book, cur) {
     const byBook = PAGE_FIGURES[book.folder] || {};
     return byBook[cur] || byBook[String(cur)] || [];
@@ -5399,21 +5399,14 @@
         <div class="st-hint">👆 اسحب ${esc(f[0])} لتدويره • عجلة الفأرة أو نقرتان للتكبير</div></div>`;
     }).join("") + `</div>`;
   }
-  function bookReaderHtml(book, cur, headHtml, modelKind, aiCtx) {
+  function bookReaderHtml(book, cur, headHtml, modelKind) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
-    const ctx = aiCtx || {
-      key: "page:" + book.folder + ":" + cur,
-      subject: book.title, lesson: "", unit: "",
-      page: printed > 0 ? printed : cur,
-      imageUrl: bookPageUrl(book, cur), contextText: "", exerciseText: ""
-    };
     return `<div class="st-book">
         <div class="st-book-head">${headHtml}
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
         <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
         ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
-        ${cur > 1 ? `<img src="${bookPageUrl(book, cur - 1)}" alt="" style="display:none">` : ""}
         ${figureBoxesHtml(book, cur)}
         <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
       </div>
@@ -5424,12 +5417,9 @@
         <button id="stZoomPage" title="تكبير الصفحة">🔍</button>
         <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="صفحة">
         <button id="stGoPageBtn">اذهب</button>
-      </div>
-      <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>
-      ${aiPanelHtml(ctx)}`;
+      </div>`;
   }
   function bindBookReader(book, cur, goFn, modelKind) {
-    bindAiPanels();
     const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
     if (pp) pp.onclick = function () { goFn(cur - 1); window.scrollTo(0, 0); };
     if (np) np.onclick = function () { goFn(cur + 1); window.scrollTo(0, 0); };
@@ -5442,79 +5432,6 @@
     rootEl.querySelectorAll(".st-fig-canvas").forEach(function (cv) {
       mountModel(cv, cv.getAttribute("data-model") || modelKind || figureModel(book.folder, ""));
     });
-    // تقليب الصفحات بالسحب بالإصبع (كتاب عربي: سحب يميناً = التالية، يساراً = السابقة)
-    // لا يتعارض مع التمرير العمودي ولا التكبير بالقرص ولا تدوير الأشكال تحت الصفحة.
-    (function bindSwipe() {
-      const wrap = rootEl.querySelector("#stPageWrap");
-      const img = rootEl.querySelector("#stPageImg");
-      if (!wrap || !img) return;
-      img.draggable = false;
-      // دخول الصفحة الجديدة منزلقة من جهة التقليب
-      if (window.__stFlipDir) {
-        const dir = window.__stFlipDir; window.__stFlipDir = 0;
-        img.style.transition = "none";
-        img.style.transform = "translateX(" + (-dir * 46) + "%) rotateY(" + (dir * 14) + "deg)";
-        img.style.opacity = "0.35";
-        requestAnimationFrame(function () { requestAnimationFrame(function () {
-          img.style.transition = "transform .22s ease-out, opacity .22s ease-out";
-          img.style.transform = ""; img.style.opacity = "";
-        }); });
-      }
-      let pid = null, sx = 0, sy = 0, dx = 0, t0 = 0, engaged = false, dead = false;
-      function reset(animate) {
-        wrap.classList.remove("swiping");
-        if (animate) {
-          img.style.transition = "transform .18s ease-out, opacity .18s ease-out";
-          img.style.transform = ""; img.style.opacity = "";
-        } else { img.style.transition = ""; img.style.transform = ""; img.style.opacity = ""; }
-        pid = null; engaged = false; dead = false; dx = 0;
-      }
-      wrap.addEventListener("pointerdown", function (e) {
-        if (pid !== null) { dead = true; reset(false); return; } // إصبع ثانٍ = قرص تكبير
-        if (wrap.classList.contains("zoomed")) return; // مكبّرة: السحب للتحريك داخلها
-        pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now();
-        engaged = false; dead = false;
-      });
-      wrap.addEventListener("pointermove", function (e) {
-        if (pid === null || e.pointerId !== pid || dead) return;
-        const mx = e.clientX - sx, my = e.clientY - sy;
-        if (!engaged) {
-          if (Math.abs(my) > 14 && Math.abs(my) >= Math.abs(mx)) { dead = true; return; } // تمرير عمودي
-          if (Math.abs(mx) < 14 || Math.abs(mx) < Math.abs(my) * 1.25) return;
-          engaged = true; wrap.classList.add("swiping");
-          img.style.transition = "none";
-          try { wrap.setPointerCapture(pid); } catch (err) {}
-        }
-        dx = mx;
-        // مقاومة عند أول/آخر صفحة
-        if ((dx > 0 && cur >= book.pages) || (dx < 0 && cur <= 1)) dx = dx * 0.28;
-        const w = wrap.clientWidth || 320;
-        const ratio = Math.max(-1, Math.min(1, dx / w));
-        img.style.transform = "translateX(" + dx + "px) rotateY(" + (-ratio * 16) + "deg)";
-        img.style.opacity = String(1 - Math.abs(ratio) * 0.35);
-        if (e.cancelable) e.preventDefault();
-      }, { passive: false });
-      function finish(e) {
-        if (pid === null || (e && e.pointerId !== pid)) return;
-        const wasEngaged = engaged, dist = dx, dt = Math.max(1, Date.now() - t0);
-        const vel = Math.abs(dist) / dt; // px/ms
-        const w = wrap.clientWidth || 320;
-        const commit = wasEngaged && (Math.abs(dist) > Math.min(90, w * 0.22) || (Math.abs(dist) > 34 && vel > 0.45));
-        if (!commit) { reset(wasEngaged); return; }
-        const dir = dist > 0 ? 1 : -1; // يميناً: التالية (+1)، يساراً: السابقة (-1)
-        const target = cur + dir;
-        if (target < 1 || target > book.pages) { reset(true); return; }
-        wrap.classList.remove("swiping");
-        img.style.transition = "transform .16s ease-in, opacity .16s ease-in";
-        img.style.transform = "translateX(" + (dir * 108) + "%) rotateY(" + (-dir * 22) + "deg)";
-        img.style.opacity = "0.15";
-        pid = null; engaged = false;
-        window.__stFlipDir = dir;
-        setTimeout(function () { goFn(target); window.scrollTo(0, 0); }, 150);
-      }
-      wrap.addEventListener("pointerup", finish);
-      wrap.addEventListener("pointercancel", function (e) { if (e.pointerId === pid) reset(engaged); });
-    })();
     const gb = rootEl.querySelector("#stGoPageBtn");
     if (gb) gb.onclick = function () {
       const v = parseInt(rootEl.querySelector("#stGoPage").value, 10);
@@ -5523,8 +5440,6 @@
   }
   function renderBook(bookKey, page) {
     cleanup();
-    stNavSave({ screen: "book", bookKey: bookKey, page: page || 1, subjectId: null, lessonId: null });
-    if (BOOK_PAGES[bookKey]) saveResume(bookKey, { bookKey: bookKey, page: page || 1 });
     const book = BOOK_PAGES[bookKey] || EXTRA_BOOKS.find(function (b) { return b.folder === bookKey; });
     if (!book) return renderHome();
     const cur = Math.max(1, Math.min(page || 1, book.pages));
@@ -7260,8 +7175,6 @@
       .st-subject .ic{font-size:34px;display:block}
       .st-subject b{font-size:15px}
       .st-subject span{display:block;font-size:11px;color:var(--color-text-muted)}
-      .st-resume{display:block;width:100%;margin-top:8px;padding:8px 6px;border-radius:10px;border:1px solid var(--color-brand-primary);background:var(--color-brand-primary);color:#fff;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}
-      .st-resume span{color:#fff;opacity:.92;font-weight:600;margin-top:2px}
       .st-list{display:flex;flex-direction:column;gap:10px}
       .st-item{background:var(--color-surface);border:1px solid var(--color-border);border-radius:14px;padding:14px;cursor:pointer;font-family:inherit;text-align:right;width:100%;color:var(--color-text);box-shadow:var(--shadow-sm)}
       .st-item b{font-size:14px}
@@ -7309,10 +7222,8 @@
       .st-book-head .unit{font-size:12px;color:var(--color-text-muted);font-weight:700}
       .st-book-head h2{margin:4px 0;font-size:20px;color:var(--color-brand-primary)}
       .st-book p{font-size:15px;line-height:2.1;margin:0 0 10px}
-      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff;touch-action:pan-y pinch-zoom;perspective:1200px}
-      .st-pageimg{display:block;width:100%;height:auto;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;will-change:transform;transform-origin:right center}
-      .st-pageimg-wrap.swiping{overflow:hidden}
-      .st-pageimg-wrap.swiping .st-pageimg{box-shadow:-18px 0 32px rgba(0,0,0,.18)}
+      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff}
+      .st-pageimg{display:block;width:100%;height:auto}
       .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
       .st-figboxes{display:flex;flex-direction:column;gap:12px;margin-top:12px}
       .st-figbox{background:var(--color-surface);border:1.5px solid var(--color-brand-primary);border-radius:16px;padding:12px;box-shadow:var(--shadow-sm)}
@@ -7399,54 +7310,6 @@
   function later(fn, ms) { const id = setInterval(fn, ms); timers.push(id); return id; }
   function cleanup() { timers.forEach(clearInterval); timers = []; }
 
-
-  /* ===================== حفظ مكان الدراسة واستعادته ===================== */
-  const ST_NAV_KEY = "chatpro_study_nav_v1";
-  let stNav = {};
-  let stRestoring = false;
-  function stNavRead() {
-    try { return JSON.parse(localStorage.getItem(ST_NAV_KEY) || "null") || {}; } catch (_) { return {}; }
-  }
-  function stNavSave(patch) {
-    const keepScroll = stRestoring && patch.screen ? (stNav.scrollY || 0) : Math.round(window.scrollY || 0);
-    stNav = Object.assign({}, stNav, patch, { scrollY: patch.scrollY != null ? patch.scrollY : keepScroll, ts: Date.now() });
-    try {
-      localStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
-      sessionStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
-    } catch (_) {}
-    // رابط يعكس المكان: #/study/subject/lesson/tab/page أو #/study/book/key/page
-    try {
-      let h = "#/study";
-      if (stNav.screen === "subject" && stNav.subjectId) h += "/subject/" + encodeURIComponent(stNav.subjectId);
-      else if (stNav.screen === "lesson" && stNav.subjectId && stNav.lessonId)
-        h += "/lesson/" + encodeURIComponent(stNav.subjectId) + "/" + encodeURIComponent(stNav.lessonId) +
-             "/" + encodeURIComponent(stNav.tab || "book") + "/" + (stNav.page || 0);
-      else if (stNav.screen === "book" && stNav.bookKey)
-        h += "/book/" + encodeURIComponent(stNav.bookKey) + "/" + (stNav.page || 1);
-      else if (stNav.screen && stNav.screen !== "home") h += "/" + encodeURIComponent(stNav.screen);
-      window.history.replaceState(null, "", window.location.pathname + window.location.search + h);
-    } catch (_) {}
-    if (window.__navSave) window.__navSave({ view: "section", section: "study" });
-  }
-  function stRestoreScroll() {
-    const y = stNav.scrollY || 0;
-    stRestoring = false;
-    if (!y) return;
-    [60, 300, 800, 1600, 2600].forEach(function (ms) {
-      setTimeout(function () { window.scrollTo(0, y); }, ms);
-    });
-  }
-  let stScrollTimer = null;
-  window.addEventListener("scroll", function () {
-    if (!rootEl || !document.body.contains(rootEl) || !stNav.screen) return;
-    clearTimeout(stScrollTimer);
-    stScrollTimer = setTimeout(function () { stNavSave({}); }, 250);
-  }, { passive: true });
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden" && stNav.screen) stNavSave({});
-  });
-  window.addEventListener("pagehide", function () { if (stNav.screen) stNavSave({}); });
-
   /* ===================== التقدّم المحفوظ ===================== */
   function storeKey() {
     const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
@@ -7459,40 +7322,6 @@
   }
   function saveProgress(p) {
     try { localStorage.setItem(storeKey(), JSON.stringify(p)); } catch (_) {}
-  }
-
-  /* ===================== أكمل من حيث توقفت (لكل مادة) ===================== */
-  function resumeFor(p, subjectId) {
-    return (p && p.resume && p.resume[subjectId]) || null;
-  }
-  function saveResume(subjectId, data) {
-    try {
-      const p = loadProgress();
-      p.resume = p.resume || {};
-      p.resume[subjectId] = Object.assign({}, p.resume[subjectId] || {}, data, { ts: Date.now() });
-      saveProgress(p);
-    } catch (_) {}
-  }
-  function resumeLabel(r) {
-    if (!r) return "";
-    const tabNames = { book: "صفحة الكتاب", explain: "شرح الدرس", summary: "تلخيص الدرس", solutions: "تمارين الدرس", questions: "أسئلة الدرس", test: "اختبار الدرس" };
-    let t = r.lessonTitle || "";
-    if (r.unit) t += " • " + r.unit;
-    if (r.tab && tabNames[r.tab]) t += " • " + tabNames[r.tab];
-    if (r.page) t += " • صفحة " + r.page;
-    return t;
-  }
-  function goResume(subjectId) {
-    const r = resumeFor(loadProgress(), subjectId);
-    const subj = SUBJECTS.find(function (x) { return x.id === subjectId; });
-    if (!r || !subj) { renderSubject(subjectId); return; }
-    if (r.lessonId && subj.lessons.some(function (l) { return l.id === r.lessonId; })) {
-      renderLesson(subj, r.lessonId, r.tab || "book", r.page || 0);
-    } else if (r.bookKey) {
-      renderBook(r.bookKey, r.page || 1);
-    } else {
-      renderSubject(subjectId);
-    }
   }
   function touchStreak(p) {
     const today = new Date().toDateString();
@@ -7703,7 +7532,6 @@
 
   function renderHome() {
     cleanup();
-    stNavSave({ screen: "home", subjectId: null, lessonId: null, bookKey: null, tab: null, page: null });
     const p = touchStreak(loadProgress()); saveProgress(p);
     const answered = p.answered || 0, correct = p.correct || 0;
     const pct = answered ? Math.round((correct / answered) * 100) : 0;
@@ -7725,8 +7553,7 @@
       </div>
       <h3 style="margin:4px 0 0;font-size:16px">📖 المناهج</h3>
       <div class="st-grid">${SUBJECTS.map(function (s) {
-        const r = resumeFor(p, s.id);
-        return `<div class="st-subject"><button data-subject="${s.id}" style="all:unset;cursor:pointer;display:block;width:100%"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><span>${s.units.length} وحدات • ${s.lessons.length} درساً</span></button>${r && r.lessonId ? `<button class="st-resume" data-resume="${s.id}">▶️ أكمل من حيث توقفت<span>${esc(resumeLabel(r))}</span></button>` : ""}</div>`;
+        return `<button class="st-subject" data-subject="${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><span>${s.units.length} وحدات • ${s.lessons.length} درساً</span></button>`;
       }).join("")}</div>
       <h3 style="margin:4px 0 0;font-size:16px">📕 كتبي الإلكترونية — صفحات الكتاب نفسه</h3>
       <div class="st-grid">${Object.keys(BOOK_PAGES).map(function (k) { const b = BOOK_PAGES[k];
@@ -7734,7 +7561,6 @@
       }).join("")}${EXTRA_BOOKS.map(function (b) {
         return `<button class="st-subject" data-book="${b.folder}"><span class="ic">${b.icon}</span><b>${esc(b.title)}</b><span>${b.pages} صفحة • قلّبها هنا</span></button>`;
       }).join("")}</div>
-      <button class="st-item" id="stHomework"><b>🤖 وكيل حلول الواجب</b><span>صوّر سؤال الواجب أو اكتبه، ويشرحه لك خطوة بخطوة</span></button>
       <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — صنعاء وعدن، بالسنوات</span></button>
       <button class="st-item" id="stMaterials"><b>☁️ موادّي المرفوعة</b><span>صور وملفات دروسك محفوظة في Cloudinary</span></button>
     </div>`;
@@ -7745,322 +7571,35 @@
     rootEl.querySelector("#stTimer").onclick = renderTimer;
     rootEl.querySelector("#stMaterials").onclick = renderMaterials;
     rootEl.querySelector("#stMinisterial").onclick = renderMinisterial;
-    rootEl.querySelector("#stHomework").onclick = renderHomework;
     rootEl.querySelectorAll("[data-subject]").forEach(function (b) {
       b.onclick = function () { renderSubject(b.getAttribute("data-subject")); };
-    });
-    rootEl.querySelectorAll("[data-resume]").forEach(function (b) {
-      b.onclick = function () { goResume(b.getAttribute("data-resume")); };
     });
     rootEl.querySelectorAll("[data-book]").forEach(function (b) {
       b.onclick = function () { renderBook(b.getAttribute("data-book"), 1); };
     });
   }
 
-
-  /* ===================== وكيل حلول الواجب ===================== */
-  function hwKey() { return storeKey() + "_homework"; }
-  function hwLoad() { try { return JSON.parse(localStorage.getItem(hwKey()) || "[]"); } catch (_) { return []; } }
-  function hwSave(list) { try { localStorage.setItem(hwKey(), JSON.stringify(list.slice(0, 30))); } catch (_) {} }
-
-  /* ===================== وكيل الشرح والأسئلة (كل مادة وصفحة ودرس) ===================== */
-  let aiPanelSeq = 0;
-  const aiPanelCtx = {};
-  function aiStoreLoad() {
-    try { return JSON.parse(localStorage.getItem(storeKey() + "_ai") || "{}"); } catch (_) { return {}; }
-  }
-  function aiStoreSave(store) {
-    const keys = Object.keys(store);
-    if (keys.length > 60) keys.slice(0, keys.length - 60).forEach(function (k) { delete store[k]; });
-    try { localStorage.setItem(storeKey() + "_ai", JSON.stringify(store)); } catch (_) {}
-  }
-  function aiFmt(text) {
-    return esc(text)
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/^#{1,3}\s*(.+)$/gm, "<b style=\"color:var(--color-brand-primary,#7c3aed)\">$1</b>");
-  }
-  function aiPanelHtml(ctx) {
-    const id = "ai" + (++aiPanelSeq);
-    aiPanelCtx[id] = ctx;
-    const saved = aiStoreLoad()[ctx.key] || {};
-    const chat = saved.chat || [];
-    const where = ctx.page ? "هذه الصفحة" : "هذا الدرس";
-    return `<div class="st-panel" data-ai-panel="${id}" style="border:2px solid var(--color-brand-primary,#7c3aed)">
-      <b>🤖 وكيل الشرح — ابو مالك يشرح لك</b>
-      <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
-        <button class="btn-secondary" data-ai-exercise style="flex:1;min-width:150px">✏️ اشرح حل التمارين</button>
-      </div>
-      <div data-ai-out style="margin-top:10px">${saved.explain
-        ? `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(saved.explain)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`
-        : ""}</div>
-      <div data-ai-chat style="margin-top:10px">${chat.map(function (m) {
-        return `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;line-height:1.9;white-space:pre-wrap;${m.role === "user" ? "background:rgba(124,58,237,.16);margin-inline-start:24px" : "background:rgba(124,58,237,.07);margin-inline-end:24px"}"><b>${m.role === "user" ? "🧑 أنت" : "🤖 ابو مالك"}:</b>\n${aiFmt(m.text)}</div>`;
-      }).join("")}</div>
-      <label style="display:block;margin:10px 0 6px"><b>💬 اسأل عن أي نقطة في ${where}</b></label>
-      <textarea data-ai-q rows="2" placeholder="مثال: لم أفهم هذه النقطة، اشرحها بمثال أبسط…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
-      <button class="btn-primary st-full-btn" data-ai-ask style="margin-top:8px">💬 اسأل ابو مالك</button>
-      <div data-ai-err style="margin-top:8px"></div>
-    </div>`;
-  }
-  async function aiCall(ctx, mode, question, history) {
-    const res = await fetch("/api/explain", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
-        unit: ctx.unit || "", page: ctx.page || "", question: question || "",
-        imageUrl: ctx.imageUrl || undefined,
-        contextText: ctx.contextText || undefined,
-        history: history || undefined
-      })
-    });
-    const data = await res.json().catch(function () { return {}; });
-    if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الشرح الآن");
-    return data.answer;
-  }
-  function bindAiPanels() {
-    rootEl.querySelectorAll("[data-ai-panel]").forEach(function (panel) {
-      if (panel.getAttribute("data-ai-bound")) return;
-      panel.setAttribute("data-ai-bound", "1");
-      const ctx = aiPanelCtx[panel.getAttribute("data-ai-panel")];
-      if (!ctx) return;
-      const out = panel.querySelector("[data-ai-out]");
-      const chatBox = panel.querySelector("[data-ai-chat]");
-      const errBox = panel.querySelector("[data-ai-err]");
-      function busy(btn, label) { btn.disabled = true; btn.dataset.old = btn.textContent; btn.textContent = label; }
-      function unbusy(btn) { btn.disabled = false; btn.textContent = btn.dataset.old || btn.textContent; }
-      function bubble(role, text) {
-        return `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;line-height:1.9;white-space:pre-wrap;${role === "user" ? "background:rgba(124,58,237,.16);margin-inline-start:24px" : "background:rgba(124,58,237,.07);margin-inline-end:24px"}"><b>${role === "user" ? "🧑 أنت" : "🤖 ابو مالك"}:</b>\n${aiFmt(text)}</div>`;
-      }
-      function pushChat(userText, answer) {
-        const st = aiStoreLoad();
-        st[ctx.key] = st[ctx.key] || {};
-        st[ctx.key].chat = (st[ctx.key].chat || []).concat([
-          { role: "user", text: userText }, { role: "assistant", text: answer }
-        ]).slice(-20);
-        aiStoreSave(st);
-      }
-      function showExplain(text) {
-        out.innerHTML = `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(text)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`;
-        bindAgain();
-      }
-      function bindAgain() {
-        const ag = panel.querySelector("[data-ai-again]");
-        if (ag) ag.onclick = function () { doExplain(true); };
-      }
-      async function doExplain(force) {
-        const store = aiStoreLoad();
-        if (!force && store[ctx.key] && store[ctx.key].explain) { showExplain(store[ctx.key].explain); return; }
-        const btn = panel.querySelector("[data-ai-explain]");
-        busy(btn, "⏳ ابو مالك يقرأ ويجهّز الشرح…"); errBox.innerHTML = "";
-        try {
-          const answer = await aiCall(ctx, "explain");
-          const st = aiStoreLoad();
-          st[ctx.key] = st[ctx.key] || {};
-          st[ctx.key].explain = answer;
-          aiStoreSave(st);
-          showExplain(answer);
-        } catch (e) {
-          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
-        } finally { unbusy(btn); }
-      }
-      panel.querySelector("[data-ai-explain]").onclick = function () { doExplain(false); };
-      bindAgain();
-      panel.querySelector("[data-ai-exercise]").onclick = async function () {
-        const btn = this;
-        busy(btn, "⏳ ابو مالك يحل التمارين خطوة بخطوة…"); errBox.innerHTML = "";
-        try {
-          const answer = await aiCall(ctx, "exercise", ctx.exerciseText || "");
-          pushChat("اشرح حل تمارين " + (ctx.page ? "هذه الصفحة" : "هذا الدرس"), answer);
-          chatBox.innerHTML += bubble("assistant", answer);
-          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
-        } catch (e) {
-          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
-        } finally { unbusy(btn); }
-      };
-      panel.querySelector("[data-ai-ask]").onclick = async function () {
-        const qEl = panel.querySelector("[data-ai-q]");
-        const q = qEl.value.trim();
-        if (!q) { errBox.innerHTML = "<p>⚠️ اكتب سؤالك أولاً 💬</p>"; return; }
-        const btn = this;
-        busy(btn, "⏳ ابو مالك يفكّر في سؤالك…"); errBox.innerHTML = "";
-        const st0 = aiStoreLoad();
-        const prevChat = (st0[ctx.key] && st0[ctx.key].chat) || [];
-        const history = prevChat.slice(-8).map(function (m) { return { role: m.role, content: m.text }; });
-        chatBox.innerHTML += bubble("user", q);
-        qEl.value = "";
-        try {
-          const answer = await aiCall(ctx, "ask", q, history);
-          pushChat(q, answer);
-          chatBox.innerHTML += bubble("assistant", answer);
-          chatBox.scrollIntoView({ behavior: "smooth", block: "end" });
-        } catch (e) {
-          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
-        } finally { unbusy(btn); }
-      };
-    });
-  }
-  function lessonAiCtx(subject, l) {
-    const book = BOOK_PAGES[subject.id];
-    return {
-      key: "lesson:" + l.id,
-      subject: subject.name, lesson: l.title, unit: l.unit || "",
-      page: l.page || "",
-      imageUrl: book && l.page ? bookPageUrl(book, l.page + (book.offset || 0)) : "",
-      contextText: (l.body || []).join("\n").slice(0, 3500),
-      exerciseText: l.example ? l.example.q : ""
-    };
-  }
-
-  function renderHomework(opts) {
-    cleanup();
-    opts = opts || {};
-    const preSubject = SUBJECTS.find(function (x) { return x.id === opts.subjectId; }) || null;
-    let imgData = "";
-    let imgBusy = false;
-    const hist = hwLoad();
-    rootEl.innerHTML = `<div class="st-wrap">${header("🤖 وكيل حلول الواجب")}
-      <div class="st-panel"><p style="margin:0">صوّر سؤال الواجب أو ارفع صورته من صورك، أو اكتبه، وسيقرأه الوكيل ويشرح الحل خطوة بخطوة. يحتاج إنترنت، وأسئلتك السابقة محفوظة هنا على جهازك.</p>
-      ${preSubject ? `<p style="margin:8px 0 0"><span class="st-badge">📖 ${esc(preSubject.name)}${opts.lessonTitle ? " • درس: " + esc(opts.lessonTitle) : ""}</span></p>` : ""}</div>
-      <div class="st-panel">
-        <label style="display:block;margin-bottom:6px"><b>المادة (اختياري)</b></label>
-        <select id="hwSubject" class="st-input" style="width:100%;padding:10px;border-radius:10px">
-          <option value="">— اختر المادة —</option>
-          ${SUBJECTS.map(function (x) { return `<option value="${esc(x.name)}"${preSubject && x.id === preSubject.id ? " selected" : ""}>${x.icon} ${esc(x.name)}</option>`; }).join("")}
-        </select>
-        <label style="display:block;margin:12px 0 6px"><b>صورة السؤال</b></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn-primary" id="hwCamera" style="flex:1;min-width:140px">📷 صوّر السؤال الآن</button>
-          <button type="button" class="btn-secondary" id="hwLibrary" style="flex:1;min-width:140px">🖼️ اختر من الصور</button>
-        </div>
-        <input type="file" id="hwFileCam" accept="image/*" capture="environment" style="display:none">
-        <input type="file" id="hwFileLib" accept="image/*" style="display:none">
-        <div id="hwPreview" style="margin-top:8px"></div>
-        <label style="display:block;margin:12px 0 6px"><b>أو اكتب السؤال</b></label>
-        <textarea id="hwQ" rows="4" placeholder="اكتب سؤال الواجب هنا…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
-        <button class="btn-primary st-full-btn" id="hwSend" style="margin-top:12px">🤖 اشرح لي الحل خطوة بخطوة</button>
-        <div id="hwOut" style="margin-top:12px"></div>
-      </div>
-      <div class="st-panel">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <b>🕘 أسئلتي السابقة (${hist.length})</b>
-          ${hist.length ? '<button class="btn-secondary" id="hwClear">🗑️ مسح الكل</button>' : ""}
-        </div>
-        <div id="hwHist">${hist.length ? hist.map(function (h, i) {
-          return `<div style="border-top:1px solid #eee;padding:10px 0">
-            <div style="font-size:13px;opacity:.75">${esc(h.date || "")}${h.subject ? " • " + esc(h.subject) : ""}${h.hasImage ? " • 📷 صورة" : ""}</div>
-            <b>${esc(h.question || "سؤال من صورة")}</b>
-            <div style="white-space:pre-wrap;margin-top:6px">${esc(h.answer || "")}</div>
-            <button class="btn-secondary" data-hw-del="${i}" style="margin-top:6px">حذف</button></div>`;
-        }).join("") : "<p>لا أسئلة محفوظة بعد.</p>"}</div>
-      </div>
-    </div>`;
-    bindBack(opts.back || renderHome);
-    rootEl.querySelector("#hwCamera").onclick = function () { rootEl.querySelector("#hwFileCam").click(); };
-    rootEl.querySelector("#hwLibrary").onclick = function () { rootEl.querySelector("#hwFileLib").click(); };
-    const fileEls = [rootEl.querySelector("#hwFileCam"), rootEl.querySelector("#hwFileLib")];
-    fileEls.forEach(function (fileEl) {
-    fileEl.onchange = function () {
-      const f = fileEl.files && fileEl.files[0];
-      if (!f) return;
-      if (!/^image\//.test(f.type || "")) { alert("هذا الملف ليس صورة، اختر صورة السؤال 📷"); fileEl.value = ""; return; }
-      imgBusy = true;
-      rootEl.querySelector("#hwPreview").innerHTML = "<p>⏳ جارٍ تجهيز الصورة وضغطها…</p>";
-      const img = new Image();
-      const url = URL.createObjectURL(f);
-      img.onload = function () {
-        URL.revokeObjectURL(url);
-        const max = 1280, scale = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement("canvas");
-        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        let quality = 0.82;
-        imgData = c.toDataURL("image/jpeg", quality);
-        while (imgData.length > 1400000 && quality > 0.4) {
-          quality -= 0.14;
-          imgData = c.toDataURL("image/jpeg", quality);
-        }
-        imgBusy = false;
-        const kb = Math.round(imgData.length * 0.75 / 1024);
-        rootEl.querySelector("#hwPreview").innerHTML =
-          `<img src="${imgData}" alt="معاينة صورة السؤال" style="max-width:100%;border-radius:12px">
-           <div style="font-size:13px;opacity:.75;margin-top:4px">✅ الصورة جاهزة للإرسال (${kb} كيلوبايت بعد الضغط) — تأكد أن السؤال واضح فيها</div>
-           <button class="btn-secondary" id="hwRemoveImg" style="margin-top:6px">🗑️ إزالة الصورة</button>`;
-        rootEl.querySelector("#hwRemoveImg").onclick = function () {
-          imgData = ""; fileEls.forEach(function (el) { el.value = ""; }); rootEl.querySelector("#hwPreview").innerHTML = "";
-        };
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); imgBusy = false; rootEl.querySelector("#hwPreview").innerHTML = "<p>⚠️ تعذّر قراءة هذه الصورة (ربما صيغتها غير مدعومة)، جرّب صورة أخرى أو صوّر السؤال بالكاميرا 📷</p>"; };
-      img.src = url;
-    };
-    });
-    rootEl.querySelector("#hwSend").onclick = async function () {
-      const q = rootEl.querySelector("#hwQ").value.trim();
-      const subject = rootEl.querySelector("#hwSubject").value;
-      const out = rootEl.querySelector("#hwOut");
-      if (imgBusy) { out.innerHTML = "<p>⏳ الصورة تُجهَّز الآن، انتظر لحظة ثم أرسل.</p>"; return; }
-      if (!q && !imgData) { out.innerHTML = "<p>⚠️ اكتب السؤال أو أرفق صورته أولاً 📷</p>"; return; }
-      const btn = rootEl.querySelector("#hwSend");
-      btn.disabled = true; btn.textContent = "⏳ الوكيل يقرأ السؤال ويجهّز الشرح…";
-      out.innerHTML = "";
-      try {
-        const res = await fetch("/api/homework", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q, subject: subject, lesson: opts.lessonTitle || undefined, image: imgData || undefined })
-        });
-        const data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الحل الآن");
-        out.innerHTML = `<div style="white-space:pre-wrap;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${esc(data.answer)}</div>`;
-        const list = hwLoad();
-        list.unshift({ question: q, subject: subject + (opts.lessonTitle ? " • " + opts.lessonTitle : ""), hasImage: !!imgData, answer: data.answer,
-          date: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) });
-        hwSave(list);
-      } catch (e) {
-        out.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
-      } finally {
-        btn.disabled = false; btn.textContent = "🤖 اشرح لي الحل خطوة بخطوة";
-      }
-    };
-    const clearBtn = rootEl.querySelector("#hwClear");
-    if (clearBtn) clearBtn.onclick = function () { hwSave([]); renderHomework(opts); };
-    rootEl.querySelectorAll("[data-hw-del]").forEach(function (b) {
-      b.onclick = function () {
-        const list = hwLoad(); list.splice(Number(b.getAttribute("data-hw-del")), 1);
-        hwSave(list); renderHomework(opts);
-      };
-    });
-  }
-
   function renderSubject(id) {
     cleanup();
-    stNavSave({ screen: "subject", subjectId: id, lessonId: null, bookKey: null });
     const s = SUBJECTS.find(function (x) { return x.id === id; });
     if (!s) return renderHome();
     const done = s.lessons.filter(function (l) { return l.body; }).length;
     rootEl.innerHTML = `<div class="st-wrap">${header(s.icon + " " + s.name)}
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
-      <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس بشرح مكتوب، وكل درس بلا استثناء له شرح وحلول وأسئلة بالذكاء الاصطناعي 🤖</p></div>
-      <button class="st-item" id="stSubHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 وكيل حلول الواجب — ${esc(s.name)}</b><span>📷 صوّر سؤال واجب ${esc(s.name)} أو اختر صورته، ويشرحه لك خطوة بخطوة</span></button>
-      ${resumeFor(loadProgress(), s.id) && resumeFor(loadProgress(), s.id).lessonId ? `<button class="st-resume" id="stResumeBtn">▶️ أكمل من حيث توقفت في ${esc(s.name)}<span>${esc(resumeLabel(resumeFor(loadProgress(), s.id)))}</span></button>` : ""}
+      <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس مكتملة المحتوى والباقي قيد الإعداد تباعاً</p></div>
       ${s.units.map(function (u, ui) {
         return `<div class="st-unit-row"><h3>📖 ${esc(u.title)}</h3>
         <button class="btn-secondary" data-unit-test="${ui}">⏱️ اختبار</button>
         <button class="btn-secondary" data-unit-eval="${ui}">📝 تقويم</button></div>
         <div class="st-list">${u.lessons.map(function (l) {
           return `<button class="st-item" data-lesson="${l.id}"><b>${esc(l.title)}</b>
-            <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "🤖 شرح وحلول وأسئلة بالذكاء الاصطناعي"}</span></button>`;
+            <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "قريباً ⏳"}</span></button>`;
         }).join("")}</div>`;
       }).join("")}
       <button class="btn-primary st-full-btn" id="stSubTrain">🎯 تدرّب على ${esc(s.name)}</button>
     </div>`;
     bindBack(renderHome);
-    const rb = rootEl.querySelector("#stResumeBtn");
-    if (rb) rb.onclick = function () { goResume(s.id); };
     rootEl.querySelector("#stSubTrain").onclick = function () { renderQuiz("train", id); };
-    rootEl.querySelector("#stSubHomework").onclick = function () {
-      renderHomework({ subjectId: s.id, back: function () { renderSubject(s.id); } });
-    };
     rootEl.querySelectorAll("[data-lesson]").forEach(function (b) {
       b.onclick = function () { renderLesson(s, b.getAttribute("data-lesson")); };
     });
@@ -8187,7 +7726,7 @@
         pages.push({ head: heads[Math.min(i, heads.length - 1)], html: "<p>" + esc(t) + "</p>" });
       });
     } else {
-      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". اضغط «🤖 اشرح لي هذا الدرس» أسفل الصفحة وسيشرحه لك ابو مالك الآن شرحاً كاملاً، واسأله عن أي نقطة 💬</p>" });
+      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". شرحه قيد الإعداد وسيُضاف هنا قريباً بإذن الله ⏳</p>" });
     }
     const m = lessonModel(l);
     if (m) pages.push({ head: "الشكل ثلاثي الأبعاد", model: m,
@@ -8237,14 +7776,7 @@
         const start = Math.max(1, Math.min((l.page || 1) + (book.offset || 0), book.pages));
         const cur = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, book.pages)) : start;
         content = bookReaderHtml(book, cur,
-          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`, null, {
-            key: "page:" + book.folder + ":" + cur,
-            subject: subject.name, lesson: l.title, unit: l.unit || "",
-            page: cur - (book.offset || 0) > 0 ? cur - (book.offset || 0) : cur,
-            imageUrl: bookPageUrl(book, cur),
-            contextText: (l.body || []).join("\n").slice(0, 2000),
-            exerciseText: l.example ? l.example.q : ""
-          });
+          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`);
         pageIdx = cur;
       } else {
         const pages = lessonPages(subject, l, idx);
@@ -8269,7 +7801,7 @@
       content = lqs.length ? `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
         <p style="margin-top:8px">${lqs.length} أسئلة في ${Math.max(2, lqs.length)} دقائق، والنتيجة في النهاية دون تصحيح فوري، كالامتحان الحقيقي.</p>
         <button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button></div>`
-        : `<div class="st-panel"><p style="margin:0 0 8px">اختبر نفسك في هذا الدرس: اطلب من ابو مالك أسئلة، أو اسأله عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        : `<div class="st-empty">اختبار هذا الدرس قيد الإعداد ⏳</div>`;
     } else if (tab === "explain") {
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
@@ -8278,11 +7810,10 @@
             return `<h3 class="st-sec-h">${heads[Math.min(i, heads.length - 1)]}</h3><p>${esc(t)}</p>`;
           }).join("")}
           ${lessonModel(l) ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب النموذج لتدويره ثلاثي الأبعاد</div>` : ""}
-        </div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        </div>`;
       } else {
-        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}${l.page ? " • صفحة " + l.page + " في الكتاب" : ""}</span>
-          <p style="margin-top:8px">شرح هذا الدرس جاهز الآن بالذكاء الاصطناعي من صفحة كتابه نفسها 🤖 اضغط زر الشرح أسفله، واسأل عن أي نقطة، واطلب حل تمارينه خطوة بخطوة.</p></div>`
-          + aiPanelHtml(lessonAiCtx(subject, l));
+        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}</span>
+          <p style="margin-top:8px">هذا الدرس قيد الإعداد، وسيُضاف شرحه قريباً بإذن الله ⏳</p></div>`;
       }
     } else if (tab === "questions") {
       content = lqs.length ? `<div class="st-panel"><span class="st-badge">أسئلة خاصة بدرس: ${esc(l.title)}</span>
@@ -8292,7 +7823,7 @@
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
         }).join("")}</div>`
-        : `<div class="st-panel"><p style="margin:0 0 8px">أسئلة هذا الدرس عند ابو مالك: اسأله «اعطني أسئلة على هذا الدرس مع الحل» أو اسأل عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        : `<div class="st-empty">أسئلة هذا الدرس قيد الإعداد ⏳<br>تدرّب الآن بأسئلة المادة كاملة من الزر أسفل الصفحة.</div>`;
     } else if (tab === "solutions") {
       const exBook = BOOK_PAGES[subject.id];
       let exPages = "";
@@ -8309,35 +7840,26 @@
           <p style="margin:0;font-size:14px;line-height:1.9">${esc(l.example.q)}</p>
           <div id="stSteps" class="hidden"><ol>${l.example.steps.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ol>
           <p style="margin:0;font-weight:800;color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</p></div>
-          <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button>
-          <button class="btn-primary" id="stAiExercise" style="margin-top:10px;margin-inline-start:8px">🤖 اشرح هذا التمرين بأسلوب آخر</button></div>`
-        : `<div class="st-panel"><p style="margin:0">تمارين هذا الدرس من صفحات كتابه أعلاه، واضغط «✏️ اشرح حل التمارين» أسفله ليحلها لك ابو مالك خطوة بخطوة 🤖</p></div>`)
-        + aiPanelHtml(lessonAiCtx(subject, l));
+          <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button></div>`
+        : `<div class="st-empty">تمارين هذا الدرس قيد الإعداد ⏳</div>`);
     } else {
       const sum = lessonSummary(l);
       content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص درس: ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
         </div>`
-        : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند ابو مالك: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        : `<div class="st-empty">تلخيص هذا الدرس قيد الإعداد ⏳</div>`;
     }
-    stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
-    saveResume(subject.id, { lessonId: l.id, lessonTitle: l.title, unit: l.unit || null, tab: tab, page: pageIdx });
     rootEl.innerHTML = `<div class="st-wrap">${header(l.title)}
       ${subject.id === "english" ? `<div class="st-trans-hint">🔤 حدّد أي كلمة إنجليزية في الدرس (اضغط مطولاً عليها) لتظهر ترجمتها وخيارات حفظها ونسخها.</div>` : ""}
       <div class="st-tabs">${tabs.map(function (t) {
         return `<button class="st-tab${tab === t[0] ? " active" : ""}" data-tab="${t[0]}">${t[1]}</button>`;
       }).join("")}</div>
       ${content}
-      <button class="st-item" id="stLessonHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 عندك واجب في هذا الدرس؟</b><span>📷 صوّر السؤال أو اختر صورته، ووكيل حلول الواجب يشرحه خطوة بخطوة (${esc(subject.name)} • ${esc(l.title)})</span></button>
       ${navHtml("B")}
       <button class="btn-primary st-full-btn" id="stLessonTrain">🎯 تدرّب بأسئلة ${esc(subject.name)} كاملة</button>
     </div>`;
     bindBack(function () { renderSubject(subject.id); });
-    rootEl.querySelector("#stLessonHomework").onclick = function () {
-      renderHomework({ subjectId: subject.id, lessonTitle: l.title,
-        back: function () { renderLesson(subject, l.id, tab, pageIdx); } });
-    };
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
     });
@@ -8390,12 +7912,6 @@
         saveProgress(pr);
       };
     });
-    bindAiPanels();
-    const aiExBtn = rootEl.querySelector("#stAiExercise");
-    if (aiExBtn) aiExBtn.onclick = function () {
-      const panelBtn = rootEl.querySelector("[data-ai-exercise]");
-      if (panelBtn) { panelBtn.scrollIntoView({ behavior: "smooth" }); panelBtn.click(); }
-    };
     rootEl.querySelector("#stLessonTrain").onclick = function () { renderQuiz("train", subject.id); };
     const lt = rootEl.querySelector("#stLessonTest");
     if (lt) lt.onclick = function () {
@@ -8469,7 +7985,6 @@
 
   function renderMinisterial() {
     cleanup();
-    stNavSave({ screen: "ministerial" });
     rootEl.innerHTML = `<div class="st-wrap">${header("🏛️ الاختبارات الوزارية السابقة")}
       <div class="st-panel"><span class="st-badge">ثالث ثانوي علمي فقط</span>
       <p style="margin:6px 0 0">نماذج اختبارات الوزارة للسنوات السابقة من مصادرها، تفتح في صفحة جديدة وتحتاج نت. تدرّب عليها كأنك في قاعة الامتحان ⏱️</p></div>
@@ -8482,7 +7997,6 @@
 
   function renderQuiz(mode, subjectId) {
     cleanup();
-    stNavSave({ screen: "quiz", quizMode: mode, subjectId: subjectId || null });
     let pool = QUESTIONS.filter(function (q) { return !subjectId || q.s === subjectId; });
     pool = shuffle(pool);
     if (mode === "exam") pool = pool.slice(0, 10);
@@ -8564,7 +8078,6 @@
 
   function renderMistakes() {
     cleanup();
-    stNavSave({ screen: "mistakes" });
     const p = loadProgress();
     const list = p.mistakes || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("🧩 مراجعة أخطائي")}
@@ -8591,7 +8104,6 @@
 
   function renderTimer() {
     cleanup();
-    stNavSave({ screen: "timer" });
     let total = 25 * 60, left = total, running = false;
     rootEl.innerHTML = `<div class="st-wrap">${header("🍅 مؤقّت مذاكرة")}
       <div class="st-panel" style="text-align:center">
@@ -8635,7 +8147,6 @@
   /* ===== مواد مرفوعة إلى Cloudinary (الرابط فقط يُحفظ محلياً) ===== */
   function renderMaterials() {
     cleanup();
-    stNavSave({ screen: "materials" });
     const p = loadProgress();
     const mats = p.materials || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("☁️ موادّي المرفوعة")}
@@ -8695,40 +8206,8 @@
     };
   }
 
-  function stRestore() {
-    // من الرابط أولاً ثم آخر مكان محفوظ
-    const parts = (window.location.hash || "").replace(/^#\//, "").split("/").map(function (x) { try { return decodeURIComponent(x); } catch (_) { return x; } });
-    const saved = stNavRead();
-    stNav = saved || {};
-    stRestoring = true;
-    try {
-      if (parts[0] === "study" && parts[1] === "lesson" && parts[2] && parts[3]) {
-        const subj = SUBJECTS.find(function (x) { return x.id === parts[2]; });
-        if (subj) { renderLesson(subj, parts[3], parts[4] || saved.tab || "book", parseInt(parts[5], 10) || saved.page || 0); stRestoreScroll(); return; }
-      }
-      if (parts[0] === "study" && parts[1] === "book" && parts[2]) {
-        renderBook(parts[2], parseInt(parts[3], 10) || saved.page || 1); stRestoreScroll(); return;
-      }
-      if (parts[0] === "study" && parts[1] === "subject" && parts[2]) {
-        renderSubject(parts[2]); stRestoreScroll(); return;
-      }
-      if (saved.screen === "lesson" && saved.subjectId && saved.lessonId) {
-        const subj = SUBJECTS.find(function (x) { return x.id === saved.subjectId; });
-        if (subj) { renderLesson(subj, saved.lessonId, saved.tab || "book", saved.page || 0); stRestoreScroll(); return; }
-      }
-      if (saved.screen === "book" && saved.bookKey) { renderBook(saved.bookKey, saved.page || 1); stRestoreScroll(); return; }
-      if (saved.screen === "subject" && saved.subjectId) { renderSubject(saved.subjectId); stRestoreScroll(); return; }
-      if (saved.screen === "ministerial") { renderMinisterial(); stRestoreScroll(); return; }
-      if (saved.screen === "mistakes") { renderMistakes(); stRestoreScroll(); return; }
-      if (saved.screen === "timer") { renderTimer(); stRestoreScroll(); return; }
-      if (saved.screen === "materials") { renderMaterials(); stRestoreScroll(); return; }
-      if (saved.screen === "quiz") { renderQuiz(saved.quizMode || "train", saved.subjectId || undefined); return; }
-    } catch (_) {}
-    stRestoring = false;
-    renderHome();
-  }
   window.StudyPro = {
-    render: function (el, ctx) { rootEl = el; ctxRef = ctx; stRestore(); },
+    render: function (el, ctx) { rootEl = el; ctxRef = ctx; renderHome(); },
     cleanup: cleanup
   };
 })();
