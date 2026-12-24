@@ -5338,28 +5338,6 @@
   });
 
   // أسئلة أصلية للتدريب والامتحان: {s:المادة, q, options, answer:رقم, why}
-  // كتب ثالث ثانوي علمي من مصدر يمني (ymsst.com) — روابط خارجية لصفحة الكتاب نفسها، لا نستضيف الكتاب
-  const BOOKS = {
-    math: { label: "كتاب الرياضيات (علمي)", id: "1HcFGZTsVPNlZV_QtTM8b2Sd4M2iBZenn", off: 1,
-      extra: [["📕 كتاب التمارين", "1d8KDENMHd6TRtNDvktlX25Mapc5a9i9v"], ["📗 الراشد في الجبر والهندسة (مساعد)", "1pz00X3UJzCr6umXPsZ9arf4rzgLF9yAM"]] },
-    physics: { label: "كتاب الفيزياء", id: "1T8vzkIrtCT3yloHi6yciK0EAy90HeY15", off: 1,
-      extra: [["🧪 الأنشطة والتجارب العملية", "1bZyccXhVL176y8UWaM4ajK06V1ZMyT3C"]] },
-    chemistry: { label: "كتاب الكيمياء", id: "1Zty-vX9o9eTcdh0lZ3B76b0JzQ7eDD-L", off: 1,
-      extra: [["🧪 الأنشطة والتجارب العملية", "1PJ_9w9n6VmEsX2f0655lk52ga0V2CxEg"]] },
-    biology: { label: "كتاب الأحياء", id: "196Tsp58rJ5AGzSFR4QcVti9vL3xf1i97", off: 1,
-      extra: [["🧪 الأنشطة والتجارب العملية", "1BoSL9H2evjBzwRmtGVbNCw_w_xHU2Buc"]] },
-    arabic: { label: "كتاب النحو والصرف", id: "1uuU94F7OogBIDL972J44mXjkxfAj3RfH", off: 1,
-      extra: [["📕 الأدب والنصوص والنقد", "1jjras-Lv_RyAAx-C2puP2CdM-f6z0EzF"]] },
-    english: { label: "English Pupil's Book 6", id: "1olH9-PzvErRNStPzRrC5aHwT2mm4OVOp", off: 2,
-      extra: [["✏️ English Workbook 6 (التمارين)", "11STb_-hvPm1AA1J50ZfeMJUIEUpya0gu"]] },
-    quran: { label: "كتاب القرآن الكريم وعلومه", id: "1PPBD7IhpocFJBvImfpmvaU5OhcvJuruk", off: 1,
-      extra: [["📕 الإيمان", "1o06z-89Ggb5_XM5GWq4ZkWfPhrhaaCcz"], ["📗 السيرة النبوية", "1cNKWU1h0aPcWzc-Qz8PGELuqFP3vAqXW"], ["📘 الحديث والفقه", "1p9X1XeKYc0IU5IODtgoP0_GhOmR6LPaq"]] }
-  };
-  function bookUrl(subjectId, page) {
-    const b = BOOKS[subjectId];
-    if (!b) return null;
-    return "https://drive.google.com/file/d/" + b.id + "/view" + (page ? "#page=" + (page + b.off) : "");
-  }
   // الاختبارات الوزارية السابقة (نماذج الوزارة) — روابط لمصادرها، ثالث ثانوي علمي
   const MINISTERIAL = [
     ["📐 الرياضيات — الجبر والهندسة", "https://www.yemenbooks.com/2023/09/Exams-Forms-Mathematics-AlgebraAndGeometry-Scientific-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2020-2021، 2021-2022، 2023-2024، 2024-2025"],
@@ -7128,6 +7106,16 @@
       .st-nav-btn:disabled{opacity:.45;cursor:default;border-color:var(--color-border)}
       .st-sum{margin:0;padding:0 18px 0 0;font-size:14px;line-height:2}
       .st-lq{margin-bottom:16px}
+      .st-book{background:var(--color-surface);border:1px solid var(--color-border);border-radius:6px 16px 16px 6px;padding:22px 18px;box-shadow:var(--shadow-md);border-right:6px solid var(--color-brand-primary);min-height:340px}
+      .st-book-head{text-align:center;border-bottom:2px solid var(--color-border);padding-bottom:10px;margin-bottom:12px}
+      .st-book-head .unit{font-size:12px;color:var(--color-text-muted);font-weight:700}
+      .st-book-head h2{margin:4px 0;font-size:20px;color:var(--color-brand-primary)}
+      .st-book p{font-size:15px;line-height:2.1;margin:0 0 10px}
+      .st-book-foot{text-align:center;font-size:12px;color:var(--color-text-muted);border-top:1px solid var(--color-border);padding-top:8px;margin-top:14px}
+      .st-page-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+      .st-page-nav button{padding:12px;border-radius:12px;border:1.5px solid var(--color-brand-primary);background:var(--color-surface);font-family:inherit;font-weight:800;cursor:pointer;color:var(--color-brand-primary)}
+      .st-page-nav button.next{background:var(--color-brand-primary);color:#fff}
+      .st-page-nav button:disabled{opacity:.4}
       .st-input{width:100%;padding:12px 14px;border-radius:12px;border:1.5px solid var(--color-border);background:var(--color-surface-muted);font-family:inherit;font-size:14px;color:var(--color-text);margin-bottom:8px}
     `;
     document.head.appendChild(style);
@@ -7363,7 +7351,6 @@
     rootEl.innerHTML = `<div class="st-wrap">${header(s.icon + " " + s.name)}
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
       <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس مكتملة المحتوى والباقي قيد الإعداد تباعاً</p></div>
-      ${BOOKS[s.id] ? `<a class="st-item" href="${bookUrl(s.id)}" target="_blank" rel="noopener" style="text-decoration:none"><b>📕 ${esc(BOOKS[s.id].label)} — الكتاب كاملاً</b><span>يفتح الكتاب نفسه من مصدره (يحتاج نت)</span></a>` : ""}
       ${s.units.map(function (u, ui) {
         return `<h3 style="margin:8px 0 0;font-size:15px">📖 ${esc(u.title)}</h3>
         <button class="btn-secondary" data-unit-test="${ui}" style="margin:4px 0">⏱️ اختبار الوحدة</button>
@@ -7465,9 +7452,48 @@
     return out.slice(0, 7);
   }
 
-  function renderLesson(subject, lessonId, tab) {
+
+  // النموذج ثلاثي الأبعاد للأشكال فقط: دروس الأشكال والمجسمات والمتجهات
+  function lessonModel(l) {
+    if (l.model) return l.model;
+    const t = l.title || "";
+    if (/مخروط/.test(t)) return "cone";
+    if (/كرة|كروي/.test(t)) return "sphere";
+    if (/هرم/.test(t)) return "pyramid";
+    if (/مكعب|منشور|مجسم/.test(t)) return "cube";
+    if (/جزيء|ذرة|رابط/.test(t)) return "molecule";
+    if (/بندول/.test(t)) return "pendulum";
+    if (/هندسة|متجه|إحداثي|فراغ|مستوى|مستقيم|زاوية|قطع|دائرة|مثلث/.test(t)) return "axes";
+    return null;
+  }
+  // صفحات الدرس داخل الموقع نفسه على هيئة صفحات كتاب
+  function lessonPages(subject, l, idx) {
+    const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
+    const pages = [];
+    if (l.body && l.body.length) {
+      l.body.forEach(function (t, i) {
+        pages.push({ head: heads[Math.min(i, heads.length - 1)], html: "<p>" + esc(t) + "</p>" });
+      });
+    } else {
+      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". شرحه قيد الإعداد وسيُضاف هنا قريباً بإذن الله ⏳</p>" });
+    }
+    const m = lessonModel(l);
+    if (m) pages.push({ head: "الشكل ثلاثي الأبعاد", model: m,
+      html: "<p>هذا شكل الدرس مجسّماً: اسحبه بإصبعك لتدويره ورؤيته من كل الجهات 👆</p>" });
+    if (l.example) pages.push({ head: "تمرين الدرس وحلّه",
+      html: "<p><b>التمرين:</b> " + esc(l.example.q) + "</p><ol class=\"st-sum\">" +
+        l.example.steps.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") +
+        "</ol><p><b style=\"color:var(--color-brand-primary)\">الإجابة: " + esc(l.example.answer) + "</b></p>" });
+    const sum = lessonSummary(l);
+    if (sum.length) pages.push({ head: "خلاصة الدرس",
+      html: "<ul class=\"st-sum\">" + sum.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" });
+    return pages;
+  }
+
+  function renderLesson(subject, lessonId, tab, pageIdx) {
     cleanup();
-    tab = tab || "explain";
+    tab = tab || "book";
+    pageIdx = pageIdx || 0;
     const idx = subject.lessons.findIndex(function (x) { return x.id === lessonId; });
     const l = subject.lessons[idx];
     if (!l) return renderSubject(subject.id);
@@ -7494,15 +7520,23 @@
     }
     let content = "";
     if (tab === "book") {
-      const bk = BOOKS[subject.id];
-      content = bk ? `<div class="st-panel"><span class="st-badge">📕 ${esc(bk.label)}${l.page ? " • صفحة " + l.page : ""}</span>
-        <p style="margin-top:8px">هذا هو الدرس نفسه من الكتاب نفسه: اضغط الزر فيفتح الكتاب من مصدره عند صفحة هذا الدرس${l.page ? " (صفحة " + l.page + ")" : ""}. يحتاج اتصالاً بالنت، ولا يُحفظ مع العمل بغير نت.</p>
-        <a class="btn-primary" href="${bookUrl(subject.id, l.page)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">📖 افتح صفحة الدرس في الكتاب</a>
-        <div class="st-row" style="margin-top:10px;flex-wrap:wrap">
-          <a class="btn-secondary" href="${bookUrl(subject.id)}" target="_blank" rel="noopener" style="text-decoration:none">📕 الكتاب كاملاً</a>
-          ${(bk.extra || []).map(function (e) { return `<a class="btn-secondary" href="https://drive.google.com/file/d/${e[1]}/view" target="_blank" rel="noopener" style="text-decoration:none">${esc(e[0])}</a>`; }).join("")}
-        </div></div>`
-        : `<div class="st-empty">رابط كتاب هذه المادة قيد الإعداد ⏳</div>`;
+      const pages = lessonPages(subject, l, idx);
+      pageIdx = Math.max(0, Math.min(pageIdx, pages.length - 1));
+      const pg = pages[pageIdx];
+      content = `<div class="st-book">
+          <div class="st-book-head"><div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div>
+          <h2>${esc(l.title)}</h2>
+          <span class="st-badge">📕 كتاب ${esc(subject.name)} — ثالث ثانوي علمي${l.page ? " • يبدأ صفحة " + l.page + " في الكتاب" : ""}</span></div>
+          <h3 class="st-sec-h">${esc(pg.head)}</h3>
+          ${pg.html}
+          ${pg.model ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب الشكل لتدويره ثلاثي الأبعاد</div>` : ""}
+          <div class="st-book-foot">— صفحة ${pageIdx + 1} من ${pages.length} —</div>
+        </div>
+        <div class="st-page-nav">
+          <button id="stPrevPage" ${pageIdx === 0 ? "disabled" : ""}>➡️ الصفحة السابقة</button>
+          <span class="st-badge">${pageIdx + 1} / ${pages.length}</span>
+          <button class="next" id="stNextPage" ${pageIdx >= pages.length - 1 ? "disabled" : ""}>الصفحة التالية ⬅️</button>
+        </div>`;
     } else if (tab === "test") {
       content = lqs.length ? `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
         <p style="margin-top:8px">${lqs.length} أسئلة في ${Math.max(2, lqs.length)} دقائق، والنتيجة في النهاية دون تصحيح فوري، كالامتحان الحقيقي.</p>
@@ -7515,7 +7549,7 @@
           ${l.body.map(function (t, i) {
             return `<h3 class="st-sec-h">${heads[Math.min(i, heads.length - 1)]}</h3><p>${esc(t)}</p>`;
           }).join("")}
-          ${l.model ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب النموذج لتدويره ثلاثي الأبعاد</div>` : ""}
+          ${lessonModel(l) ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب النموذج لتدويره ثلاثي الأبعاد</div>` : ""}
         </div>`;
       } else {
         content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}</span>
@@ -7559,6 +7593,9 @@
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
     });
+    const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
+    if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
+    if (np) np.onclick = function () { renderLesson(subject, l.id, "book", pageIdx + 1); window.scrollTo(0, 0); };
     ["T","B"].forEach(function (pos) {
       const pv = rootEl.querySelector("#stPrevLesson" + pos);
       const nx = rootEl.querySelector("#stNextLesson" + pos);
@@ -7566,7 +7603,7 @@
       if (nx && next) nx.onclick = function () { renderLesson(subject, next.id, tab); window.scrollTo(0, 0); };
     });
     if (subject.id === "english") bindWordTranslation();
-    if (tab === "explain" && l.model) mountModel(rootEl.querySelector("#stModel"), l.model);
+    if ((tab === "explain" || tab === "book") && lessonModel(l)) mountModel(rootEl.querySelector("#stModel"), lessonModel(l));
     const show = rootEl.querySelector("#stShowSteps");
     if (show) show.onclick = function () {
       const box = rootEl.querySelector("#stSteps");
