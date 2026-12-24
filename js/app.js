@@ -72,7 +72,12 @@
   function showAuthMessage(msg, isSuccess) {
     const el = $("#authError");
     if (!el) return;
-    if (!msg) { el.classList.add("hidden"); return; }
+    if (!msg) {
+      // لا تمسح رسالة خطأ ظهرت للتو (مثلاً عند وصول حدث جلسة متأخر)
+      if (el._shownAt && Date.now() - el._shownAt < 4000 && el.textContent) return;
+      el.classList.add("hidden"); return;
+    }
+    el._shownAt = Date.now();
     el.textContent = msg;
     el.classList.remove("hidden");
     el.style.background = isSuccess ? "#d1fae5" : "#fee2e2";
@@ -611,28 +616,45 @@
     return m;
   }
 
+  // حالة تحميل واضحة على زر الدخول/التسجيل حتى لا يبدو صامتاً
+  function setBtnLoading(btn, loadingText) {
+    if (!btn) return function () {};
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = loadingText;
+    return function () { btn.disabled = false; btn.innerHTML = original; };
+  }
+  // مهلة قصوى لطلبات الدخول: عند انقطاع النت تظهر رسالة بدل انتظار لا نهائي
+  function withAuthTimeout(promise) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("network timeout")); }, 20000);
+      })
+    ]);
+  }
+
   const loginForm = $("#loginForm");
   if (loginForm) {
     loginForm.onsubmit = async function (e) {
       e.preventDefault();
       showAuthMessage("");
-      const btn = $("#loginBtn");
-      btn.disabled = true;
+      const done = setBtnLoading($("#loginBtn"), "جارٍ تسجيل الدخول… ⏳");
       const email = $("#emailInput").value.trim();
       const password = $("#passwordInput").value;
 
       try {
-        const res = await sb.auth.signInWithPassword({ email, password });
+        const res = await withAuthTimeout(sb.auth.signInWithPassword({ email, password }));
         if (res.error) throw res.error;
         state.user = res.data.user;
         const ok = await loadProfile();
-        if (!ok) return;
+        if (!ok) { showAuthMessage("تم الدخول لكن تعذر تحميل ملفك. أعد تحميل الصفحة وحاول من جديد."); return; }
         await enterApp();
         registerDevice();
       } catch (err) {
         showAuthMessage("فشل تسجيل الدخول: " + authErrorAr(err));
       } finally {
-        btn.disabled = false;
+        done();
       }
     };
   }
@@ -642,8 +664,7 @@
     signupForm.onsubmit = async function (e) {
       e.preventDefault();
       showAuthMessage("");
-      const btn = $("#signupBtn");
-      btn.disabled = true;
+      const done = setBtnLoading($("#signupBtn"), "جارٍ إنشاء الحساب… ⏳");
 
       const displayName = $("#signupName").value.trim();
       const email = $("#signupEmail").value.trim();
@@ -654,10 +675,10 @@
         if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
         if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
-        const res = await sb.auth.signUp({
+        const res = await withAuthTimeout(sb.auth.signUp({
           email, password,
           options: { data: { display_name: displayName } }
-        });
+        }));
         if (res.error) throw res.error;
 
         let session = res.data.session, user = res.data.user;
@@ -666,7 +687,7 @@
         }
 
         if (!session) {
-          const loginRes = await sb.auth.signInWithPassword({ email, password });
+          const loginRes = await withAuthTimeout(sb.auth.signInWithPassword({ email, password }));
           if (loginRes.error) throw new Error("تم إنشاء الحساب، لكن الدخول التلقائي فشل: " + loginRes.error.message);
           session = loginRes.data.session;
           user = loginRes.data.user;
@@ -676,7 +697,7 @@
 
         state.user = user;
         const ok = await loadProfile();
-        if (!ok) return;
+        if (!ok) { showAuthMessage("تم إنشاء الحساب لكن تعذر تحميل ملفك. أعد تحميل الصفحة وسجل الدخول."); return; }
 
         toast("تم إنشاء الحساب والدخول بنجاح 🎉");
         await enterApp();
@@ -684,7 +705,7 @@
       } catch (err) {
         showAuthMessage("فشل إنشاء الحساب: " + authErrorAr(err));
       } finally {
-        btn.disabled = false;
+        done();
       }
     };
   }
@@ -694,18 +715,17 @@
     forgotForm.onsubmit = async function (e) {
       e.preventDefault();
       showAuthMessage("");
-      const btn = $("#forgotBtn");
-      btn.disabled = true;
+      const done = setBtnLoading($("#forgotBtn"), "جارٍ الإرسال… ⏳");
       const email = $("#forgotEmail").value.trim();
 
       try {
-        const res = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
+        const res = await withAuthTimeout(sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname }));
         if (res.error) throw res.error;
         showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
       } catch (err) {
         showAuthMessage("خطأ: " + authErrorAr(err));
       } finally {
-        btn.disabled = false;
+        done();
       }
     };
   }
@@ -715,8 +735,7 @@
     resetForm.onsubmit = async function (e) {
       e.preventDefault();
       showAuthMessage("");
-      const btn = $("#resetBtn");
-      btn.disabled = true;
+      const done = setBtnLoading($("#resetBtn"), "جارٍ الحفظ… ⏳");
       const password = $("#resetPassword").value;
       const confirm = $("#resetConfirm").value;
 
@@ -724,7 +743,7 @@
         if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
         if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
-        const res = await sb.auth.updateUser({ password });
+        const res = await withAuthTimeout(sb.auth.updateUser({ password }));
         if (res.error) throw res.error;
 
         state.recoveryMode = false;
@@ -737,7 +756,7 @@
       } catch (err) {
         showAuthMessage("فشل تغيير كلمة المرور: " + (err.message || err) + " — قد يكون رابط الاستعادة منتهياً، اطلب رابطاً جديداً من «نسيت كلمة المرور؟»");
       } finally {
-        btn.disabled = false;
+        done();
       }
     };
   }
