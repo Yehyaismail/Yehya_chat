@@ -87,6 +87,16 @@
       { id: "e2", title: "Past Tenses",
         body: ["Past simple لحدث انتهى بوقت محدد: I visited Cairo in 2020. Present perfect لحدث له أثر حاضر: I have visited Cairo."] },
       { id: "e3", title: "Passive Voice" }
+    ]},
+    { id: "quran", name: "القرآن والإسلامية", icon: "🕌", lessons: [
+      { id: "q1", title: "أحكام التجويد: النون الساكنة والتنوين",
+        body: ["للنون الساكنة والتنوين أربعة أحكام: الإظهار عند حروف الحلق، والإدغام عند حروف (يرملون)، والإقلاب عند الباء، والإخفاء عند بقية الحروف."],
+        example: { q: "ما حكم النون في «مِن بَعدِ»؟",
+          steps: ["جاء بعد النون الساكنة حرف الباء", "حكم النون عند الباء هو الإقلاب", "تُقلب النون ميماً مخفاة بغنة"], answer: "إقلاب" } },
+      { id: "q2", title: "السيرة النبوية: دروس وعبر",
+        body: ["في سيرة النبي ﷺ دروس في الصبر والثبات وحسن الخلق والتخطيط، نستلهمها في حياتنا ودراستنا."] },
+      { id: "q3", title: "الفقه: أحكام الصلاة والصيام" },
+      { id: "q4", title: "التفسير: سورة الكهف" }
     ]}
   ];
 
@@ -115,7 +125,11 @@
     { s:"english", q:"She ___ English very well.", options:["speak","speaks","speaking","spoken"], answer:1, why:"مع She نضيف s للفعل" },
     { s:"english", q:"I have lived here ___ 2020.", options:["for","since","from","at"], answer:1, why:"since مع نقطة بداية زمنية" },
     { s:"english", q:"The book ___ by the student yesterday.", options:["read","was read","reads","reading"], answer:1, why:"مبني للمجهول في الماضي: was + التصريف الثالث" },
-    { s:"english", q:"If it rains, we ___ at home.", options:["stay","would stay","will stay","stayed"], answer:2, why:"شرط حقيقي: If + مضارع، will + فعل" }
+    { s:"english", q:"If it rains, we ___ at home.", options:["stay","would stay","will stay","stayed"], answer:2, why:"شرط حقيقي: If + مضارع، will + فعل" },
+    { s:"quran", q:"حكم النون الساكنة إذا جاء بعدها حرف الباء:", options:["إظهار","إدغام","إقلاب","إخفاء"], answer:2, why:"عند الباء يكون الحكم إقلاباً" },
+    { s:"quran", q:"عدد أركان الإسلام:", options:["ثلاثة","أربعة","خمسة","ستة"], answer:2, why:"الشهادتان والصلاة والزكاة والصوم والحج" },
+    { s:"quran", q:"أول سورة نزلت من القرآن:", options:["الفاتحة","العلق","المدثر","البقرة"], answer:1, why:"أول ما نزل: اقرأ باسم ربك من سورة العلق" },
+    { s:"quran", q:"حروف الإظهار الحلقي:", options:["يرملون","ء هـ ع ح غ خ","ب","ت ث د"], answer:1, why:"حروف الحلق الستة" }
   ];
 
   /* ===================== الأنماط (بنفس هوية الموقع) ===================== */
