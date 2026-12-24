@@ -9,3 +9,6 @@ README.md
 wrangler.toml
 .gitignore
 worker.js
+api
+vercel.json
+.vercelignore

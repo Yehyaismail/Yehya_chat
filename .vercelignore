@@ -1,0 +1,10 @@
+.github
+scripts
+supabase
+backups
+node_modules
+README.md
+.assetsignore
+wrangler.toml
+worker.js
+_headers
