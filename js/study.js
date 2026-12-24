@@ -359,8 +359,8 @@
     rootEl.innerHTML = `<div class="st-wrap">
       <div class="st-head"><h2>📚 دراستي</h2>
         <button class="btn-secondary" id="stHome">← الرئيسية</button></div>
-      <div class="st-hero"><h3>مناهج الثانوية بين يديك</h3>
-        <p>دروس تفاعلية بنماذج ثلاثية الأبعاد، حلول تمارين خطوة بخطوة، تدريب وامتحانات بتصحيح فوري.</p></div>
+      <div class="st-hero"><h3>مناهج ثالث ثانوي بين يديك</h3>
+        <p>دروس تفاعلية بنماذج ثلاثية الأبعاد، حلول تمارين خطوة بخطوة، تدريب وامتحانات وزارية بتصحيح فوري. بالتوفيق في سنة التخرج 🌟</p></div>
       <div class="st-stats">
         <div class="st-stat"><b>${p.streak || 0} 🔥</b><span>أيام متتالية</span></div>
         <div class="st-stat"><b>${answered}</b><span>سؤال أجبته</span></div>
