@@ -5342,6 +5342,7 @@
   // الكتب الإلكترونية: صفحات الكتاب الحقيقية مصوّرة ومحفوظة في Cloudinary
   // offset: الفرق بين رقم صفحة PDF ورقم الصفحة المطبوع في الكتاب
   const BOOK_PAGES = {
+    chemistry: { folder: "chemistry", pages: 186, offset: 1, title: "كتاب الكيمياء", icon: "🧪" },
     math: { folder: "math", pages: 258, offset: 1, title: "كتاب الرياضيات", icon: "📐" },
     physics: { folder: "physics", pages: 218, offset: 1, title: "كتاب الفيزياء", icon: "⚛️" }
   };
