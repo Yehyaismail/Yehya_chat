@@ -5350,12 +5350,33 @@
     math: { folder: "math", pages: 258, offset: 1, title: "كتاب الرياضيات", icon: "📐" },
     physics: { folder: "physics", pages: 218, offset: 1, title: "كتاب الفيزياء", icon: "⚛️" }
   };
-  const EXTRA_BOOKS = [];
+  const EXTRA_BOOKS = [
+    { folder: "iman", pages: 82, offset: 1, title: "كتاب الإيمان", icon: "🌙" },
+    { folder: "adab", pages: 218, offset: 1, title: "كتاب الأدب والنصوص والنقد", icon: "📚" },
+    { folder: "english-workbook", pages: 120, offset: 2, title: "كتاب تمارين الإنجليزية Workbook 6", icon: "✏️" },];
   function bookPageUrl(book, pdfPage) {
     return "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + book.folder +
       "/p" + String(pdfPage).padStart(3, "0") + ".jpg";
   }
-  function bookReaderHtml(book, cur, headHtml) {
+
+  function figureModel(folder, lessonTitle) {
+    const t = lessonTitle || "";
+    if (/قطبية|مركب/.test(t)) return "complex";
+    if (/تصادم|كمية التحرك|مقذوف/.test(t)) return "collision";
+    if (/مخروط/.test(t)) return "cone";
+    if (/كرة|كروي|خلية/.test(t)) return "sphere";
+    if (/هرم/.test(t)) return "pyramid";
+    if (/مكعب|منشور|مجسم|Shapes/.test(t)) return "cube";
+    if (/جزيء|ذرة|رابط|عنصر|كيمياء/.test(t)) return "molecule";
+    if (/بندول/.test(t)) return "pendulum";
+    if (folder === "math" || folder === "math-exercises") return "complex";
+    if (folder === "physics" || folder === "physics-activities") return "collision";
+    if (folder === "chemistry" || folder === "chemistry-activities") return "molecule";
+    if (folder === "biology" || folder === "biology-activities") return "sphere";
+    if (folder === "english" || folder === "english-workbook") return "cube";
+    return "axes";
+  }
+  function bookReaderHtml(book, cur, headHtml, modelKind) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
     return `<div class="st-book">
@@ -5363,6 +5384,9 @@
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
         <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
         ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
+        <button class="btn-primary" id="stFig3d" style="width:100%;margin-top:10px">🧊 ثلاثي الأبعاد — المس شكل الصفحة أو اضغط هنا</button>
+        <div id="stFigPanel" class="hidden"><canvas class="st-canvas" id="stFigCanvas"></canvas>
+        <div class="st-hint">👆 اسحب لتدوير الشكل ثلاثي الأبعاد • عجلة الفأرة أو نقرتان للتكبير</div></div>
         <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
       </div>
       <div class="st-page-nav">
@@ -5377,7 +5401,7 @@
         <button id="stGoPageBtn">اذهب</button>
       </div>`;
   }
-  function bindBookReader(book, cur, goFn) {
+  function bindBookReader(book, cur, goFn, modelKind) {
     const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
     if (pp) pp.onclick = function () { goFn(cur - 1); window.scrollTo(0, 0); };
     if (np) np.onclick = function () { goFn(cur + 1); window.scrollTo(0, 0); };
@@ -5387,6 +5411,16 @@
       const on = w.classList.toggle("zoomed");
       z.textContent = on ? "🔎 تصغير الصفحة" : "🔍 تكبير الصفحة";
     };
+    const figBtn = rootEl.querySelector("#stFig3d");
+    function toggleFig() {
+      const panel = rootEl.querySelector("#stFigPanel");
+      const nowHidden = panel.classList.toggle("hidden");
+      figBtn.textContent = nowHidden ? "🧊 ثلاثي الأبعاد — المس شكل الصفحة أو اضغط هنا" : "🙈 إخفاء الشكل ثلاثي الأبعاد";
+      if (!nowHidden) mountModel(rootEl.querySelector("#stFigCanvas"), modelKind || figureModel(book.folder, ""));
+    }
+    if (figBtn) figBtn.onclick = toggleFig;
+    const pageImg = rootEl.querySelector("#stPageImg");
+    if (pageImg) pageImg.onclick = toggleFig;
     const gb = rootEl.querySelector("#stGoPageBtn");
     if (gb) gb.onclick = function () {
       const v = parseInt(rootEl.querySelector("#stGoPage").value, 10);
@@ -5402,7 +5436,7 @@
       ${bookReaderHtml(book, cur, `<div class="unit">الكتاب الإلكتروني كاملاً — قلّب صفحاته هنا</div><h2>${esc(book.title)}</h2>`)}
     </div>`;
     bindBack(renderHome);
-    bindBookReader(book, cur, function (n) { renderBook(bookKey, n); });
+    bindBookReader(book, cur, function (n) { renderBook(bookKey, n); }, figureModel(book.folder, ""));
   }
 
   const MINISTERIAL = [
@@ -7282,6 +7316,42 @@
           prev = idx;
         }
       }
+    } else if (kind === "complex") {
+      const o = add([0,0,0]);
+      const x1 = add([1.5,0,0]), x2 = add([-1.5,0,0]), y1 = add([0,1.5,0]), y2 = add([0,-1.5,0]);
+      edges.push([x2,x1],[y2,y1]);
+      let prev = null;
+      for (let i = 0; i <= 36; i++) {
+        const a = (i/36)*Math.PI*2;
+        const idx = add([1.15*Math.cos(a), 1.15*Math.sin(a), 0]);
+        if (prev !== null) edges.push([prev, idx]);
+        prev = idx;
+      }
+      const th = 0.9, px = 1.15*Math.cos(th), py = 1.15*Math.sin(th);
+      const p = add([px,py,0]), fx = add([px,0,0]), fy = add([0,py,0]);
+      edges.push([o,p],[p,fx],[p,fy]);
+      prev = null;
+      for (let i = 0; i <= 12; i++) {
+        const a = (i/12)*th;
+        const idx = add([0.45*Math.cos(a), 0.45*Math.sin(a), 0]);
+        if (prev !== null) edges.push([prev, idx]);
+        prev = idx;
+      }
+    } else if (kind === "collision") {
+      [[-0.75,0,0],[0.75,0.35,0]].forEach(function (c) {
+        for (let ring = 0; ring <= 4; ring++) {
+          const phi = (ring/4)*Math.PI, r = 0.55*Math.sin(phi), y = 0.55*Math.cos(phi);
+          let prev = null;
+          for (let i = 0; i <= 20; i++) {
+            const a = (i/20)*Math.PI*2;
+            const idx = add([c[0]+r*Math.cos(a), c[1]+y, c[2]+r*Math.sin(a)]);
+            if (prev !== null) edges.push([prev, idx]);
+            prev = idx;
+          }
+        }
+      });
+      const a1 = add([-1.6,0,0]), a2 = add([-1.35,0,0]), b1 = add([1.35,0.35,0]), b2 = add([1.6,0.35,0]);
+      edges.push([a1,a2],[b1,b2]);
     } else if (kind === "molecule") {
       add([0, 0.25, 0]); add([-0.95, -0.55, 0.35]); add([0.95, -0.55, -0.35]);
       edges.push([0, 1], [0, 2]);
@@ -7291,7 +7361,7 @@
 
   function mountModel(canvas, kind) {
     const g = canvas.getContext("2d");
-    let rx = -0.5, ry = 0.7, dragging = false, lx = 0, ly = 0, swing = 0;
+    let rx = -0.5, ry = 0.7, dragging = false, lx = 0, ly = 0, swing = 0, zoom = 1;
     const data = kind === "pendulum" ? null : shapeData(kind);
     function resize() {
       const r = canvas.getBoundingClientRect();
@@ -7304,7 +7374,7 @@
       const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
       let x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
       let y1 = y * cx - z1 * sx, z2 = y * sx + z1 * cx;
-      const scale = canvas.height * 0.30 * (1 + z2 * 0.12);
+      const scale = canvas.height * 0.30 * zoom * (1 + z2 * 0.12);
       return [canvas.width / 2 + x1 * scale, canvas.height / 2 - y1 * scale, z2];
     }
     function draw() {
@@ -7342,6 +7412,17 @@
         g.fillStyle = "#10b981"; g.fillText("y", proj[3][0], proj[3][1] - 18);
         g.fillStyle = "#3b82f6"; g.fillText("z", proj[5][0] + 22, proj[5][1]);
       }
+      if (kind === "complex") {
+        g.font = "bold 30px Cairo, sans-serif"; g.textAlign = "center";
+        g.fillStyle = "#1e1b4b";
+        g.fillText("ع", proj[proj.length-16][0]+24, proj[proj.length-16][1]-16);
+        g.fillText("θ", proj[2][0]+70, proj[2][1]-26);
+        g.fillStyle = "#7c3aed"; g.fillText("الصورة القطبية: ع = ل (جتا θ + ت جا θ)", canvas.width/2, canvas.height-24);
+      }
+      if (kind === "collision") {
+        g.font = "bold 26px Cairo, sans-serif"; g.textAlign = "center"; g.fillStyle = "#1e1b4b";
+        g.fillText("كمية التحرك محفوظة قبل التصادم وبعده", canvas.width/2, canvas.height-24);
+      }
       if (kind === "molecule") {
         g.font = "bold 30px Cairo, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff";
         g.fillText("O", proj[0][0], proj[0][1] + 10);
@@ -7360,6 +7441,8 @@
       lx = e.clientX; ly = e.clientY; draw();
     });
     canvas.addEventListener("pointerup", function () { dragging = false; });
+    canvas.addEventListener("wheel", function (e) { e.preventDefault(); zoom = Math.max(0.5, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
+    canvas.addEventListener("dblclick", function () { zoom = zoom > 1.4 ? 1 : 1.8; draw(); });
   }
 
   /* ===================== الواجهات ===================== */
@@ -7682,7 +7765,7 @@
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
     });
     if (tab === "book" && BOOK_PAGES[subject.id]) {
-      bindBookReader(BOOK_PAGES[subject.id], pageIdx, function (n) { renderLesson(subject, l.id, "book", n); });
+      bindBookReader(BOOK_PAGES[subject.id], pageIdx, function (n) { renderLesson(subject, l.id, "book", n); }, figureModel(BOOK_PAGES[subject.id].folder, l.title));
     } else {
       const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
       if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
