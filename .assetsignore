@@ -8,3 +8,4 @@ README.md
 .git
 wrangler.toml
 .gitignore
+worker.js

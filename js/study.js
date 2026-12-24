@@ -5440,7 +5440,6 @@
   }
   function renderBook(bookKey, page) {
     cleanup();
-    stNavSave({ screen: "book", bookKey: bookKey, page: page || 1, subjectId: null, lessonId: null });
     const book = BOOK_PAGES[bookKey] || EXTRA_BOOKS.find(function (b) { return b.folder === bookKey; });
     if (!book) return renderHome();
     const cur = Math.max(1, Math.min(page || 1, book.pages));
@@ -7311,54 +7310,6 @@
   function later(fn, ms) { const id = setInterval(fn, ms); timers.push(id); return id; }
   function cleanup() { timers.forEach(clearInterval); timers = []; }
 
-
-  /* ===================== حفظ مكان الدراسة واستعادته ===================== */
-  const ST_NAV_KEY = "chatpro_study_nav_v1";
-  let stNav = {};
-  let stRestoring = false;
-  function stNavRead() {
-    try { return JSON.parse(localStorage.getItem(ST_NAV_KEY) || "null") || {}; } catch (_) { return {}; }
-  }
-  function stNavSave(patch) {
-    const keepScroll = stRestoring && patch.screen ? (stNav.scrollY || 0) : Math.round(window.scrollY || 0);
-    stNav = Object.assign({}, stNav, patch, { scrollY: patch.scrollY != null ? patch.scrollY : keepScroll, ts: Date.now() });
-    try {
-      localStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
-      sessionStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
-    } catch (_) {}
-    // رابط يعكس المكان: #/study/subject/lesson/tab/page أو #/study/book/key/page
-    try {
-      let h = "#/study";
-      if (stNav.screen === "subject" && stNav.subjectId) h += "/subject/" + encodeURIComponent(stNav.subjectId);
-      else if (stNav.screen === "lesson" && stNav.subjectId && stNav.lessonId)
-        h += "/lesson/" + encodeURIComponent(stNav.subjectId) + "/" + encodeURIComponent(stNav.lessonId) +
-             "/" + encodeURIComponent(stNav.tab || "book") + "/" + (stNav.page || 0);
-      else if (stNav.screen === "book" && stNav.bookKey)
-        h += "/book/" + encodeURIComponent(stNav.bookKey) + "/" + (stNav.page || 1);
-      else if (stNav.screen && stNav.screen !== "home") h += "/" + encodeURIComponent(stNav.screen);
-      window.history.replaceState(null, "", window.location.pathname + window.location.search + h);
-    } catch (_) {}
-    if (window.__navSave) window.__navSave({ view: "section", section: "study" });
-  }
-  function stRestoreScroll() {
-    const y = stNav.scrollY || 0;
-    stRestoring = false;
-    if (!y) return;
-    [60, 300, 800, 1600, 2600].forEach(function (ms) {
-      setTimeout(function () { window.scrollTo(0, y); }, ms);
-    });
-  }
-  let stScrollTimer = null;
-  window.addEventListener("scroll", function () {
-    if (!rootEl || !document.body.contains(rootEl) || !stNav.screen) return;
-    clearTimeout(stScrollTimer);
-    stScrollTimer = setTimeout(function () { stNavSave({}); }, 250);
-  }, { passive: true });
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden" && stNav.screen) stNavSave({});
-  });
-  window.addEventListener("pagehide", function () { if (stNav.screen) stNavSave({}); });
-
   /* ===================== التقدّم المحفوظ ===================== */
   function storeKey() {
     const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
@@ -7581,7 +7532,6 @@
 
   function renderHome() {
     cleanup();
-    stNavSave({ screen: "home", subjectId: null, lessonId: null, bookKey: null, tab: null, page: null });
     const p = touchStreak(loadProgress()); saveProgress(p);
     const answered = p.answered || 0, correct = p.correct || 0;
     const pct = answered ? Math.round((correct / answered) * 100) : 0;
@@ -7611,6 +7561,7 @@
       }).join("")}${EXTRA_BOOKS.map(function (b) {
         return `<button class="st-subject" data-book="${b.folder}"><span class="ic">${b.icon}</span><b>${esc(b.title)}</b><span>${b.pages} صفحة • قلّبها هنا</span></button>`;
       }).join("")}</div>
+      <button class="st-item" id="stHomework"><b>🤖 وكيل حلول الواجب</b><span>صوّر سؤال الواجب أو اكتبه، ويشرحه لك خطوة بخطوة</span></button>
       <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — صنعاء وعدن، بالسنوات</span></button>
       <button class="st-item" id="stMaterials"><b>☁️ موادّي المرفوعة</b><span>صور وملفات دروسك محفوظة في Cloudinary</span></button>
     </div>`;
@@ -7621,6 +7572,7 @@
     rootEl.querySelector("#stTimer").onclick = renderTimer;
     rootEl.querySelector("#stMaterials").onclick = renderMaterials;
     rootEl.querySelector("#stMinisterial").onclick = renderMinisterial;
+    rootEl.querySelector("#stHomework").onclick = renderHomework;
     rootEl.querySelectorAll("[data-subject]").forEach(function (b) {
       b.onclick = function () { renderSubject(b.getAttribute("data-subject")); };
     });
@@ -7629,9 +7581,108 @@
     });
   }
 
+
+  /* ===================== وكيل حلول الواجب ===================== */
+  function hwKey() { return storeKey() + "_homework"; }
+  function hwLoad() { try { return JSON.parse(localStorage.getItem(hwKey()) || "[]"); } catch (_) { return []; } }
+  function hwSave(list) { try { localStorage.setItem(hwKey(), JSON.stringify(list.slice(0, 30))); } catch (_) {} }
+
+  function renderHomework() {
+    cleanup();
+    let imgData = "";
+    const hist = hwLoad();
+    rootEl.innerHTML = `<div class="st-wrap">${header("🤖 وكيل حلول الواجب")}
+      <div class="st-panel"><p style="margin:0">صوّر سؤال الواجب أو ارفع صورته، أو اكتبه، وسيقرأه الوكيل ويشرح الحل خطوة بخطوة. يحتاج إنترنت، وأسئلتك السابقة محفوظة هنا على جهازك.</p></div>
+      <div class="st-panel">
+        <label style="display:block;margin-bottom:6px"><b>المادة (اختياري)</b></label>
+        <select id="hwSubject" class="st-input" style="width:100%;padding:10px;border-radius:10px">
+          <option value="">— اختر المادة —</option>
+          ${SUBJECTS.map(function (x) { return `<option value="${esc(x.name)}">${x.icon} ${esc(x.name)}</option>`; }).join("")}
+        </select>
+        <label style="display:block;margin:12px 0 6px"><b>صورة السؤال</b></label>
+        <input type="file" id="hwFile" accept="image/*" capture="environment" style="width:100%">
+        <div id="hwPreview" style="margin-top:8px"></div>
+        <label style="display:block;margin:12px 0 6px"><b>أو اكتب السؤال</b></label>
+        <textarea id="hwQ" rows="4" placeholder="اكتب سؤال الواجب هنا…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
+        <button class="btn-primary st-full-btn" id="hwSend" style="margin-top:12px">🤖 اشرح لي الحل خطوة بخطوة</button>
+        <div id="hwOut" style="margin-top:12px"></div>
+      </div>
+      <div class="st-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b>🕘 أسئلتي السابقة (${hist.length})</b>
+          ${hist.length ? '<button class="btn-secondary" id="hwClear">🗑️ مسح الكل</button>' : ""}
+        </div>
+        <div id="hwHist">${hist.length ? hist.map(function (h, i) {
+          return `<div style="border-top:1px solid #eee;padding:10px 0">
+            <div style="font-size:13px;opacity:.75">${esc(h.date || "")}${h.subject ? " • " + esc(h.subject) : ""}${h.hasImage ? " • 📷 صورة" : ""}</div>
+            <b>${esc(h.question || "سؤال من صورة")}</b>
+            <div style="white-space:pre-wrap;margin-top:6px">${esc(h.answer || "")}</div>
+            <button class="btn-secondary" data-hw-del="${i}" style="margin-top:6px">حذف</button></div>`;
+        }).join("") : "<p>لا أسئلة محفوظة بعد.</p>"}</div>
+      </div>
+    </div>`;
+    bindBack(renderHome);
+    const fileEl = rootEl.querySelector("#hwFile");
+    fileEl.onchange = function () {
+      const f = fileEl.files && fileEl.files[0];
+      if (!f) return;
+      const img = new Image();
+      const url = URL.createObjectURL(f);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        const max = 1280, scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        imgData = c.toDataURL("image/jpeg", 0.82);
+        rootEl.querySelector("#hwPreview").innerHTML =
+          `<img src="${imgData}" alt="صورة السؤال" style="max-width:100%;border-radius:12px">
+           <button class="btn-secondary" id="hwRemoveImg" style="margin-top:6px">إزالة الصورة</button>`;
+        rootEl.querySelector("#hwRemoveImg").onclick = function () {
+          imgData = ""; fileEl.value = ""; rootEl.querySelector("#hwPreview").innerHTML = "";
+        };
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); alert("تعذّر قراءة الصورة، جرّب صورة أخرى"); };
+      img.src = url;
+    };
+    rootEl.querySelector("#hwSend").onclick = async function () {
+      const q = rootEl.querySelector("#hwQ").value.trim();
+      const subject = rootEl.querySelector("#hwSubject").value;
+      const out = rootEl.querySelector("#hwOut");
+      if (!q && !imgData) { out.innerHTML = "<p>⚠️ اكتب السؤال أو أرفق صورته أولاً.</p>"; return; }
+      const btn = rootEl.querySelector("#hwSend");
+      btn.disabled = true; btn.textContent = "⏳ الوكيل يقرأ السؤال ويجهّز الشرح…";
+      out.innerHTML = "";
+      try {
+        const res = await fetch("/api/homework", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q, subject: subject, image: imgData || undefined })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الحل الآن");
+        out.innerHTML = `<div style="white-space:pre-wrap;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${esc(data.answer)}</div>`;
+        const list = hwLoad();
+        list.unshift({ question: q, subject: subject, hasImage: !!imgData, answer: data.answer,
+          date: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) });
+        hwSave(list);
+      } catch (e) {
+        out.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+      } finally {
+        btn.disabled = false; btn.textContent = "🤖 اشرح لي الحل خطوة بخطوة";
+      }
+    };
+    const clearBtn = rootEl.querySelector("#hwClear");
+    if (clearBtn) clearBtn.onclick = function () { hwSave([]); renderHomework(); };
+    rootEl.querySelectorAll("[data-hw-del]").forEach(function (b) {
+      b.onclick = function () {
+        const list = hwLoad(); list.splice(Number(b.getAttribute("data-hw-del")), 1);
+        hwSave(list); renderHomework();
+      };
+    });
+  }
+
   function renderSubject(id) {
     cleanup();
-    stNavSave({ screen: "subject", subjectId: id, lessonId: null, bookKey: null });
     const s = SUBJECTS.find(function (x) { return x.id === id; });
     if (!s) return renderHome();
     const done = s.lessons.filter(function (l) { return l.body; }).length;
@@ -7901,7 +7952,6 @@
         </div>`
         : `<div class="st-empty">تلخيص هذا الدرس قيد الإعداد ⏳</div>`;
     }
-    stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
     rootEl.innerHTML = `<div class="st-wrap">${header(l.title)}
       ${subject.id === "english" ? `<div class="st-trans-hint">🔤 حدّد أي كلمة إنجليزية في الدرس (اضغط مطولاً عليها) لتظهر ترجمتها وخيارات حفظها ونسخها.</div>` : ""}
       <div class="st-tabs">${tabs.map(function (t) {
@@ -8037,7 +8087,6 @@
 
   function renderMinisterial() {
     cleanup();
-    stNavSave({ screen: "ministerial" });
     rootEl.innerHTML = `<div class="st-wrap">${header("🏛️ الاختبارات الوزارية السابقة")}
       <div class="st-panel"><span class="st-badge">ثالث ثانوي علمي فقط</span>
       <p style="margin:6px 0 0">نماذج اختبارات الوزارة للسنوات السابقة من مصادرها، تفتح في صفحة جديدة وتحتاج نت. تدرّب عليها كأنك في قاعة الامتحان ⏱️</p></div>
@@ -8050,7 +8099,6 @@
 
   function renderQuiz(mode, subjectId) {
     cleanup();
-    stNavSave({ screen: "quiz", quizMode: mode, subjectId: subjectId || null });
     let pool = QUESTIONS.filter(function (q) { return !subjectId || q.s === subjectId; });
     pool = shuffle(pool);
     if (mode === "exam") pool = pool.slice(0, 10);
@@ -8132,7 +8180,6 @@
 
   function renderMistakes() {
     cleanup();
-    stNavSave({ screen: "mistakes" });
     const p = loadProgress();
     const list = p.mistakes || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("🧩 مراجعة أخطائي")}
@@ -8159,7 +8206,6 @@
 
   function renderTimer() {
     cleanup();
-    stNavSave({ screen: "timer" });
     let total = 25 * 60, left = total, running = false;
     rootEl.innerHTML = `<div class="st-wrap">${header("🍅 مؤقّت مذاكرة")}
       <div class="st-panel" style="text-align:center">
@@ -8203,7 +8249,6 @@
   /* ===== مواد مرفوعة إلى Cloudinary (الرابط فقط يُحفظ محلياً) ===== */
   function renderMaterials() {
     cleanup();
-    stNavSave({ screen: "materials" });
     const p = loadProgress();
     const mats = p.materials || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("☁️ موادّي المرفوعة")}
@@ -8263,40 +8308,8 @@
     };
   }
 
-  function stRestore() {
-    // من الرابط أولاً ثم آخر مكان محفوظ
-    const parts = (window.location.hash || "").replace(/^#\//, "").split("/").map(function (x) { try { return decodeURIComponent(x); } catch (_) { return x; } });
-    const saved = stNavRead();
-    stNav = saved || {};
-    stRestoring = true;
-    try {
-      if (parts[0] === "study" && parts[1] === "lesson" && parts[2] && parts[3]) {
-        const subj = SUBJECTS.find(function (x) { return x.id === parts[2]; });
-        if (subj) { renderLesson(subj, parts[3], parts[4] || saved.tab || "book", parseInt(parts[5], 10) || saved.page || 0); stRestoreScroll(); return; }
-      }
-      if (parts[0] === "study" && parts[1] === "book" && parts[2]) {
-        renderBook(parts[2], parseInt(parts[3], 10) || saved.page || 1); stRestoreScroll(); return;
-      }
-      if (parts[0] === "study" && parts[1] === "subject" && parts[2]) {
-        renderSubject(parts[2]); stRestoreScroll(); return;
-      }
-      if (saved.screen === "lesson" && saved.subjectId && saved.lessonId) {
-        const subj = SUBJECTS.find(function (x) { return x.id === saved.subjectId; });
-        if (subj) { renderLesson(subj, saved.lessonId, saved.tab || "book", saved.page || 0); stRestoreScroll(); return; }
-      }
-      if (saved.screen === "book" && saved.bookKey) { renderBook(saved.bookKey, saved.page || 1); stRestoreScroll(); return; }
-      if (saved.screen === "subject" && saved.subjectId) { renderSubject(saved.subjectId); stRestoreScroll(); return; }
-      if (saved.screen === "ministerial") { renderMinisterial(); stRestoreScroll(); return; }
-      if (saved.screen === "mistakes") { renderMistakes(); stRestoreScroll(); return; }
-      if (saved.screen === "timer") { renderTimer(); stRestoreScroll(); return; }
-      if (saved.screen === "materials") { renderMaterials(); stRestoreScroll(); return; }
-      if (saved.screen === "quiz") { renderQuiz(saved.quizMode || "train", saved.subjectId || undefined); return; }
-    } catch (_) {}
-    stRestoring = false;
-    renderHome();
-  }
   window.StudyPro = {
-    render: function (el, ctx) { rootEl = el; ctxRef = ctx; stRestore(); },
+    render: function (el, ctx) { rootEl = el; ctxRef = ctx; renderHome(); },
     cleanup: cleanup
   };
 })();
