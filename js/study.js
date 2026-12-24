@@ -8154,7 +8154,7 @@
     const savedRaw = aiStoreLoad()[ctx.key] || {};
     const saved = savedRaw.explainV === 2 ? savedRaw : { chat: savedRaw.chat || [] };
     const chat = saved.chat || [];
-    const where = ctx.page ? "هذه الصفحة" : "هذا الدرس";
+    const where = ctx.page ? "هذه الصفحة" : (ctx.lesson ? "هذا الدرس" : "هذه المادة");
     return `<div data-ai-panel="${id}">
       <button class="st-item st-ai-launch" data-ai-open style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 اسأل ابو مالك عن ${where}</b><span>شرح وأسئلة وحل واجب هنا في نفس الصفحة، دون مغادرتها أو فقدان مكانك</span></button>
       <div class="st-ai-backdrop" data-ai-backdrop></div>
@@ -8196,19 +8196,31 @@
     </div>`;
   }
   async function aiCall(ctx, mode, question, history) {
-    const res = await fetch("/api/explain", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
-        unit: ctx.unit || "", page: ctx.page || "", question: question || "",
-        imageUrl: ctx.imageUrl || undefined,
-        contextText: ctx.contextText || undefined,
-        history: history || undefined
-      })
-    });
-    const data = await res.json().catch(function () { return {}; });
-    if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الشرح الآن");
-    return data.answer;
+    // سؤال متابعة عادي لا يحتاج صورة الصفحة: إرسالها كان يبطئ الرد ويستهلك حصة الذكاء
+    const wantsPage = mode !== "ask" || /الصفحة|الشكل|الجدول|في الصورة|المثال في الكتاب/.test(question || "");
+    const payload = {
+      mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
+      unit: ctx.unit || "", page: ctx.page || "", question: question || "",
+      imageUrl: wantsPage ? (ctx.imageUrl || undefined) : undefined,
+      contextText: ctx.contextText || undefined,
+      history: history || undefined
+    };
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch("/api/explain", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.ok && data.answer) return data.answer;
+        lastErr = new Error(data.error || "تعذّر الشرح الآن");
+        // نفاد الحصة أو خطأ طلب لا يفيد معه التكرار
+        if (res.status === 400 || res.status === 403 || /حصة الذكاء/.test(data.error || "")) break;
+      } catch (e) { lastErr = e; }
+      if (attempt === 0) await new Promise(function (r) { setTimeout(r, 1200); });
+    }
+    throw lastErr || new Error("تعذّر الشرح الآن");
   }
   function bindAiPanels() {
     rootEl.querySelectorAll("[data-ai-panel]").forEach(function (panel) {
@@ -8557,6 +8569,9 @@
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
       <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس بشرح مكتوب، وكل درس بلا استثناء له شرح وحلول وأسئلة بالذكاء الاصطناعي 🤖</p></div>
       <button class="st-item" id="stSubHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 وكيل حلول الواجب — ${esc(s.name)}</b><span>📷 صوّر سؤال واجب ${esc(s.name)} أو اختر صورته، ويشرحه لك خطوة بخطوة</span></button>
+      ${aiPanelHtml({ key: "subject:" + s.id, subject: s.name, lesson: "", unit: "", page: "", imageUrl: "",
+        contextText: s.units.map(function (u) { return u.title + ": " + u.lessons.map(function (l) { return l.title; }).join("، "); }).join("\n").slice(0, 3000),
+        exerciseText: "" })}
       ${resumeFor(loadProgress(), s.id) && resumeFor(loadProgress(), s.id).lessonId ? `<button class="st-resume" id="stResumeBtn">▶️ أكمل من حيث توقفت في ${esc(s.name)}<span>${esc(resumeLabel(resumeFor(loadProgress(), s.id)))}</span></button>` : ""}
       ${s.units.map(function (u, ui) {
         return `<div class="st-unit-row"><h3>📖 ${esc(u.title)}</h3>
@@ -8576,6 +8591,7 @@
     rootEl.querySelector("#stSubHomework").onclick = function () {
       renderHomework({ subjectId: s.id, back: function () { renderSubject(s.id); } });
     };
+    bindAiPanels();
     rootEl.querySelectorAll("[data-lesson]").forEach(function (b) {
       b.onclick = function () { renderLesson(s, b.getAttribute("data-lesson")); };
     });
@@ -8808,7 +8824,7 @@
         <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً" : "سيولّد ابو مالك أسئلة هذا الدرس عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل مرة أسئلة مختلفة 🔀</p>
         <div class="st-row" style="justify-content:center"><button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button>
         <button class="btn-secondary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
-        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>`;
+        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     } else if (tab === "explain") {
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
@@ -8833,7 +8849,7 @@
           return `<div class="st-lq" data-lq="${qi}"><div class="st-q">${qi + 1}. ${esc(q.q)}</div>
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
-        }).join("")}</div>`
+        }).join("")}</div>` + aiPanelHtml(lessonAiCtx(subject, l))
         : `<div class="st-panel"><p style="margin:0 0 8px">لا أسئلة محفوظة لهذا الدرس بعد. اضغط «أسئلة جديدة» وسيولّدها ابو مالك من درسك ويحفظها في بنكك 🤖</p>
         <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button>
         <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
@@ -8862,7 +8878,7 @@
       content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص درس: ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
-        </div>`
+        </div>` + aiPanelHtml(lessonAiCtx(subject, l))
         : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند ابو مالك: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     }
     stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
@@ -8941,7 +8957,8 @@
     const aiExBtn = rootEl.querySelector("#stAiExercise");
     if (aiExBtn) aiExBtn.onclick = function () {
       const panelBtn = rootEl.querySelector("[data-ai-exercise]");
-      if (panelBtn) { panelBtn.scrollIntoView({ behavior: "smooth" }); panelBtn.click(); }
+      openAiSheetInPage(false);
+      if (panelBtn) setTimeout(function () { panelBtn.click(); }, 350);
     };
     rootEl.querySelector("#stLessonTrain").onclick = function () { renderQuiz("train", subject.id); };
     const startLessonTest = async function (btn) {

@@ -53,7 +53,9 @@ function pickText(r) {
 
 async function runText(env, prompt, system, history, opts) {
   opts = opts || {};
-  const models = ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8-fast"];
+  const models = opts.cheap
+    ? ["@cf/meta/llama-3.1-8b-instruct-fp8-fast", "@cf/mistralai/mistral-small-3.1-24b-instruct"]
+    : ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8-fast"];
   let lastErr;
   const msgs = [{ role: "system", content: system || SYSTEM }]
     .concat(history || [])
@@ -168,10 +170,15 @@ async function transcribeImage(env, dataUrl) {
 
 async function runPageVision(env, prompt, dataUrls, system, history, opts) {
   opts = opts || {};
-  const texts = await Promise.all(dataUrls.map(function (u) { return transcribeImage(env, u); }));
+  // الصفحة كاملة أولاً (طلب واحد بدل طلبين): النصفان احتياط إن ضعفت القراءة
+  let texts = [await transcribeImage(env, dataUrls[0])];
+  const firstArabic = (texts[0].match(/[\u0600-\u06FF]/g) || []).length;
+  if (dataUrls.length > 1 && firstArabic < 160) {
+    texts = await Promise.all(dataUrls.slice(1).map(function (u) { return transcribeImage(env, u); }));
+  }
   const parts = [];
   texts.forEach(function (t, i) {
-    if (t) parts.push((dataUrls.length > 1 ? (i === 0 ? "— النصف العلوي من الصفحة —\n" : "— النصف السفلي من الصفحة —\n") : "") + t);
+    if (t) parts.push((texts.length > 1 ? (i === 0 ? "— النصف العلوي من الصفحة —\n" : "— النصف السفلي من الصفحة —\n") : "") + t);
   });
   const seen = parts.join("\n").trim();
   if (seen.length < 80) {
@@ -277,7 +284,7 @@ export default {
           : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.") +
         (contextText && !notUnderstood ? "\n\nنص شرح الدرس الظاهر للطالب:\n" + contextText : "");
       try {
-        const o = notUnderstood ? { maxTokens: 400 } : (question && question.length < 160 ? { maxTokens: 800 } : {});
+        const o = notUnderstood ? { maxTokens: 400, cheap: true } : (question && question.length < 160 ? { maxTokens: 800, cheap: true } : {});
         const answer = image ? await runPageVision(env, prompt, [image], null, null, o) : await runText(env, prompt, null, null, o);
         return json({ answer });
       } catch (e) {
@@ -304,10 +311,13 @@ export default {
       let image = typeof body.image === "string" ? body.image : "";
       let pageHalves = [];
       const imageUrl = String(body.imageUrl || "").trim();
+      const needsPageReadEarly = mode === "explain" ||
+        (mode === "exercise" && !question) ||
+        (mode === "ask" && /الصفحة|الشكل|الجدول|المثال|التدريب|في الصورة/.test(question));
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
         return json({ error: "الصورة كبيرة أو غير مدعومة، جرّب صورة أصغر" }, 400);
       }
-      if (!image && imageUrl) {
+      if (!image && imageUrl && needsPageReadEarly) {
         // صورة صفحة الكتاب من Cloudinary فقط (قائمة سماح صارمة)
         let iu;
         try { iu = new URL(imageUrl); } catch (_) { return json({ error: "رابط صورة غير صالح" }, 400); }
@@ -357,10 +367,10 @@ export default {
       }
       if (contextText && !notUnderstood) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
       try {
-        const o = notUnderstood ? { maxTokens: 400 } : (mode === "ask" ? { maxTokens: 600 } : {});
-        const needsPageRead = mode !== "ask" || /الصفحة|الشكل|الجدول|المثال|التدريب|في الصورة/.test(question);
+        const o = notUnderstood ? { maxTokens: 400, cheap: true } : (mode === "ask" ? { maxTokens: 600, cheap: true } : {});
+        const needsPageRead = needsPageReadEarly;
         const answer = image && needsPageRead
-          ? await runPageVision(env, prompt, pageHalves.length ? pageHalves : [image], TUTOR_SYSTEM, history, o)
+          ? await runPageVision(env, prompt, [image].concat(pageHalves), TUTOR_SYSTEM, history, o)
           : await runText(env, prompt, TUTOR_SYSTEM, history, o);
         return json({ answer });
       } catch (e) {
