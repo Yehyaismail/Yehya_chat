@@ -5382,6 +5382,23 @@
     if (folder === "english" || folder === "english-workbook") return "cube";
     return "axes";
   }
+  // أشكال كل صفحة كما في الكتاب: {folder:{pdfPage:[[اسم الشكل, نوع النموذج],...]}}
+  // تُعرض صناديق الأشكال تحت صفحة الكتاب مباشرة، كل شكل في صندوقه، ولا يظهر
+  // أي نموذج عام في صفحة لا شكل فيها.
+  const PAGE_FIGURES = /*__PAGE_FIGURES__*/{"math":{"11":[["شكل (١-٢)","complex"],["شكل (١-٣)","complex-multi"]]}};
+  function pageFigures(book, cur) {
+    const byBook = PAGE_FIGURES[book.folder] || {};
+    return byBook[cur] || byBook[String(cur)] || [];
+  }
+  function figureBoxesHtml(book, cur) {
+    const figs = pageFigures(book, cur);
+    if (!figs.length) return "";
+    return `<div class="st-figboxes">` + figs.map(function (f) {
+      return `<div class="st-figbox"><h3 class="st-figbox-h">🧊 ${esc(f[0])} — ثلاثي الأبعاد</h3>
+        <canvas class="st-canvas st-fig-canvas" data-model="${esc(f[1])}"></canvas>
+        <div class="st-hint">👆 اسحب ${esc(f[0])} لتدويره • عجلة الفأرة أو نقرتان للتكبير</div></div>`;
+    }).join("") + `</div>`;
+  }
   function bookReaderHtml(book, cur, headHtml, modelKind) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
@@ -5390,9 +5407,7 @@
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
         <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
         ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
-        <button class="btn-primary" id="stFig3d" style="width:100%;margin-top:10px">🧊 ثلاثي الأبعاد — المس شكل الصفحة أو اضغط هنا</button>
-        <div id="stFigPanel" class="hidden"><canvas class="st-canvas" id="stFigCanvas"></canvas>
-        <div class="st-hint">👆 اسحب لتدوير الشكل ثلاثي الأبعاد • عجلة الفأرة أو نقرتان للتكبير</div></div>
+        ${figureBoxesHtml(book, cur)}
         <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
       </div>
       <div class="st-page-nav">
@@ -5417,16 +5432,9 @@
       const on = w.classList.toggle("zoomed");
       z.textContent = on ? "🔎 تصغير الصفحة" : "🔍 تكبير الصفحة";
     };
-    const figBtn = rootEl.querySelector("#stFig3d");
-    function toggleFig() {
-      const panel = rootEl.querySelector("#stFigPanel");
-      const nowHidden = panel.classList.toggle("hidden");
-      figBtn.textContent = nowHidden ? "🧊 ثلاثي الأبعاد — المس شكل الصفحة أو اضغط هنا" : "🙈 إخفاء الشكل ثلاثي الأبعاد";
-      if (!nowHidden) mountModel(rootEl.querySelector("#stFigCanvas"), modelKind || figureModel(book.folder, ""));
-    }
-    if (figBtn) figBtn.onclick = toggleFig;
-    const pageImg = rootEl.querySelector("#stPageImg");
-    if (pageImg) pageImg.onclick = toggleFig;
+    rootEl.querySelectorAll(".st-fig-canvas").forEach(function (cv) {
+      mountModel(cv, cv.getAttribute("data-model") || modelKind || figureModel(book.folder, ""));
+    });
     const gb = rootEl.querySelector("#stGoPageBtn");
     if (gb) gb.onclick = function () {
       const v = parseInt(rootEl.querySelector("#stGoPage").value, 10);
@@ -7220,6 +7228,9 @@
       .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff}
       .st-pageimg{display:block;width:100%;height:auto}
       .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
+      .st-figboxes{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+      .st-figbox{background:var(--color-surface);border:1.5px solid var(--color-brand-primary);border-radius:16px;padding:12px;box-shadow:var(--shadow-sm)}
+      .st-figbox-h{margin:0 0 8px;font-size:15px;color:var(--color-brand-primary);text-align:center}
       .st-book-foot{text-align:center;font-size:12px;color:var(--color-text-muted);border-top:1px solid var(--color-border);padding-top:8px;margin-top:14px}
       .st-page-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
       .st-page-nav button{padding:12px;border-radius:12px;border:1.5px solid var(--color-brand-primary);background:var(--color-surface);font-family:inherit;font-weight:800;cursor:pointer;color:var(--color-brand-primary)}
@@ -7343,6 +7354,13 @@
         if (prev !== null) edges.push([prev, idx]);
         prev = idx;
       }
+    } else if (kind === "complex-multi") {
+      const x1 = add([1.6,0,0]), x2 = add([-1.6,0,0]), y1 = add([0,1.6,0]), y2 = add([0,-1.6,0]);
+      edges.push([x2,x1],[y2,y1]);
+      const o = add([0,0,0]);
+      [[0.55,1.35,0],[0,0.55,0],[1.05,0,0],[-1.15,-0.55,0]].forEach(function (v) {
+        edges.push([o, add(v)]);
+      });
     } else if (kind === "collision") {
       [[-0.75,0,0],[0.75,0.35,0]].forEach(function (c) {
         for (let ring = 0; ring <= 4; ring++) {
@@ -7424,6 +7442,10 @@
         g.fillText("ع", proj[proj.length-16][0]+24, proj[proj.length-16][1]-16);
         g.fillText("θ", proj[2][0]+70, proj[2][1]-26);
         g.fillStyle = "#7c3aed"; g.fillText("الصورة القطبية: ع = ل (جتا θ + ت جا θ)", canvas.width/2, canvas.height-24);
+      }
+      if (kind === "complex-multi") {
+        g.font = "bold 26px Cairo, sans-serif"; g.textAlign = "center"; g.fillStyle = "#1e1b4b";
+        g.fillText("متجهات الأعداد المركبة في مستوى آرجاند", canvas.width/2, canvas.height-24);
       }
       if (kind === "collision") {
         g.font = "bold 26px Cairo, sans-serif"; g.textAlign = "center"; g.fillStyle = "#1e1b4b";
@@ -7707,8 +7729,7 @@
         const start = Math.max(1, Math.min((l.page || 1) + (book.offset || 0), book.pages));
         const cur = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, book.pages)) : start;
         content = bookReaderHtml(book, cur,
-          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`) +
-          (lessonModel(l) ? `<div class="st-panel"><h3 class="st-sec-h">الشكل ثلاثي الأبعاد</h3><canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب الشكل لتدويره ثلاثي الأبعاد</div></div>` : "");
+          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`);
         pageIdx = cur;
       } else {
         const pages = lessonPages(subject, l, idx);
@@ -7810,7 +7831,7 @@
       if (nx && next) nx.onclick = function () { renderLesson(subject, next.id, tab); window.scrollTo(0, 0); };
     });
     if (subject.id === "english") bindWordTranslation();
-    if ((tab === "explain" || tab === "book") && lessonModel(l)) mountModel(rootEl.querySelector("#stModel"), lessonModel(l));
+    if (tab === "explain" && lessonModel(l)) mountModel(rootEl.querySelector("#stModel"), lessonModel(l));
     const show = rootEl.querySelector("#stShowSteps");
     if (show) show.onclick = function () {
       const box = rootEl.querySelector("#stSteps");
