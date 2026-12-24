@@ -33,6 +33,7 @@
           <button class="tab-btn ${tab === "branding" ? "active" : ""}" data-tab="branding">الهوية</button>
           <button class="tab-btn ${tab === "permissions" ? "active" : ""}" data-tab="permissions">الصلاحيات</button>
           <button class="tab-btn ${tab === "users" ? "active" : ""}" data-tab="users">👥 المستخدمون</button>
+          <button class="tab-btn ${tab === "study" ? "active" : ""}" data-tab="study">📚 دراستي</button>
         </div>
         <div id="adminBody"></div>
       `;
@@ -282,6 +283,68 @@
       // ======================================================================
       if (tab === "users" && window.AdminUsersPro) {
         window.AdminUsersPro.render(body, ctx);
+      }
+
+      // 7) تبويب دراستي: إدارة محتوى الكتب والحلول دون تعديل كود
+      if (tab === "study") {
+        const res = await sb.from("app_settings").select("value").eq("key", "study_content").maybeSingle();
+        const content = (res.data && res.data.value) || { solutions: {}, books: [] };
+        const solCount = Object.values(content.solutions || {}).reduce(function (n, arr) { return n + (arr ? arr.length : 0); }, 0);
+        body.innerHTML = `
+          <div class="panel"><h3>📚 إدارة محتوى دراستي</h3>
+          <p style="font-size:12px;color:var(--color-text-muted)">أضف حل تمرين جديداً فيظهر في تبويب «تمارين الدرس» عند درسه مباشرة، دون تعديل كود. الحلول المضافة من هنا: ${solCount}. الكتب وصفحاتها في Cloudinary (chatpro-books) وتُدار من قسم موادّي المرفوعة.</p>
+          <label style="font-size:12px;">معرّف الدرس (مثل math-1-5 أو chemistry-2-3)</label>
+          <input class="input" id="stLessonId" placeholder="math-1-5">
+          <label style="font-size:12px;">رقم التمرين كما في الكتاب</label>
+          <input class="input" id="stExN" placeholder="١-أ">
+          <label style="font-size:12px;">رقم صفحة الكتاب</label>
+          <input class="input" id="stExPage" type="number" placeholder="38">
+          <label style="font-size:12px;">نص السؤال</label>
+          <textarea class="input" id="stExQ" rows="2"></textarea>
+          <label style="font-size:12px;">خطوات الحل (كل خطوة في سطر)</label>
+          <textarea class="input" id="stExSteps" rows="4"></textarea>
+          <label style="font-size:12px;">الإجابة النهائية</label>
+          <input class="input" id="stExAns">
+          <button class="btn-primary" id="stExSave">حفظ الحل ونشره في دراستي</button>
+          <div id="stExList" style="margin-top:10px"></div></div>`;
+        const listEl = body.querySelector("#stExList");
+        function drawList() {
+          const rows = [];
+          Object.keys(content.solutions || {}).forEach(function (lid) {
+            (content.solutions[lid] || []).forEach(function (it, i) { rows.push({ lid: lid, i: i, it: it }); });
+          });
+          listEl.innerHTML = rows.length ? rows.map(function (r) {
+            return `<div class="list-row"><div style="flex:1;min-width:0;"><strong>${esc(r.lid)} • تمرين ${esc(r.it.n || "")}</strong><small>${esc(r.it.q || "")}</small></div>
+            <button class="btn-secondary" data-del="${esc(r.lid)}:${r.i}">حذف</button></div>`;
+          }).join("") : "<p style=\"font-size:12px\">لا حلول مضافة من لوحة الإدارة بعد.</p>";
+          listEl.querySelectorAll("[data-del]").forEach(function (btn) {
+            btn.onclick = async function () {
+              const parts = btn.getAttribute("data-del").split(":");
+              content.solutions[parts[0]].splice(+parts[1], 1);
+              const { error } = await sb.from("app_settings").upsert({ key: "study_content", value: content });
+              if (error) { toast("خطأ: " + error.message); return; }
+              toast("تم الحذف ✅"); drawList();
+            };
+          });
+        }
+        drawList();
+        body.querySelector("#stExSave").onclick = async function () {
+          const lid = body.querySelector("#stLessonId").value.trim();
+          const q = body.querySelector("#stExQ").value.trim();
+          if (!lid || !q) { toast("أدخل معرّف الدرس ونص السؤال"); return; }
+          content.solutions = content.solutions || {};
+          content.solutions[lid] = content.solutions[lid] || [];
+          content.solutions[lid].push({
+            n: body.querySelector("#stExN").value.trim(),
+            page: parseInt(body.querySelector("#stExPage").value, 10) || null,
+            q: q,
+            steps: body.querySelector("#stExSteps").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean),
+            answer: body.querySelector("#stExAns").value.trim()
+          });
+          const { error } = await sb.from("app_settings").upsert({ key: "study_content", value: content });
+          if (error) { toast("خطأ: " + error.message); return; }
+          toast("تم حفظ الحل ونشره في دراستي ✅"); drawList();
+        };
       }
 
     }
