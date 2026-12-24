@@ -62,6 +62,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function fmtBytes(b) {
     b = Number(b || 0);
     if (b < 1024) return b + " B";
@@ -449,9 +457,9 @@
       let mediaHtml = "";
       if (Array.isArray(m.media)) {
         m.media.forEach(me => {
-          if (me.resource_type === "image") mediaHtml += `<div><img src="${me.url}" style="max-width:240px;border-radius:8px;margin-top:6px;"></div>`;
-          else if (me.resource_type === "video") mediaHtml += `<div><a href="${me.url}">🎬 فيديو/صوت: ${esc(me.original_filename || "ملف")}</a></div>`;
-          else mediaHtml += `<div><a href="${me.url}">📄 ${esc(me.original_filename || "ملف")}</a></div>`;
+          if (me.resource_type === "image") mediaHtml += `<div><img src="${esc(safeUrl(me.url))}" style="max-width:240px;border-radius:8px;margin-top:6px;"></div>`;
+          else if (me.resource_type === "video") mediaHtml += `<div><a href="${esc(safeUrl(me.url))}">🎬 فيديو/صوت: ${esc(me.original_filename || "ملف")}</a></div>`;
+          else mediaHtml += `<div><a href="${esc(safeUrl(me.url))}">📄 ${esc(me.original_filename || "ملف")}</a></div>`;
         });
       }
       rowsHtml += `<div class="msg"><div class="meta"><strong>${esc(sender)}</strong> <span>${time}</span></div><div class="body">${m.body ? esc(m.body) : ""}</div>${mediaHtml}</div>`;

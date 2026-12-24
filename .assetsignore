@@ -5,3 +5,6 @@ backups
 node_modules
 README.md
 .assetsignore
+.git
+wrangler.toml
+.gitignore

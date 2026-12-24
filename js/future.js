@@ -82,6 +82,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -159,7 +167,7 @@
   function openLightbox(url) {
     const box = document.createElement("div");
     box.className = "ft-lightbox";
-    box.innerHTML = `<button class="ft-lightbox-close">✕</button><img src="${esc(url)}" alt="">`;
+    box.innerHTML = `<button class="ft-lightbox-close">✕</button><img src="${esc(safeUrl(url))}" alt="">`;
     box.onclick = function (e) {
       if (e.target === box || e.target.classList.contains("ft-lightbox-close")) box.remove();
     };
@@ -252,7 +260,7 @@
       card.className = "ft-card";
       card.innerHTML = `
         <div class="ft-card-cover" style="${g.cover_url ? "" : "background:" + meta.color + "22;"}">
-          ${g.cover_url ? `<img src="${esc(g.cover_url)}" alt="">` : `<span>${meta.icon}</span>`}
+          ${g.cover_url ? `<img src="${esc(safeUrl(g.cover_url))}" alt="">` : `<span>${meta.icon}</span>`}
           ${g.is_done ? `<span class="ft-done-badge">تم ✅</span>` : ""}
         </div>
         <div class="ft-card-body">
@@ -284,7 +292,7 @@
     overlay.className = "ft-modal-overlay";
     overlay.innerHTML = `
       <div class="ft-modal">
-        ${g.cover_url ? `<div class="ft-cover-preview"><img src="${esc(g.cover_url)}" alt=""></div>` : ""}
+        ${g.cover_url ? `<div class="ft-cover-preview"><img src="${esc(safeUrl(g.cover_url))}" alt=""></div>` : ""}
         <h3 style="margin-top:10px;">${meta.icon} ${esc(g.title)}</h3>
         <div style="font-size:12px;color:var(--color-text-muted);display:flex;flex-direction:column;gap:5px;">
           <div>🏷️ التصنيف: ${esc(meta.label)}</div>
@@ -300,14 +308,14 @@
               const m = row.media;
               if (!m) return "";
               if (m.resource_type === "image") {
-                return `<div class="ft-gallery-item"><img src="${esc(m.url)}" data-lightbox="${esc(m.url)}" alt=""></div>`;
+                return `<div class="ft-gallery-item"><img src="${esc(safeUrl(m.url))}" data-lightbox="${esc(safeUrl(m.url))}" alt=""></div>`;
               }
               if (m.resource_type === "video") {
                 const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
-                if (isAudio) return `<div class="ft-gallery-item"><a class="ft-file" href="${esc(m.url)}" target="_blank" rel="noopener">🎵</a></div>`;
-                return `<div class="ft-gallery-item"><video src="${esc(m.url)}" controls></video></div>`;
+                if (isAudio) return `<div class="ft-gallery-item"><a class="ft-file" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">🎵</a></div>`;
+                return `<div class="ft-gallery-item"><video src="${esc(safeUrl(m.url))}" controls></video></div>`;
               }
-              return `<div class="ft-gallery-item"><a class="ft-file" href="${esc(m.url)}" target="_blank" rel="noopener">📄</a></div>`;
+              return `<div class="ft-gallery-item"><a class="ft-file" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">📄</a></div>`;
             }).join("")}
           </div>
         ` : ""}
@@ -402,7 +410,7 @@
         <label class="ft-label">صورة الغلاف (اختياري)</label>
         <input type="file" class="input" id="ftCover" accept="image/*">
         <div class="ft-cover-preview" id="ftCoverPreview">
-          ${m.cover_url ? `<img src="${esc(m.cover_url)}" alt="">` : ""}
+          ${m.cover_url ? `<img src="${esc(safeUrl(m.cover_url))}" alt="">` : ""}
         </div>
 
         <label class="ft-label">صور / فيديوهات إضافية (اختياري)</label>

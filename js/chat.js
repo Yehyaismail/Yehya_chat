@@ -101,6 +101,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function fmtTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -187,8 +195,8 @@
   }
   function renderAvatarHtml(conv) {
     const o = getOtherUser(conv);
-    if (o && o.avatar_url) return `<img src="${esc(o.avatar_url)}" alt="">`;
-    if (conv.avatar_url) return `<img src="${esc(conv.avatar_url)}" alt="">`;
+    if (o && o.avatar_url) return `<img src="${esc(safeUrl(o.avatar_url))}" alt="">`;
+    if (conv.avatar_url) return `<img src="${esc(safeUrl(conv.avatar_url))}" alt="">`;
     return esc(convInitial(conv));
   }
   function unsubscribeChannel() {
@@ -476,13 +484,13 @@
         if (Array.isArray(msg.media) && msg.media.length) {
           msg.media.forEach(function (m) {
             if (m.resource_type === "image") {
-              mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener"><img src="${esc(m.url)}" class="chat-media-img" alt=""></a>`;
+              mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener"><img src="${esc(safeUrl(m.url))}" class="chat-media-img" alt=""></a>`;
             } else if (m.resource_type === "video") {
               const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
-              if (isAudio) mediaHtml += `<audio controls src="${esc(m.url)}" class="chat-media-audio"></audio>`;
-              else mediaHtml += `<video src="${esc(m.url)}" controls class="chat-media-video"></video>`;
+              if (isAudio) mediaHtml += `<audio controls src="${esc(safeUrl(m.url))}" class="chat-media-audio"></audio>`;
+              else mediaHtml += `<video src="${esc(safeUrl(m.url))}" controls class="chat-media-video"></video>`;
             } else {
-              mediaHtml += `<a href="${esc(m.url)}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
+              mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
             }
           });
         }

@@ -60,6 +60,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -133,13 +141,13 @@
 
     rootRef.innerHTML = `
       <div class="pr-wrap">
-        <div class="pr-cover" style="${cover ? `background-image:url('${esc(cover)}');` : ''}">
+        <div class="pr-cover" style="${cover ? `background-image:url('${esc(safeUrl(cover))}');` : ''}">
           ${!cover ? '<div class="pr-cover-ph">📷 اضغط على الكاميرا لإضافة غلاف لملفك</div>' : ''}
           <button class="pr-cover-edit" id="prEditCoverBtn" title="تعديل الغلاف">📷</button>
         </div>
 
         <div class="pr-header">
-          <div class="pr-avatar" id="prAvatarBox" style="${avatar ? `background-image:url('${esc(avatar)}');` : ''}">
+          <div class="pr-avatar" id="prAvatarBox" style="${avatar ? `background-image:url('${esc(safeUrl(avatar))}');` : ''}">
             ${avatar ? '' : esc(initial)}
           </div>
           <div class="pr-info">
@@ -207,7 +215,7 @@
           <label>🖼️ الصورة الرمزية</label>
           <input type="file" id="prEdAvatar" accept="image/*">
           <div class="pr-preview-avatar" id="prAvatarPreview">
-            ${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : ""}
+            ${p.avatar_url ? `<img src="${esc(safeUrl(p.avatar_url))}" alt="">` : ""}
           </div>
           <button type="button" class="pr-remove-img" id="prRemoveAvatar" style="${p.avatar_url ? '' : 'display:none;'}">🗑️ إزالة الصورة الرمزية</button>
         </div>
@@ -216,7 +224,7 @@
           <label>🎨 صورة الغلاف</label>
           <input type="file" id="prEdCover" accept="image/*">
           <div class="pr-preview" id="prCoverPreview">
-            ${p.cover_url ? `<img src="${esc(p.cover_url)}" alt="">` : ""}
+            ${p.cover_url ? `<img src="${esc(safeUrl(p.cover_url))}" alt="">` : ""}
           </div>
           <button type="button" class="pr-remove-img" id="prRemoveCover" style="${p.cover_url ? '' : 'display:none;'}">🗑️ إزالة الغلاف</button>
         </div>
@@ -225,7 +233,7 @@
           <label>💬 خلفية المحادثات (تظهر في كل محادثاتك)</label>
           <input type="file" id="prEdChatBg" accept="image/*">
           <div class="pr-preview" id="prChatBgPreview">
-            ${p.chat_bg_url ? `<img src="${esc(p.chat_bg_url)}" alt="">` : ""}
+            ${p.chat_bg_url ? `<img src="${esc(safeUrl(p.chat_bg_url))}" alt="">` : ""}
           </div>
           <button type="button" class="pr-remove-img" id="prRemoveChatBg" style="${p.chat_bg_url ? '' : 'display:none;'}">🗑️ إزالة خلفية المحادثة</button>
         </div>
@@ -384,7 +392,7 @@
     const dAv = document.getElementById("drawerAvatar");
     if (dAv) {
       if (updated.avatar_url) {
-        dAv.innerHTML = `<img src="${updated.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        dAv.innerHTML = `<img src="${esc(safeUrl(updated.avatar_url))}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
       } else {
         dAv.textContent = (updated.display_name || "U")[0].toUpperCase();
       }
@@ -401,7 +409,7 @@
     const av = document.getElementById("avatarCircle");
     if (av) {
       if (updated.avatar_url) {
-        av.innerHTML = `<img src="${updated.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        av.innerHTML = `<img src="${esc(safeUrl(updated.avatar_url))}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
       } else {
         av.textContent = (updated.display_name || "U")[0].toUpperCase();
       }

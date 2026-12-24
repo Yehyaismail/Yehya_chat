@@ -71,6 +71,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
 
   function fmtSize(bytes) {
     if (!bytes) return "";
@@ -99,16 +107,16 @@
     box.className = "m-lightbox";
     let mediaHtml = "";
     if (m.resource_type === "image") {
-      mediaHtml = `<img src="${esc(m.url)}" class="m-lightbox-media" alt="">`;
+      mediaHtml = `<img src="${esc(safeUrl(m.url))}" class="m-lightbox-media" alt="">`;
     } else if (m.resource_type === "video") {
-      mediaHtml = `<video src="${esc(m.url)}" controls autoplay class="m-lightbox-media"></video>`;
+      mediaHtml = `<video src="${esc(safeUrl(m.url))}" controls autoplay class="m-lightbox-media"></video>`;
     } else {
       mediaHtml = `<div style="color:#fff;font-size:16px;">لا تتوفر معاينة لهذا الملف</div>`;
     }
     box.innerHTML = `
       <div class="m-lightbox-bar">
         <button class="m-lightbox-btn" id="lbClose">✕ إغلاق</button>
-        <a class="m-lightbox-btn" href="${esc(m.url)}" target="_blank" rel="noopener">⬇️ فتح / تحميل</a>
+        <a class="m-lightbox-btn" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">⬇️ فتح / تحميل</a>
       </div>
       ${mediaHtml}
     `;
@@ -238,7 +246,7 @@
 
         let thumbInner = `<div class="m-thumb-icon">📄</div>`;
         if (isImg) {
-          thumbInner = `<img src="${esc(m.url)}" alt="" loading="lazy">`;
+          thumbInner = `<img src="${esc(safeUrl(m.url))}" alt="" loading="lazy">`;
         } else if (isVid) {
           thumbInner = `<div class="m-thumb-icon">🎬</div>`;
         }

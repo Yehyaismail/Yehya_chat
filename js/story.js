@@ -62,6 +62,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -128,7 +136,7 @@
   function openLightbox(url) {
     const box = document.createElement("div");
     box.className = "st-lightbox";
-    box.innerHTML = `<button class="st-lightbox-close">✕</button><img src="${esc(url)}" alt="">`;
+    box.innerHTML = `<button class="st-lightbox-close">✕</button><img src="${esc(safeUrl(url))}" alt="">`;
     box.onclick = function (e) {
       if (e.target === box || e.target.classList.contains("st-lightbox-close")) box.remove();
     };
@@ -179,7 +187,7 @@
       item.innerHTML = `
         <span class="st-dot"></span>
         ${ch.cover_url
-          ? `<img src="${esc(ch.cover_url)}" class="st-cover" data-lightbox="${esc(ch.cover_url)}" alt="">`
+          ? `<img src="${esc(safeUrl(ch.cover_url))}" class="st-cover" data-lightbox="${esc(safeUrl(ch.cover_url))}" alt="">`
           : `<div class="st-cover-placeholder">📖</div>`}
         <div class="st-body">
           ${ch.chapter_date ? `<div class="st-date">📅 ${esc(fmtDate(ch.chapter_date))}</div>` : ""}
@@ -192,16 +200,16 @@
                 const m = row.media;
                 if (!m) return "";
                 if (m.resource_type === "image") {
-                  return `<div class="st-gallery-item"><img src="${esc(m.url)}" data-lightbox="${esc(m.url)}" alt=""></div>`;
+                  return `<div class="st-gallery-item"><img src="${esc(safeUrl(m.url))}" data-lightbox="${esc(safeUrl(m.url))}" alt=""></div>`;
                 }
                 if (m.resource_type === "video") {
                   const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
                   if (isAudio) {
-                    return `<div class="st-gallery-item"><a class="st-file" href="${esc(m.url)}" target="_blank" rel="noopener">🎵</a></div>`;
+                    return `<div class="st-gallery-item"><a class="st-file" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">🎵</a></div>`;
                   }
-                  return `<div class="st-gallery-item"><video src="${esc(m.url)}" controls></video></div>`;
+                  return `<div class="st-gallery-item"><video src="${esc(safeUrl(m.url))}" controls></video></div>`;
                 }
-                return `<div class="st-gallery-item"><a class="st-file" href="${esc(m.url)}" target="_blank" rel="noopener">📄</a></div>`;
+                return `<div class="st-gallery-item"><a class="st-file" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">📄</a></div>`;
               }).join("")}
             </div>
           ` : ""}
@@ -303,7 +311,7 @@
         <label class="st-label">صورة الغلاف (اختياري)</label>
         <input type="file" class="input" id="stCover" accept="image/*">
         <div class="st-cover-preview" id="stCoverPreview">
-          ${m.cover_url ? `<img src="${esc(m.cover_url)}" alt="">` : ""}
+          ${m.cover_url ? `<img src="${esc(safeUrl(m.cover_url))}" alt="">` : ""}
         </div>
 
         <label class="st-label">صور / فيديوهات إضافية (اختياري)</label>

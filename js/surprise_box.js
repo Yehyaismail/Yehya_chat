@@ -93,6 +93,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -456,14 +464,14 @@
           const m = row.media;
           if (!m) return "";
           if (m.resource_type === "image") {
-            return `<div class="sbx-gallery-item"><img src="${esc(m.url)}" alt=""></div>`;
+            return `<div class="sbx-gallery-item"><img src="${esc(safeUrl(m.url))}" alt=""></div>`;
           }
           if (m.resource_type === "video") {
             const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
-            if (isAudio) return `<div class="sbx-gallery-item"><a href="${esc(m.url)}" target="_blank" rel="noopener">🎵</a></div>`;
-            return `<div class="sbx-gallery-item"><video src="${esc(m.url)}" controls></video></div>`;
+            if (isAudio) return `<div class="sbx-gallery-item"><a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">🎵</a></div>`;
+            return `<div class="sbx-gallery-item"><video src="${esc(safeUrl(m.url))}" controls></video></div>`;
           }
-          return `<div class="sbx-gallery-item"><a href="${esc(m.url)}" target="_blank" rel="noopener">📄</a></div>`;
+          return `<div class="sbx-gallery-item"><a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">📄</a></div>`;
         }).join("")}
       </div>
     ` : "";

@@ -44,6 +44,20 @@
   // ==========================================================================
   // 2) أدوات واجهة المستخدم
   // ==========================================================================
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
+
   function toast(msg) {
     const el = $("#toast");
     if (!el) return;
@@ -235,13 +249,13 @@
       // صورة الأعلى
       const av = $("#avatarCircle");
       if (av) {
-        if (data.avatar_url) av.innerHTML = `<img src="${data.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        if (data.avatar_url) av.innerHTML = `<img src="${esc(safeUrl(data.avatar_url))}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
         else av.textContent = initial;
       }
       // صورة القائمة
       const dAv = $("#drawerAvatar");
       if (dAv) {
-        if (data.avatar_url) dAv.innerHTML = `<img src="${data.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        if (data.avatar_url) dAv.innerHTML = `<img src="${esc(safeUrl(data.avatar_url))}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
         else dAv.textContent = initial;
       }
       // الاسم والدور
@@ -318,8 +332,8 @@
 
     $("#mainContent").innerHTML = `
       <div class="hero-card">
-        <h2>${branding.world_name || "Our World"}</h2>
-        <p>${branding.tagline || ""}</p>
+        <h2>${esc(branding.world_name || "Our World")}</h2>
+        <p>${esc(branding.tagline || "")}</p>
       </div>
       <div class="grid-cards" id="sectionsGrid"></div>
     `;
@@ -329,8 +343,8 @@
       const card = document.createElement("div");
       card.className = "sec-card";
       card.innerHTML = `
-        <div class="sec-icon">${sec.icon || "📌"}</div>
-        <div class="sec-title">${sectionTitle(sec)}</div>
+        <div class="sec-icon">${esc(sec.icon || "📌")}</div>
+        <div class="sec-title">${esc(sectionTitle(sec))}</div>
         <div class="sec-meta">اضغط للدخول</div>
       `;
       card.addEventListener("click", function () { openSection(sec); });
@@ -362,7 +376,7 @@
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
       <div class="panel" style="margin-top:12px;">
-        <h3>${sec.icon || ""} ${sectionTitle(sec)}</h3>
+        <h3>${esc(sec.icon || "")} ${esc(sectionTitle(sec))}</h3>
         <p style="font-size:13px;color:var(--color-text-muted);">هذا القسم قيد الإنشاء.</p>
       </div>
     `;

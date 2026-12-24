@@ -2,7 +2,27 @@ window.CLCloud = {
   cloudName: window.APP_CONFIG.cloudinary.cloudName,
   uploadPreset: window.APP_CONFIG.cloudinary.uploadPreset,
 
+  // التحقق من نوع الملف وحجمه قبل الرفع (حماية من الأنواع الخطرة والملفات الضخمة)
+  validateFile(file) {
+    if (!file) return "لم يتم اختيار ملف";
+    const name = String(file.name || "").toLowerCase();
+    const ext = name.includes(".") ? name.split(".").pop() : "";
+    const blockedExt = ["html", "htm", "svg", "js", "mjs", "exe", "sh", "bat", "cmd", "php", "asp", "aspx", "jsp", "jar", "dll", "com", "msi", "ps1", "vbs", "wsf"];
+    const blockedMime = ["text/html", "image/svg+xml", "text/javascript", "application/javascript", "application/x-msdownload", "application/x-sh"];
+    if (blockedExt.includes(ext) || blockedMime.includes(String(file.type || "").toLowerCase())) {
+      return "نوع الملف غير مسموح به لأسباب أمنية";
+    }
+    const isVideo = String(file.type || "").startsWith("video/");
+    const maxBytes = (isVideo ? 50 : 10) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      return isVideo ? "حجم الفيديو أكبر من الحد المسموح (50MB)" : "حجم الملف أكبر من الحد المسموح (10MB)";
+    }
+    return null;
+  },
+
   async upload(file, resourceType = "image", onProgress = null) {
+    const validationError = this.validateFile(file);
+    if (validationError) throw new Error(validationError);
     const url = `https://api.cloudinary.com/v1_1/${this.cloudName}/${resourceType}/upload`;
 
     return new Promise((resolve, reject) => {

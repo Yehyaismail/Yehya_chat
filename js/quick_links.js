@@ -63,6 +63,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
   function toast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -184,7 +192,7 @@
       `;
       card.onclick = function (e) {
         if (e.target && e.target.closest && e.target.closest("[data-edit],[data-del]")) return;
-        window.open(it.url, "_blank", "noopener");
+        window.open(safeUrl(it.url), "_blank", "noopener");
       };
       grid.appendChild(card);
     });

@@ -82,6 +82,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function safeUrl(u) {
+    try {
+      const parsed = new URL(String(u == null ? "" : u).trim());
+      return parsed.protocol === "https:" ? parsed.href : "#";
+    } catch (_) {
+      return "#";
+    }
+  }
 
   function fmtDate(dateStr) {
     if (!dateStr) return "";
@@ -329,7 +337,7 @@
   function openLightbox(url) {
     const box = document.createElement("div");
     box.className = "mem-lightbox";
-    box.innerHTML = `<button class="mem-lightbox-close">✕</button><img src="${esc(url)}" alt="">`;
+    box.innerHTML = `<button class="mem-lightbox-close">✕</button><img src="${esc(safeUrl(url))}" alt="">`;
     box.onclick = (e) => { if (e.target === box || e.target.classList.contains("mem-lightbox-close")) box.remove(); };
     document.body.appendChild(box);
   }
@@ -379,16 +387,16 @@
                 const m = x.media;
                 if (!m) return "";
                 if (m.resource_type === "image") {
-                  return `<div class="mem-gallery-item"><img src="${esc(m.url)}" data-full="${esc(m.url)}" alt=""></div>`;
+                  return `<div class="mem-gallery-item"><img src="${esc(safeUrl(m.url))}" data-full="${esc(safeUrl(m.url))}" alt=""></div>`;
                 }
                 if (m.resource_type === "video") {
                   const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
                   if (isAudio) {
-                    return `<div class="mem-gallery-item"><audio controls src="${esc(m.url)}"></audio></div>`;
+                    return `<div class="mem-gallery-item"><audio controls src="${esc(safeUrl(m.url))}"></audio></div>`;
                   }
-                  return `<div class="mem-gallery-item"><video src="${esc(m.url)}" controls></video></div>`;
+                  return `<div class="mem-gallery-item"><video src="${esc(safeUrl(m.url))}" controls></video></div>`;
                 }
-                return `<div class="mem-gallery-item"><a href="${esc(m.url)}" target="_blank" rel="noopener" class="mem-gallery-file">📄 ${esc(m.original_filename || "ملف")}</a></div>`;
+                return `<div class="mem-gallery-item"><a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener" class="mem-gallery-file">📄 ${esc(m.original_filename || "ملف")}</a></div>`;
               }).join("")}
             </div>
           </div>

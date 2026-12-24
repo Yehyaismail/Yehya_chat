@@ -6,6 +6,12 @@
 (function () {
   "use strict";
 
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
   window.AdminPro = {
     cleanup() {},
     async render(container, ctx) {
@@ -52,9 +58,9 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;min-width:0;"><small>${item.key}</small>
-            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-key="${item.key}"></div>
-            <button class="btn-secondary save-string" data-key="${item.key}">حفظ</button>
+            <div style="flex:1;min-width:0;"><small>${esc(item.key)}</small>
+            <input class="input" style="margin:4px 0 0;" value="${esc(item.value || "")}" data-key="${esc(item.key)}"></div>
+            <button class="btn-secondary save-string" data-key="${esc(item.key)}">حفظ</button>
           `;
           list.appendChild(div);
         });
@@ -83,9 +89,9 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;min-width:0;"><small>${item.token_name}</small>
-            <input class="input" style="margin:4px 0 0;" value="${(item.value || "").replace(/"/g, "&quot;")}" data-token="${item.token_name}"></div>
-            <button class="btn-secondary save-token" data-token="${item.token_name}">حفظ</button>
+            <div style="flex:1;min-width:0;"><small>${esc(item.token_name)}</small>
+            <input class="input" style="margin:4px 0 0;" value="${esc(item.value || "")}" data-token="${esc(item.token_name)}"></div>
+            <button class="btn-secondary save-token" data-token="${esc(item.token_name)}">حفظ</button>
           `;
           list.appendChild(div);
         });
@@ -115,11 +121,11 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;min-width:0;"><strong>${sec.icon || ""} ${title}</strong><small>${sec.id}</small></div>
+            <div style="flex:1;min-width:0;"><strong>${esc(sec.icon || "")} ${esc(title)}</strong><small>${esc(sec.id)}</small></div>
             <label style="font-size:12px;display:flex;align-items:center;gap:4px;">
-              <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${sec.id}"> مفعّل
+              <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${esc(sec.id)}"> مفعّل
             </label>
-            <button class="btn-secondary save-sec" data-sec="${sec.id}">حفظ</button>
+            <button class="btn-secondary save-sec" data-sec="${esc(sec.id)}">حفظ</button>
           `;
           list.appendChild(div);
         });
@@ -144,11 +150,11 @@
           <div class="panel">
             <h3>الهوية العامة</h3>
             <label style="font-size:12px;">اسم التطبيق</label>
-            <input class="input" id="brandName" value="${(brand.app_name || "").replace(/"/g, "&quot;")}">
+            <input class="input" id="brandName" value="${esc(brand.app_name || "")}">
             <label style="font-size:12px;">الشعار النصي</label>
-            <input class="input" id="brandTagline" value="${(brand.tagline || "").replace(/"/g, "&quot;")}">
+            <input class="input" id="brandTagline" value="${esc(brand.tagline || "")}">
             <label style="font-size:12px;">اسم العالم</label>
-            <input class="input" id="brandWorld" value="${(brand.world_name || "").replace(/"/g, "&quot;")}">
+            <input class="input" id="brandWorld" value="${esc(brand.world_name || "")}">
             <button class="btn-primary" id="saveBrand">حفظ الهوية</button>
           </div>
         `;
@@ -212,14 +218,14 @@
           const secTitle = secId === "general" ? "عام" : (state.strings["section." + secId] || secId);
           const groupDiv = document.createElement("div");
           groupDiv.style.cssText = "border:1px solid var(--color-border);border-radius:14px;padding:10px;margin-bottom:10px;background:var(--color-surface-muted);";
-          groupDiv.innerHTML = `<strong style="display:block;font-size:13px;margin-bottom:6px;">${secTitle}</strong>`;
+          groupDiv.innerHTML = `<strong style="display:block;font-size:13px;margin-bottom:6px;">${esc(secTitle)}</strong>`;
           bySec[secId].forEach(function (p) {
             const row = document.createElement("label");
             row.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;cursor:pointer;";
             const checked = memberPermSet.has(p.id) ? "checked" : "";
             row.innerHTML = `
-              <input type="checkbox" ${checked} data-perm="${p.id}" style="width:17px;height:17px;accent-color:var(--color-brand-primary);">
-              <span>${p.description || p.id} <small style="color:var(--color-text-muted);">(${p.id})</small></span>
+              <input type="checkbox" ${checked} data-perm="${esc(p.id)}" style="width:17px;height:17px;accent-color:var(--color-brand-primary);">
+              <span>${esc(p.description || p.id)} <small style="color:var(--color-text-muted);">(${esc(p.id)})</small></span>
             `;
             groupDiv.appendChild(row);
           });
@@ -246,10 +252,10 @@
           div.className = "list-row";
           div.innerHTML = `
             <div style="flex:1;min-width:0;">
-              <strong>${u.display_name || "مستخدم"}</strong>
-              <small>${u.id}</small>
+              <strong>${esc(u.display_name || "مستخدم")}</strong>
+              <small>${esc(u.id)}</small>
             </div>
-            <select class="input" style="width:auto;margin:0;padding:6px 10px;" ${isSelf ? "disabled" : ""} data-user-role="${u.id}">
+            <select class="input" style="width:auto;margin:0;padding:6px 10px;" ${isSelf ? "disabled" : ""} data-user-role="${esc(u.id)}">
               <option value="admin" ${u.role === "admin" ? "selected" : ""}>مدير</option>
               <option value="member" ${u.role === "member" ? "selected" : ""}>عضو</option>
               <option value="guest" ${u.role === "guest" ? "selected" : ""}>زائر (عرض فقط)</option>
