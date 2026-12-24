@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v40";
+const CACHE = "chatpro-offline-v41";
 const BOOK_CACHE = "chatpro-book-pages-v1";
 
 const PRECACHE = [
@@ -34,7 +34,7 @@ const PRECACHE = [
   "/js/notify.js?v=51",
   "/js/profile.js?v=53",
   "/js/study.js?v=42",
-  "/js/app.js?v=60",
+  "/js/app.js?v=61",
   "/js/quick_links.js?v=57",
   "/js/back-button.js?v=57",
   "/js/offline.js?v=2",

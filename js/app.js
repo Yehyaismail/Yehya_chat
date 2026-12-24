@@ -596,6 +596,21 @@
   // ==========================================================================
   // 13) نماذج المصادقة
   // ==========================================================================
+
+  // ترجمة أخطاء الدخول والتسجيل لرسائل عربية واضحة لأي مستخدم جديد
+  function authErrorAr(err) {
+    const m = String((err && err.message) || err || "");
+    if (/invalid login credentials/i.test(m)) return "البريد أو كلمة المرور غير صحيحة. تأكد منهما، أو أنشئ حساباً جديداً إن لم يكن لديك حساب.";
+    if (/already registered|already exists|user already/i.test(m)) return "هذا البريد مسجل مسبقاً. سجّل الدخول به، أو استخدم «نسيت كلمة المرور؟».";
+    if (/signups not allowed|signup.*disabled/i.test(m)) return "إنشاء الحسابات مغلق مؤقتاً من الإدارة. تواصل مع يحيى لفتحه.";
+    if (/password should be at least|weak password/i.test(m)) return "كلمة المرور يجب أن تكون 6 أحرف على الأقل.";
+    if (/invalid email|unable to validate email/i.test(m)) return "صيغة البريد الإلكتروني غير صحيحة، تأكد منه.";
+    if (/rate limit|too many/i.test(m)) return "محاولات كثيرة، انتظر دقيقة ثم حاول من جديد.";
+    if (/failed to fetch|network|load failed/i.test(m)) return "تعذر الاتصال بالخادم. تأكد من النت، وافتح الموقع من هذا الرابط: https://yehya-chat.vercel.app";
+    if (/email not confirmed/i.test(m)) return "حسابك يحتاج تأكيد البريد. افتح بريدك واضغط رابط التأكيد ثم سجل الدخول.";
+    return m;
+  }
+
   const loginForm = $("#loginForm");
   if (loginForm) {
     loginForm.onsubmit = async function (e) {
@@ -615,7 +630,7 @@
         await enterApp();
         registerDevice();
       } catch (err) {
-        showAuthMessage("فشل تسجيل الدخول: " + (err.message || err));
+        showAuthMessage("فشل تسجيل الدخول: " + authErrorAr(err));
       } finally {
         btn.disabled = false;
       }
@@ -646,6 +661,9 @@
         if (res.error) throw res.error;
 
         let session = res.data.session, user = res.data.user;
+        if (user && Array.isArray(user.identities) && user.identities.length === 0) {
+          throw new Error("User already registered");
+        }
 
         if (!session) {
           const loginRes = await sb.auth.signInWithPassword({ email, password });
@@ -664,7 +682,7 @@
         await enterApp();
         registerDevice();
       } catch (err) {
-        showAuthMessage("فشل إنشاء الحساب: " + (err.message || err));
+        showAuthMessage("فشل إنشاء الحساب: " + authErrorAr(err));
       } finally {
         btn.disabled = false;
       }
@@ -685,7 +703,7 @@
         if (res.error) throw res.error;
         showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
       } catch (err) {
-        showAuthMessage("خطأ: " + (err.message || err));
+        showAuthMessage("خطأ: " + authErrorAr(err));
       } finally {
         btn.disabled = false;
       }
