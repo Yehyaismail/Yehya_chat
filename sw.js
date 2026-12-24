@@ -1,0 +1,121 @@
+// ============================================================================
+// sw.js — العمل بغير إنترنت لقسم «دراستي» وواجهة ChatPro
+// - الملفات الثابتة والدروس (study.js): من الكاش أولاً مع تحديث بالخلفية
+// - التنقّل: الشبكة أولاً، وعند انقطاع النت تُفتح النسخة المحفوظة
+// - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
+// عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
+// ============================================================================
+const CACHE = "chatpro-offline-v1";
+
+const PRECACHE = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/css/app.css?v=36",
+  "/js/config.js?v=51",
+  "/js/cloudinary.js?v=57",
+  "/js/chat.js?v=57",
+  "/js/memories.js?v=52",
+  "/js/special_dates.js?v=51",
+  "/js/story.js?v=52",
+  "/js/future.js?v=52",
+  "/js/daily.js?v=51",
+  "/js/shared.js?v=51",
+  "/js/time_capsule.js?v=52",
+  "/js/surprise_box.js?v=52",
+  "/js/guide.js?v=51",
+  "/js/media.js?v=52",
+  "/js/admin.js?v=52",
+  "/js/admin_users.js?v=56",
+  "/js/admin_stats.js?v=57",
+  "/js/db_usage.js?v=51",
+  "/js/notify.js?v=51",
+  "/js/profile.js?v=53",
+  "/js/study.js?v=4",
+  "/js/app.js?v=60",
+  "/js/quick_links.js?v=57",
+  "/js/back-button.js?v=56",
+  "/js/offline.js?v=1",
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+  "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+];
+
+self.addEventListener("install", function (event) {
+  event.waitUntil(
+    caches.open(CACHE).then(function (cache) {
+      // كل ملف على حدة حتى لا يفشل التثبيت كله بسبب ملف واحد
+      return Promise.all(PRECACHE.map(function (url) {
+        return cache.add(url).catch(function () { /* يُحفظ لاحقاً عند أول طلب */ });
+      }));
+    }).then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener("activate", function (event) {
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+        .map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener("message", function (event) {
+  if (event.data === "SKIP_WAITING") self.skipWaiting();
+});
+
+function isApiRequest(url) {
+  return url.hostname.endsWith(".supabase.co") ||
+    url.hostname === "api.cloudinary.com" ||
+    url.hostname === "api.ipify.org";
+}
+
+self.addEventListener("fetch", function (event) {
+  const req = event.request;
+  if (req.method !== "GET") return; // الكتابة والدخول: شبكة فقط
+  const url = new URL(req.url);
+  if (isApiRequest(url)) return; // بيانات حية: لا كاش أبداً
+
+  // التنقّل بين الصفحات: شبكة أولاً ثم النسخة المحفوظة بغير نت
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req).then(function (res) {
+        const copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put("/index.html", copy); });
+        return res;
+      }).catch(function () {
+        return caches.match("/index.html").then(function (r) {
+          return r || caches.match("/");
+        });
+      })
+    );
+    return;
+  }
+
+  const isStatic = url.origin === self.location.origin &&
+    /\.(js|css|svg|webmanifest|png|jpg|jpeg|webp|woff2?)$/.test(url.pathname);
+  const isCdnLib = url.hostname === "cdn.jsdelivr.net";
+
+  if (isStatic || isCdnLib) {
+    // كاش أولاً (يعمل بغير نت) مع تحديث صامت بالخلفية عند توفر النت
+    event.respondWith(
+      caches.match(req, { ignoreSearch: false }).then(function (cached) {
+        const network = fetch(req).then(function (res) {
+          if (res && (res.ok || res.type === "opaque")) {
+            const copy = res.clone();
+            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+          }
+          return res;
+        }).catch(function () { return cached; });
+        return cached || network;
+      })
+    );
+    return;
+  }
+
+  // أي شيء آخر: شبكة أولاً ثم كاش
+  event.respondWith(
+    fetch(req).catch(function () { return caches.match(req); })
+  );
+});

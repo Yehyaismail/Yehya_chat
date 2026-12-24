@@ -146,6 +146,7 @@
         sb.from("sections").select("*").order("sort_order", { ascending: true })
       ]);
 
+      if (results.every(function (r) { return !r.data; })) throw new Error("offline");
       state.settings = {};
       (results[0].data || []).forEach(function (r) { state.settings[r.key] = r.value; });
 
@@ -162,7 +163,28 @@
 
       applyTokens();
       applyStrings();
+      try {
+        localStorage.setItem("chatpro_dyn_cache", JSON.stringify({
+          settings: state.settings, strings: state.strings,
+          tokens: state.tokens, sections: state.sections
+        }));
+      } catch (_) {}
     } catch (e) {
+      // بغير نت: استعد آخر نسخة محفوظة حتى تظهر الأقسام ومنها «دراستي»
+      try {
+        const cached = JSON.parse(localStorage.getItem("chatpro_dyn_cache") || "null");
+        if (cached) {
+          state.settings = cached.settings || {};
+          state.strings = cached.strings || {};
+          state.tokens = cached.tokens || {};
+          state.sections = cached.sections || [];
+        }
+      } catch (_) {}
+      if (!state.sections.some(function (x) { return x.id === "study"; })) {
+        state.sections.push({ id: "study", title_key: "section.study", icon: "📚", is_enabled: true, is_visible: true, sort_order: 135 });
+      }
+      applyTokens();
+      applyStrings();
       console.error("loadDynamicData", e);
     }
   }
@@ -215,6 +237,7 @@
     if (!state.user) return false;
     try {
       let res = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
+      if (res.error && !navigator.onLine) throw res.error;
       let data = res.data;
 
       if (!data) {
@@ -237,6 +260,7 @@
       }
 
       state.profile = data;
+      try { localStorage.setItem("chatpro_profile_cache", JSON.stringify(data)); } catch (_) {}
 
       try {
         const permRes = await sb.rpc("get_my_permissions");
@@ -282,6 +306,17 @@
 
       return true;
     } catch (e) {
+      // بغير نت: ادخل بالملف المحفوظ محلياً (الدراسة تعمل، والبيانات الحية تنتظر النت)
+      try {
+        const cached = JSON.parse(localStorage.getItem("chatpro_profile_cache") || "null");
+        if (cached && state.user && cached.id === state.user.id && !cached.is_banned && !cached.is_deleted) {
+          state.profile = cached;
+          state.permissions = cached.role === "admin" ? ["*"] : [];
+          if ($("#drawerUsername")) $("#drawerUsername").textContent = cached.display_name || state.user.email;
+          if ($("#drawerRole")) $("#drawerRole").textContent = cached.role === "admin" ? "مدير النظام" : "عضو";
+          return true;
+        }
+      } catch (_) {}
       console.error("loadProfile", e);
       return false;
     }
@@ -647,6 +682,33 @@
     }
   });
 
+  // دخول احتياطي بغير إنترنت: من جلسة Supabase المحفوظة على الجهاز نفسه.
+  // يفتح الواجهة وقسم «دراستي» فقط عملياً؛ أي بيانات حية تظل تحتاج النت والجلسة الصالحة.
+  async function tryOfflineEnter() {
+    if (navigator.onLine) return false;
+    try {
+      let storedUser = null;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") > 0) {
+          const v = JSON.parse(localStorage.getItem(k) || "null");
+          const u = v && (v.user || (v.currentSession && v.currentSession.user));
+          if (u && u.id) { storedUser = u; break; }
+        }
+      }
+      if (!storedUser) return false;
+      state.user = storedUser;
+      const ok = await loadProfile();
+      if (!ok) return false;
+      await enterApp();
+      if (window.StudyPro) {
+        const studySec = state.sections.find(function (x) { return x.id === "study"; });
+        if (studySec) openSection(studySec);
+      }
+      return true;
+    } catch (_) { return false; }
+  }
+
   (async function boot() {
     await loadDynamicData();
     if (recoveryError && !state.recoveryMode) {
@@ -665,9 +727,13 @@
         state.user = sess.user;
         const ok = await loadProfile();
         if (ok) { await enterApp(); registerDevice(); }
+      } else if (await tryOfflineEnter()) {
+        // دخل بغير نت من الجلسة المحفوظة
       } else {
         showAuth();
       }
-    } catch (_) { showAuth(); }
+    } catch (_) {
+      if (!(await tryOfflineEnter())) showAuth();
+    }
   })();
 })();
