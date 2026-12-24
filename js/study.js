@@ -5339,6 +5339,66 @@
 
   // أسئلة أصلية للتدريب والامتحان: {s:المادة, q, options, answer:رقم, why}
   // الاختبارات الوزارية السابقة (نماذج الوزارة) — روابط لمصادرها، ثالث ثانوي علمي
+  // الكتب الإلكترونية: صفحات الكتاب الحقيقية مصوّرة ومحفوظة في Cloudinary
+  // offset: الفرق بين رقم صفحة PDF ورقم الصفحة المطبوع في الكتاب
+  const BOOK_PAGES = {
+    physics: { folder: "physics", pages: 218, offset: 1, title: "كتاب الفيزياء", icon: "⚛️" }
+  };
+  const EXTRA_BOOKS = [];
+  function bookPageUrl(book, pdfPage) {
+    return "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + book.folder +
+      "/p" + String(pdfPage).padStart(3, "0") + ".jpg";
+  }
+  function bookReaderHtml(book, cur, headHtml) {
+    const printed = cur - (book.offset || 0);
+    const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
+    return `<div class="st-book">
+        <div class="st-book-head">${headHtml}
+        <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
+        <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
+        ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
+        <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
+      </div>
+      <div class="st-page-nav">
+        <button id="stPrevPage" ${cur <= 1 ? "disabled" : ""}>➡️ الصفحة السابقة</button>
+        <span class="st-badge">${cur} / ${book.pages}</span>
+        <button class="next" id="stNextPage" ${cur >= book.pages ? "disabled" : ""}>الصفحة التالية ⬅️</button>
+      </div>
+      <div class="st-page-nav">
+        <button id="stZoomPage">🔍 تكبير الصفحة</button>
+        <span class="st-badge">اذهب لصفحة الكتاب:</span>
+        <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="رقم" style="width:76px;padding:9px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-surface);color:var(--color-text);text-align:center">
+        <button id="stGoPageBtn">اذهب</button>
+      </div>`;
+  }
+  function bindBookReader(book, cur, goFn) {
+    const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
+    if (pp) pp.onclick = function () { goFn(cur - 1); window.scrollTo(0, 0); };
+    if (np) np.onclick = function () { goFn(cur + 1); window.scrollTo(0, 0); };
+    const z = rootEl.querySelector("#stZoomPage");
+    if (z) z.onclick = function () {
+      const w = rootEl.querySelector("#stPageWrap");
+      const on = w.classList.toggle("zoomed");
+      z.textContent = on ? "🔎 تصغير الصفحة" : "🔍 تكبير الصفحة";
+    };
+    const gb = rootEl.querySelector("#stGoPageBtn");
+    if (gb) gb.onclick = function () {
+      const v = parseInt(rootEl.querySelector("#stGoPage").value, 10);
+      if (v >= 1) { goFn(Math.min(book.pages, v + (book.offset || 0))); window.scrollTo(0, 0); }
+    };
+  }
+  function renderBook(bookKey, page) {
+    cleanup();
+    const book = BOOK_PAGES[bookKey] || EXTRA_BOOKS.find(function (b) { return b.folder === bookKey; });
+    if (!book) return renderHome();
+    const cur = Math.max(1, Math.min(page || 1, book.pages));
+    rootEl.innerHTML = `<div class="st-wrap">${header(book.icon + " " + book.title)}
+      ${bookReaderHtml(book, cur, `<div class="unit">الكتاب الإلكتروني كاملاً — قلّب صفحاته هنا</div><h2>${esc(book.title)}</h2>`)}
+    </div>`;
+    bindBack(renderHome);
+    bindBookReader(book, cur, function (n) { renderBook(bookKey, n); });
+  }
+
   const MINISTERIAL = [
     ["📐 الرياضيات — الجبر والهندسة", "https://www.yemenbooks.com/2023/09/Exams-Forms-Mathematics-AlgebraAndGeometry-Scientific-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2020-2021، 2021-2022، 2023-2024، 2024-2025"],
     ["📐 الرياضيات — التفاضل والتكامل", "https://www.yemenbooks.com/2023/09/Exams-Forms-Mathematics-Calculus-Scientific-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2021-2022، 2023-2024، 2024-2025"],
@@ -7111,6 +7171,9 @@
       .st-book-head .unit{font-size:12px;color:var(--color-text-muted);font-weight:700}
       .st-book-head h2{margin:4px 0;font-size:20px;color:var(--color-brand-primary)}
       .st-book p{font-size:15px;line-height:2.1;margin:0 0 10px}
+      .st-pageimg-wrap{overflow:auto;border-radius:10px;border:1px solid var(--color-border);background:#fff}
+      .st-pageimg{display:block;width:100%;height:auto}
+      .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
       .st-book-foot{text-align:center;font-size:12px;color:var(--color-text-muted);border-top:1px solid var(--color-border);padding-top:8px;margin-top:14px}
       .st-page-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
       .st-page-nav button{padding:12px;border-radius:12px;border:1.5px solid var(--color-brand-primary);background:var(--color-surface);font-family:inherit;font-weight:800;cursor:pointer;color:var(--color-brand-primary)}
@@ -7328,6 +7391,12 @@
       <div class="st-grid">${SUBJECTS.map(function (s) {
         return `<button class="st-subject" data-subject="${s.id}"><span class="ic">${s.icon}</span><b>${esc(s.name)}</b><span>${s.units.length} وحدات • ${s.lessons.length} درساً</span></button>`;
       }).join("")}</div>
+      <h3 style="margin:4px 0 0;font-size:16px">📕 كتبي الإلكترونية — صفحات الكتاب نفسه</h3>
+      <div class="st-grid">${Object.keys(BOOK_PAGES).map(function (k) { const b = BOOK_PAGES[k];
+        return `<button class="st-subject" data-book="${k}"><span class="ic">${b.icon}</span><b>${esc(b.title)}</b><span>${b.pages} صفحة • قلّبها هنا</span></button>`;
+      }).join("")}${EXTRA_BOOKS.map(function (b) {
+        return `<button class="st-subject" data-book="${b.folder}"><span class="ic">${b.icon}</span><b>${esc(b.title)}</b><span>${b.pages} صفحة • قلّبها هنا</span></button>`;
+      }).join("")}</div>
       <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — صنعاء وعدن، بالسنوات</span></button>
       <button class="st-item" id="stMaterials"><b>☁️ موادّي المرفوعة</b><span>صور وملفات دروسك محفوظة في Cloudinary</span></button>
     </div>`;
@@ -7340,6 +7409,9 @@
     rootEl.querySelector("#stMinisterial").onclick = renderMinisterial;
     rootEl.querySelectorAll("[data-subject]").forEach(function (b) {
       b.onclick = function () { renderSubject(b.getAttribute("data-subject")); };
+    });
+    rootEl.querySelectorAll("[data-book]").forEach(function (b) {
+      b.onclick = function () { renderBook(b.getAttribute("data-book"), 1); };
     });
   }
 
@@ -7520,23 +7592,33 @@
     }
     let content = "";
     if (tab === "book") {
-      const pages = lessonPages(subject, l, idx);
-      pageIdx = Math.max(0, Math.min(pageIdx, pages.length - 1));
-      const pg = pages[pageIdx];
-      content = `<div class="st-book">
-          <div class="st-book-head"><div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div>
-          <h2>${esc(l.title)}</h2>
-          <span class="st-badge">📕 كتاب ${esc(subject.name)} — ثالث ثانوي علمي${l.page ? " • يبدأ صفحة " + l.page + " في الكتاب" : ""}</span></div>
-          <h3 class="st-sec-h">${esc(pg.head)}</h3>
-          ${pg.html}
-          ${pg.model ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب الشكل لتدويره ثلاثي الأبعاد</div>` : ""}
-          <div class="st-book-foot">— صفحة ${pageIdx + 1} من ${pages.length} —</div>
-        </div>
-        <div class="st-page-nav">
-          <button id="stPrevPage" ${pageIdx === 0 ? "disabled" : ""}>➡️ الصفحة السابقة</button>
-          <span class="st-badge">${pageIdx + 1} / ${pages.length}</span>
-          <button class="next" id="stNextPage" ${pageIdx >= pages.length - 1 ? "disabled" : ""}>الصفحة التالية ⬅️</button>
-        </div>`;
+      const book = BOOK_PAGES[subject.id];
+      if (book) {
+        const start = Math.max(1, Math.min((l.page || 1) + (book.offset || 0), book.pages));
+        const cur = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, book.pages)) : start;
+        content = bookReaderHtml(book, cur,
+          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`) +
+          (lessonModel(l) ? `<div class="st-panel"><h3 class="st-sec-h">الشكل ثلاثي الأبعاد</h3><canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب الشكل لتدويره ثلاثي الأبعاد</div></div>` : "");
+        pageIdx = cur;
+      } else {
+        const pages = lessonPages(subject, l, idx);
+        pageIdx = Math.max(0, Math.min(pageIdx, pages.length - 1));
+        const pg = pages[pageIdx];
+        content = `<div class="st-book">
+            <div class="st-book-head"><div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div>
+            <h2>${esc(l.title)}</h2>
+            <span class="st-badge">📕 كتاب ${esc(subject.name)} — ثالث ثانوي علمي${l.page ? " • يبدأ صفحة " + l.page + " في الكتاب" : ""}</span></div>
+            <h3 class="st-sec-h">${esc(pg.head)}</h3>
+            ${pg.html}
+            ${pg.model ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب الشكل لتدويره ثلاثي الأبعاد</div>` : ""}
+            <div class="st-book-foot">— صفحة ${pageIdx + 1} من ${pages.length} —</div>
+          </div>
+          <div class="st-page-nav">
+            <button id="stPrevPage" ${pageIdx === 0 ? "disabled" : ""}>➡️ الصفحة السابقة</button>
+            <span class="st-badge">${pageIdx + 1} / ${pages.length}</span>
+            <button class="next" id="stNextPage" ${pageIdx >= pages.length - 1 ? "disabled" : ""}>الصفحة التالية ⬅️</button>
+          </div>`;
+      }
     } else if (tab === "test") {
       content = lqs.length ? `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
         <p style="margin-top:8px">${lqs.length} أسئلة في ${Math.max(2, lqs.length)} دقائق، والنتيجة في النهاية دون تصحيح فوري، كالامتحان الحقيقي.</p>
@@ -7593,9 +7675,13 @@
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
     });
-    const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
-    if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
-    if (np) np.onclick = function () { renderLesson(subject, l.id, "book", pageIdx + 1); window.scrollTo(0, 0); };
+    if (tab === "book" && BOOK_PAGES[subject.id]) {
+      bindBookReader(BOOK_PAGES[subject.id], pageIdx, function (n) { renderLesson(subject, l.id, "book", n); });
+    } else {
+      const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
+      if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
+      if (np) np.onclick = function () { renderLesson(subject, l.id, "book", pageIdx + 1); window.scrollTo(0, 0); };
+    }
     ["T","B"].forEach(function (pos) {
       const pv = rootEl.querySelector("#stPrevLesson" + pos);
       const nx = rootEl.querySelector("#stNextLesson" + pos);
