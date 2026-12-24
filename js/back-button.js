@@ -14,15 +14,15 @@
     style.textContent = `
       .back-home-fab {
         position: fixed;
-        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-        right: 20px;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        right: 14px;
         z-index: 90;
-        padding: 11px 16px;
+        padding: 8px 12px;
         border-radius: 999px;
         border: none;
         background: linear-gradient(135deg, #8b5cf6, #7c3aed);
         color: #fff;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 800;
         cursor: pointer;
         box-shadow: 0 6px 20px rgba(124, 58, 237, 0.45);
@@ -69,7 +69,8 @@
     // إخفاء الزر داخل غرف المحادثة (صندوق الإرسال لديه زر ← خاص به)
     const inChatRoom = !!document.querySelector("#mainContent.chat-active")
                     || !!document.querySelector(".chat-room");
-    if (isHome || authHidden || inChatRoom) btn.classList.add("hidden");
+    const inStudy = !!document.querySelector("#mainContent .st-wrap");
+    if (isHome || authHidden || inChatRoom || inStudy) btn.classList.add("hidden");
     else btn.classList.remove("hidden");
   }
 

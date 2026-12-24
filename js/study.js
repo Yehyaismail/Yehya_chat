@@ -5410,15 +5410,12 @@
         ${figureBoxesHtml(book, cur)}
         <div class="st-book-foot">— ${label} • صورة ${cur} من ${book.pages} —</div>
       </div>
-      <div class="st-page-nav">
-        <button id="stPrevPage" ${cur <= 1 ? "disabled" : ""}>➡️ الصفحة السابقة</button>
+      <div class="st-toolbar">
+        <button id="stPrevPage" ${cur <= 1 ? "disabled" : ""}>➡️ السابقة</button>
         <span class="st-badge">${cur} / ${book.pages}</span>
-        <button class="next" id="stNextPage" ${cur >= book.pages ? "disabled" : ""}>الصفحة التالية ⬅️</button>
-      </div>
-      <div class="st-page-nav">
-        <button id="stZoomPage">🔍 تكبير الصفحة</button>
-        <span class="st-badge">اذهب لصفحة الكتاب:</span>
-        <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="رقم" style="width:76px;padding:9px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-surface);color:var(--color-text);text-align:center">
+        <button class="next" id="stNextPage" ${cur >= book.pages ? "disabled" : ""}>التالية ⬅️</button>
+        <button id="stZoomPage" title="تكبير الصفحة">🔍</button>
+        <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="صفحة">
         <button id="stGoPageBtn">اذهب</button>
       </div>`;
   }
@@ -5430,7 +5427,7 @@
     if (z) z.onclick = function () {
       const w = rootEl.querySelector("#stPageWrap");
       const on = w.classList.toggle("zoomed");
-      z.textContent = on ? "🔎 تصغير الصفحة" : "🔍 تكبير الصفحة";
+      z.textContent = on ? "🔎" : "🔍";
     };
     rootEl.querySelectorAll(".st-fig-canvas").forEach(function (cv) {
       mountModel(cv, cv.getAttribute("data-model") || modelKind || figureModel(book.folder, ""));
@@ -7237,6 +7234,56 @@
       .st-page-nav button.next{background:var(--color-brand-primary);color:#fff}
       .st-page-nav button:disabled{opacity:.4}
       .st-input{width:100%;padding:12px 14px;border-radius:12px;border:1.5px solid var(--color-border);background:var(--color-surface-muted);font-family:inherit;font-size:14px;color:var(--color-text);margin-bottom:8px}
+      /* ترتيب مدمج أنيق للهاتف: أزرار صغيرة موحدة ومسافات متوازنة */
+      .st-wrap{gap:8px;font-size:14px}
+      .st-head h2{font-size:16px}
+      .st-wrap .btn-primary{width:auto;padding:9px 16px;font-size:13px;font-weight:700;border-radius:10px}
+      .st-wrap .btn-secondary{padding:7px 12px;font-size:12px;font-weight:700;border-radius:10px}
+      .st-hero{padding:12px 14px;border-radius:14px}
+      .st-hero h3{font-size:15px}
+      .st-stat{padding:7px 4px;border-radius:11px}
+      .st-stat b{font-size:15px}
+      .st-action{padding:10px 12px;border-radius:13px}
+      .st-action .ic{font-size:19px;margin-bottom:2px}
+      .st-action b{font-size:13px}
+      .st-grid{gap:8px}
+      .st-subject{padding:10px 8px;border-radius:13px}
+      .st-subject .ic{font-size:23px}
+      .st-subject b{font-size:13px}
+      .st-list{gap:6px}
+      .st-item{padding:9px 12px;border-radius:11px}
+      .st-item b{font-size:13px}
+      .st-panel{padding:12px;border-radius:13px}
+      .st-panel p{font-size:13.5px;line-height:1.85}
+      .st-canvas{height:190px;border-radius:11px}
+      .st-example{padding:11px;border-radius:11px}
+      .st-q{font-size:15px;margin-bottom:9px}
+      .st-opt{padding:10px 12px;margin-bottom:6px;font-size:13.5px;border-radius:10px}
+      .st-timer{font-size:34px}
+      .st-tabs{gap:5px}
+      .st-tab{padding:7px 2px;font-size:11px;border-radius:9px;border-width:1px}
+      .st-sec-h{font-size:14px;margin:10px 0 5px}
+      .st-nav{gap:6px}
+      .st-nav-btn{padding:8px 10px;border-radius:11px}
+      .st-nav-btn b{font-size:12.5px}
+      .st-nav-btn span{font-size:11px;line-height:1.45}
+      .st-book{padding:12px 10px;border-radius:5px 13px 13px 5px;border-right-width:4px;min-height:0}
+      .st-book-head{padding-bottom:7px;margin-bottom:9px}
+      .st-book-head h2{font-size:16px}
+      .st-book p{font-size:14px;line-height:1.95}
+      .st-figboxes{gap:8px;margin-top:9px}
+      .st-figbox{padding:9px;border-radius:13px;border-width:1px}
+      .st-figbox-h{font-size:13px;margin-bottom:6px}
+      .st-figbox .st-canvas{height:175px}
+      .st-book-foot{padding-top:6px;margin-top:9px}
+      .st-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+      .st-toolbar button{padding:8px 11px;border-radius:10px;border:1px solid var(--color-brand-primary);background:var(--color-surface);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;color:var(--color-brand-primary)}
+      .st-toolbar button.next{background:var(--color-brand-primary);color:#fff;flex:1}
+      .st-toolbar button:disabled{opacity:.4}
+      .st-toolbar input{width:58px;padding:8px 4px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-surface);color:var(--color-text);text-align:center;font-family:inherit;font-size:12px}
+      .st-unit-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+      .st-unit-row h3{margin:0;font-size:14px;flex:1;min-width:55%}
+      .st-full-btn{width:100%!important;padding:10px 16px!important}
     `;
     document.head.appendChild(style);
   }
@@ -7541,15 +7588,15 @@
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
       <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس مكتملة المحتوى والباقي قيد الإعداد تباعاً</p></div>
       ${s.units.map(function (u, ui) {
-        return `<h3 style="margin:8px 0 0;font-size:15px">📖 ${esc(u.title)}</h3>
-        <button class="btn-secondary" data-unit-test="${ui}" style="margin:4px 0">⏱️ اختبار الوحدة</button>
-        <button class="btn-secondary" data-unit-eval="${ui}" style="margin:4px 0">📝 تقويم الوحدة من الكتاب</button>
+        return `<div class="st-unit-row"><h3>📖 ${esc(u.title)}</h3>
+        <button class="btn-secondary" data-unit-test="${ui}">⏱️ اختبار الوحدة</button>
+        <button class="btn-secondary" data-unit-eval="${ui}">📝 تقويم الوحدة</button></div>
         <div class="st-list">${u.lessons.map(function (l) {
           return `<button class="st-item" data-lesson="${l.id}"><b>${esc(l.title)}</b>
             <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "قريباً ⏳"}</span></button>`;
         }).join("")}</div>`;
       }).join("")}
-      <button class="btn-primary" id="stSubTrain">🎯 تدرّب على ${esc(s.name)}</button>
+      <button class="btn-primary st-full-btn" id="stSubTrain">🎯 تدرّب على ${esc(s.name)}</button>
     </div>`;
     bindBack(renderHome);
     rootEl.querySelector("#stSubTrain").onclick = function () { renderQuiz("train", id); };
@@ -7805,13 +7852,12 @@
     }
     rootEl.innerHTML = `<div class="st-wrap">${header(l.title)}
       ${subject.id === "english" ? `<div class="st-trans-hint">🔤 حدّد أي كلمة إنجليزية في الدرس (اضغط مطولاً عليها) لتظهر ترجمتها وخيارات حفظها ونسخها.</div>` : ""}
-      ${navHtml("T")}
       <div class="st-tabs">${tabs.map(function (t) {
         return `<button class="st-tab${tab === t[0] ? " active" : ""}" data-tab="${t[0]}">${t[1]}</button>`;
       }).join("")}</div>
       ${content}
       ${navHtml("B")}
-      <button class="btn-primary" id="stLessonTrain">🎯 تدرّب بأسئلة ${esc(subject.name)} كاملة</button>
+      <button class="btn-primary st-full-btn" id="stLessonTrain">🎯 تدرّب بأسئلة ${esc(subject.name)} كاملة</button>
     </div>`;
     bindBack(function () { renderSubject(subject.id); });
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
@@ -7824,7 +7870,7 @@
       if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
       if (np) np.onclick = function () { renderLesson(subject, l.id, "book", pageIdx + 1); window.scrollTo(0, 0); };
     }
-    ["T","B"].forEach(function (pos) {
+    ["B"].forEach(function (pos) {
       const pv = rootEl.querySelector("#stPrevLesson" + pos);
       const nx = rootEl.querySelector("#stNextLesson" + pos);
       if (pv && prev) pv.onclick = function () { renderLesson(subject, prev.id, tab); window.scrollTo(0, 0); };
