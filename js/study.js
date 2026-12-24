@@ -5342,6 +5342,7 @@
   // الكتب الإلكترونية: صفحات الكتاب الحقيقية مصوّرة ومحفوظة في Cloudinary
   // offset: الفرق بين رقم صفحة PDF ورقم الصفحة المطبوع في الكتاب
   const BOOK_PAGES = {
+    quran: { folder: "quran", pages: 194, offset: 1, title: "كتاب القرآن الكريم وعلومه", icon: "🕌" },
     arabic: { folder: "arabic", pages: 210, offset: 1, title: "كتاب النحو والصرف", icon: "📖" },
     english: { folder: "english", pages: 77, offset: 2, title: "كتاب الإنجليزية Pupil's Book 6", icon: "🔤" },
     biology: { folder: "biology", pages: 226, offset: 1, title: "كتاب الأحياء", icon: "🧬" },
