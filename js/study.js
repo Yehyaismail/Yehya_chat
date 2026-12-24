@@ -7755,20 +7755,29 @@
   function hwLoad() { try { return JSON.parse(localStorage.getItem(hwKey()) || "[]"); } catch (_) { return []; } }
   function hwSave(list) { try { localStorage.setItem(hwKey(), JSON.stringify(list.slice(0, 30))); } catch (_) {} }
 
-  function renderHomework() {
+  function renderHomework(opts) {
     cleanup();
+    opts = opts || {};
+    const preSubject = SUBJECTS.find(function (x) { return x.id === opts.subjectId; }) || null;
     let imgData = "";
+    let imgBusy = false;
     const hist = hwLoad();
     rootEl.innerHTML = `<div class="st-wrap">${header("🤖 وكيل حلول الواجب")}
-      <div class="st-panel"><p style="margin:0">صوّر سؤال الواجب أو ارفع صورته، أو اكتبه، وسيقرأه الوكيل ويشرح الحل خطوة بخطوة. يحتاج إنترنت، وأسئلتك السابقة محفوظة هنا على جهازك.</p></div>
+      <div class="st-panel"><p style="margin:0">صوّر سؤال الواجب أو ارفع صورته من صورك، أو اكتبه، وسيقرأه الوكيل ويشرح الحل خطوة بخطوة. يحتاج إنترنت، وأسئلتك السابقة محفوظة هنا على جهازك.</p>
+      ${preSubject ? `<p style="margin:8px 0 0"><span class="st-badge">📖 ${esc(preSubject.name)}${opts.lessonTitle ? " • درس: " + esc(opts.lessonTitle) : ""}</span></p>` : ""}</div>
       <div class="st-panel">
         <label style="display:block;margin-bottom:6px"><b>المادة (اختياري)</b></label>
         <select id="hwSubject" class="st-input" style="width:100%;padding:10px;border-radius:10px">
           <option value="">— اختر المادة —</option>
-          ${SUBJECTS.map(function (x) { return `<option value="${esc(x.name)}">${x.icon} ${esc(x.name)}</option>`; }).join("")}
+          ${SUBJECTS.map(function (x) { return `<option value="${esc(x.name)}"${preSubject && x.id === preSubject.id ? " selected" : ""}>${x.icon} ${esc(x.name)}</option>`; }).join("")}
         </select>
         <label style="display:block;margin:12px 0 6px"><b>صورة السؤال</b></label>
-        <input type="file" id="hwFile" accept="image/*" capture="environment" style="width:100%">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="hwCamera" style="flex:1;min-width:140px">📷 صوّر السؤال الآن</button>
+          <button type="button" class="btn-secondary" id="hwLibrary" style="flex:1;min-width:140px">🖼️ اختر من الصور</button>
+        </div>
+        <input type="file" id="hwFileCam" accept="image/*" capture="environment" style="display:none">
+        <input type="file" id="hwFileLib" accept="image/*" style="display:none">
         <div id="hwPreview" style="margin-top:8px"></div>
         <label style="display:block;margin:12px 0 6px"><b>أو اكتب السؤال</b></label>
         <textarea id="hwQ" rows="4" placeholder="اكتب سؤال الواجب هنا…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
@@ -7789,11 +7798,17 @@
         }).join("") : "<p>لا أسئلة محفوظة بعد.</p>"}</div>
       </div>
     </div>`;
-    bindBack(renderHome);
-    const fileEl = rootEl.querySelector("#hwFile");
+    bindBack(opts.back || renderHome);
+    rootEl.querySelector("#hwCamera").onclick = function () { rootEl.querySelector("#hwFileCam").click(); };
+    rootEl.querySelector("#hwLibrary").onclick = function () { rootEl.querySelector("#hwFileLib").click(); };
+    const fileEls = [rootEl.querySelector("#hwFileCam"), rootEl.querySelector("#hwFileLib")];
+    fileEls.forEach(function (fileEl) {
     fileEl.onchange = function () {
       const f = fileEl.files && fileEl.files[0];
       if (!f) return;
+      if (!/^image\//.test(f.type || "")) { alert("هذا الملف ليس صورة، اختر صورة السؤال 📷"); fileEl.value = ""; return; }
+      imgBusy = true;
+      rootEl.querySelector("#hwPreview").innerHTML = "<p>⏳ جارٍ تجهيز الصورة وضغطها…</p>";
       const img = new Image();
       const url = URL.createObjectURL(f);
       img.onload = function () {
@@ -7802,35 +7817,45 @@
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        imgData = c.toDataURL("image/jpeg", 0.82);
+        let quality = 0.82;
+        imgData = c.toDataURL("image/jpeg", quality);
+        while (imgData.length > 1400000 && quality > 0.4) {
+          quality -= 0.14;
+          imgData = c.toDataURL("image/jpeg", quality);
+        }
+        imgBusy = false;
+        const kb = Math.round(imgData.length * 0.75 / 1024);
         rootEl.querySelector("#hwPreview").innerHTML =
-          `<img src="${imgData}" alt="صورة السؤال" style="max-width:100%;border-radius:12px">
-           <button class="btn-secondary" id="hwRemoveImg" style="margin-top:6px">إزالة الصورة</button>`;
+          `<img src="${imgData}" alt="معاينة صورة السؤال" style="max-width:100%;border-radius:12px">
+           <div style="font-size:13px;opacity:.75;margin-top:4px">✅ الصورة جاهزة للإرسال (${kb} كيلوبايت بعد الضغط) — تأكد أن السؤال واضح فيها</div>
+           <button class="btn-secondary" id="hwRemoveImg" style="margin-top:6px">🗑️ إزالة الصورة</button>`;
         rootEl.querySelector("#hwRemoveImg").onclick = function () {
-          imgData = ""; fileEl.value = ""; rootEl.querySelector("#hwPreview").innerHTML = "";
+          imgData = ""; fileEls.forEach(function (el) { el.value = ""; }); rootEl.querySelector("#hwPreview").innerHTML = "";
         };
       };
-      img.onerror = function () { URL.revokeObjectURL(url); alert("تعذّر قراءة الصورة، جرّب صورة أخرى"); };
+      img.onerror = function () { URL.revokeObjectURL(url); imgBusy = false; rootEl.querySelector("#hwPreview").innerHTML = "<p>⚠️ تعذّر قراءة هذه الصورة (ربما صيغتها غير مدعومة)، جرّب صورة أخرى أو صوّر السؤال بالكاميرا 📷</p>"; };
       img.src = url;
     };
+    });
     rootEl.querySelector("#hwSend").onclick = async function () {
       const q = rootEl.querySelector("#hwQ").value.trim();
       const subject = rootEl.querySelector("#hwSubject").value;
       const out = rootEl.querySelector("#hwOut");
-      if (!q && !imgData) { out.innerHTML = "<p>⚠️ اكتب السؤال أو أرفق صورته أولاً.</p>"; return; }
+      if (imgBusy) { out.innerHTML = "<p>⏳ الصورة تُجهَّز الآن، انتظر لحظة ثم أرسل.</p>"; return; }
+      if (!q && !imgData) { out.innerHTML = "<p>⚠️ اكتب السؤال أو أرفق صورته أولاً 📷</p>"; return; }
       const btn = rootEl.querySelector("#hwSend");
       btn.disabled = true; btn.textContent = "⏳ الوكيل يقرأ السؤال ويجهّز الشرح…";
       out.innerHTML = "";
       try {
         const res = await fetch("/api/homework", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q, subject: subject, image: imgData || undefined })
+          body: JSON.stringify({ question: q, subject: subject, lesson: opts.lessonTitle || undefined, image: imgData || undefined })
         });
         const data = await res.json().catch(function () { return {}; });
         if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الحل الآن");
         out.innerHTML = `<div style="white-space:pre-wrap;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${esc(data.answer)}</div>`;
         const list = hwLoad();
-        list.unshift({ question: q, subject: subject, hasImage: !!imgData, answer: data.answer,
+        list.unshift({ question: q, subject: subject + (opts.lessonTitle ? " • " + opts.lessonTitle : ""), hasImage: !!imgData, answer: data.answer,
           date: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) });
         hwSave(list);
       } catch (e) {
@@ -7840,11 +7865,11 @@
       }
     };
     const clearBtn = rootEl.querySelector("#hwClear");
-    if (clearBtn) clearBtn.onclick = function () { hwSave([]); renderHomework(); };
+    if (clearBtn) clearBtn.onclick = function () { hwSave([]); renderHomework(opts); };
     rootEl.querySelectorAll("[data-hw-del]").forEach(function (b) {
       b.onclick = function () {
         const list = hwLoad(); list.splice(Number(b.getAttribute("data-hw-del")), 1);
-        hwSave(list); renderHomework();
+        hwSave(list); renderHomework(opts);
       };
     });
   }
@@ -7858,6 +7883,7 @@
     rootEl.innerHTML = `<div class="st-wrap">${header(s.icon + " " + s.name)}
       <div class="st-panel"><span class="st-badge">على فهرس الكتاب</span>
       <p style="margin:6px 0 0">${s.units.length} وحدات • ${s.lessons.length} درساً • ${done} دروس مكتملة المحتوى والباقي قيد الإعداد تباعاً</p></div>
+      <button class="st-item" id="stSubHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 وكيل حلول الواجب — ${esc(s.name)}</b><span>📷 صوّر سؤال واجب ${esc(s.name)} أو اختر صورته، ويشرحه لك خطوة بخطوة</span></button>
       ${resumeFor(loadProgress(), s.id) && resumeFor(loadProgress(), s.id).lessonId ? `<button class="st-resume" id="stResumeBtn">▶️ أكمل من حيث توقفت في ${esc(s.name)}<span>${esc(resumeLabel(resumeFor(loadProgress(), s.id)))}</span></button>` : ""}
       ${s.units.map(function (u, ui) {
         return `<div class="st-unit-row"><h3>📖 ${esc(u.title)}</h3>
@@ -7874,6 +7900,9 @@
     const rb = rootEl.querySelector("#stResumeBtn");
     if (rb) rb.onclick = function () { goResume(s.id); };
     rootEl.querySelector("#stSubTrain").onclick = function () { renderQuiz("train", id); };
+    rootEl.querySelector("#stSubHomework").onclick = function () {
+      renderHomework({ subjectId: s.id, back: function () { renderSubject(s.id); } });
+    };
     rootEl.querySelectorAll("[data-lesson]").forEach(function (b) {
       b.onclick = function () { renderLesson(s, b.getAttribute("data-lesson")); };
     });
@@ -8132,10 +8161,15 @@
         return `<button class="st-tab${tab === t[0] ? " active" : ""}" data-tab="${t[0]}">${t[1]}</button>`;
       }).join("")}</div>
       ${content}
+      <button class="st-item" id="stLessonHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 عندك واجب في هذا الدرس؟</b><span>📷 صوّر السؤال أو اختر صورته، ووكيل حلول الواجب يشرحه خطوة بخطوة (${esc(subject.name)} • ${esc(l.title)})</span></button>
       ${navHtml("B")}
       <button class="btn-primary st-full-btn" id="stLessonTrain">🎯 تدرّب بأسئلة ${esc(subject.name)} كاملة</button>
     </div>`;
     bindBack(function () { renderSubject(subject.id); });
+    rootEl.querySelector("#stLessonHomework").onclick = function () {
+      renderHomework({ subjectId: subject.id, lessonTitle: l.title,
+        back: function () { renderLesson(subject, l.id, tab, pageIdx); } });
+    };
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
       b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
     });

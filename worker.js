@@ -93,12 +93,13 @@ export default {
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const question = String(body.question || "").trim().slice(0, 2000);
       const subject = String(body.subject || "").trim().slice(0, 60);
+      const lesson = String(body.lesson || "").trim().slice(0, 120);
       const image = typeof body.image === "string" ? body.image : "";
       if (!question && !image) return json({ error: "اكتب السؤال أو أرفق صورة" }, 400);
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
         return json({ error: "الصورة كبيرة أو غير مدعومة، جرّب صورة أصغر" }, 400);
       }
-      const prompt = (subject ? "المادة: " + subject + "\n" : "") +
+      const prompt = (subject ? "المادة: " + subject + "\n" : "") + (lesson ? "الدرس: " + lesson + "\n" : "") +
         (question ? "سؤال الواجب: " + question : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.");
       try {
         const answer = image ? await runVision(env, prompt, image) : await runText(env, prompt);
