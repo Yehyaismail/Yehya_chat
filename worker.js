@@ -112,8 +112,13 @@ export default {
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
         return json({ error: "الصورة كبيرة أو غير مدعومة، جرّب صورة أصغر" }, 400);
       }
-      const prompt = (subject ? "المادة: " + subject + "\n" : "") + (lesson ? "الدرس: " + lesson + "\n" : "") +
-        (question ? "سؤال الواجب: " + question : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.");
+      const unit = String(body.unit || "").trim().slice(0, 140);
+      const page = String(body.page || "").trim().slice(0, 20);
+      const contextText = String(body.contextText || "").trim().slice(0, 4000);
+      const prompt = (subject ? "المادة: " + subject + "\n" : "") + (unit ? "الوحدة: " + unit + "\n" : "") +
+        (lesson ? "الدرس: " + lesson + "\n" : "") + (page ? "صفحة الكتاب: " + page + "\n" : "") +
+        (question ? "سؤال الواجب: " + question : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.") +
+        (contextText ? "\n\nنص شرح الدرس الظاهر للطالب:\n" + contextText : "");
       try {
         const answer = image ? await runVision(env, prompt, image) : await runText(env, prompt);
         return json({ answer });
