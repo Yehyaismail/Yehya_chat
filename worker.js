@@ -130,13 +130,6 @@ const OCR_PROMPT = [
 
 async function transcribeImage(env, dataUrl) {
   const attempts = [
-    async () => pickText(await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", {
-      messages: [{ role: "user", content: [
-        { type: "text", text: OCR_PROMPT },
-        { type: "image_url", image_url: { url: dataUrl } }
-      ] }],
-      max_tokens: 1200, temperature: 0.1
-    })).trim(),
     async () => pickText(await env.AI.run("@cf/mistralai/mistral-small-3.1-24b-instruct", {
       messages: [{ role: "user", content: [
         { type: "text", text: OCR_PROMPT },
@@ -187,7 +180,7 @@ async function runPageVision(env, prompt, dataUrls, system, history, opts) {
   const grounded = prompt +
     "\n\nنص الصفحة كما قُرئ من صورتها حرفياً (هذا مصدرك الوحيد عن محتوى الصفحة):\n" + seen.slice(0, 7000) +
     "\n\nتعليمات إلزامية: اشرح هذه الصفحة بعينها لا الدرس عموماً. اذكر عناوينها وأمثلتها وتمارينها وأشكالها وأرقامها كما في النص المقروء، " +
-    "ولا تضف موضوعات أو أمثلة من خارج الصفحة. إن كان في النسخ نقص أو غموض فقل ذلك بصراحة بدل التخمين.";
+    "ولا تضف موضوعات أو أمثلة من خارج الصفحة، ولا تخترع معادلات أو أرقاماً: انقلها كما في النسخ، وإن غمضت معادلة فقل إنها غير واضحة في الصورة بدل تأليفها.";
   return runText(env, grounded, system, history, opts);
 }
 
