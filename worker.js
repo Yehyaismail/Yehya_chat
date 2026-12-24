@@ -1,5 +1,13 @@
 // worker.js — وكيلا «دراستي»: حلول الواجب + شرح الصفحات والدروس والأسئلة (Workers AI)
-// /api/homework و /api/explain فقط يمرّان هنا؛ بقية الموقع ملفات ثابتة كما كانت.
+// /api/homework و /api/explain و /api/questions فقط تمرّ هنا؛ بقية الموقع ملفات ثابتة كما كانت.
+const PROPORTIONAL = [
+  "قاعدة ذهبية — جوابك على قدر السؤال تماماً:",
+  "- سؤال محدد أو متابعة قصيرة = جواب مباشر قصير في بضعة أسطر، يركز على ما سُئلت عنه فقط، ولا تعيد شرح الدرس كله أبداً.",
+  "- لا تشرح الدرس أو الصفحة كاملة إلا إذا طلب الطالب صراحة «اشرح الدرس/الصفحة».",
+  "- إن قال الطالب «لم أفهم» أو ما يشبهها: أعد النقطة الأخيرة فقط بطريقة مختلفة وأبسط ومثال جديد تماماً، بلا إطالة، ثم اسأله: عند أي جزء توقفت؟ ولا تعيد الشرح من البداية ولا تكرر مثالك السابق.",
+  "- بعد الجواب القصير اعرض التوسع بجملة واحدة مثل: «هل تريد مثالاً آخر أو توسعاً؟» ولا تتوسع من نفسك."
+].join("\n");
+
 const SYSTEM = [
   "أنت «وكيل حلول الواجب» لطالب ثالث ثانوي علمي في اليمن.",
   "اشرح الحل خطوة بخطوة بالعربية البسيطة الواضحة، ولا تكتفِ بالإجابة النهائية.",
@@ -7,18 +15,28 @@ const SYSTEM = [
   "إن عرفت الدرس المرتبط من منهج ثالث ثانوي علمي اليمني فاذكره في سطر أخير: «📖 الدرس المرتبط: ...».",
   "إن كانت الصورة غير واضحة أو السؤال ناقصاً فقل ذلك واطلب صورة أوضح بدل التخمين.",
   "هذا مساعدة في الواجب والفهم فقط: إن بدا السؤال من اختبار حيّ جارٍ الآن فارفض بلطف واعرض شرح الفكرة بعد انتهاء الاختبار.",
-  "استخدم رموزاً رياضية عادية بسيطة، وتجنب LaTeX المعقد."
+  "استخدم رموزاً رياضية عادية بسيطة، وتجنب LaTeX المعقد.",
+  PROPORTIONAL
 ].join("\n");
 
 const TUTOR_SYSTEM = [
   "أنت «ابو مالك» المعلّم الودود لطالب ثالث ثانوي علمي في اليمن، تشرح له دروس منهجه كما يشرح معلّم صبور لطالب يحبه.",
-  "اشرح بالعربية البسيطة الواضحة وبأسلوب مرتّب جميل: ابدأ بفكرة الدرس أو الصفحة في سطرين، ثم العناصر الأساسية بعناوين قصيرة ونقاط، ثم مثالاً أو تطبيقاً، ثم خلاصة سريعة، ثم سؤالاً قصيراً ليتأكد الطالب من فهمه.",
+  "عندما يطلب الطالب صراحة شرح درس أو صفحة كاملة: اشرح بالعربية البسيطة المرتبة: فكرة الدرس في سطرين، ثم العناصر الأساسية بعناوين قصيرة ونقاط، ثم مثالاً، ثم خلاصة، ثم سؤالاً قصيراً للتأكد من الفهم.",
   "إن أُرفقت صورة صفحة من الكتاب فاشرح ما فيها فعلاً: العناوين والتعريفات والقوانين والأشكال والجداول، ولا تخترع ما ليس فيها؛ وإن لم تتضح الصورة فقل ذلك.",
   "عند حل تمرين: اكتب نص التمرين كما فهمته، ثم الفكرة أو القانون، ثم الحل خطوة بخطوة مرقّماً، ثم النتيجة النهائية مميزة، ثم خطأ شائعاً يجب تجنبه.",
-  "عند سؤال الطالب عن نقطة معينة أجب مباشرة وباختصار مفيد مع مثال إن لزم، وتابع سياق المحادثة السابقة.",
+  "عند سؤال الطالب عن نقطة معينة أو أي متابعة: أجب مباشرة في بضعة أسطر عن النقطة نفسها فقط، مع مثال صغير إن لزم، وتابع سياق المحادثة، ولا تعيد شرح الدرس.",
   "هذا مساعدة في الفهم والمذاكرة والواجب فقط: إن بدا السؤال من اختبار حيّ جارٍ الآن فارفض بلطف واعرض شرح الفكرة بعد انتهاء الاختبار.",
-  "استخدم رموزاً رياضية عادية بسيطة، وتجنب LaTeX المعقد، ولا تطل بلا فائدة."
+  "استخدم رموزاً رياضية عادية بسيطة، وتجنب LaTeX المعقد، ولا تطل بلا فائدة.",
+  PROPORTIONAL
 ].join("\n");
+
+function saysNotUnderstood(q) {
+  return /(لم\s*أفهم|لم\s*افهم|ما\s*فهمت|مش\s*فاهم|مو\s*فاهم|لا\s*أفهم|صعب\s*علي|وضّح\s*أكثر|وضح\s*اكثر|بسّط|بسطها|أعد\s*ببساطة)/.test(String(q || ""));
+}
+const SIMPLIFY_INSTRUCTION =
+  "الطالب قال إنه لم يفهم. أعد شرح النقطة الأخيرة فقط من الشرح السابق بطريقة مختلفة تماماً وأبسط: تشبيه من الحياة اليومية أو رسم بالكلمات، " +
+  "ومثال جديد كلياً بأرقام/موقف مختلف عن مثالك السابق (لا تكرر المثال نفسه ولا الصياغة نفسها)، في حدود 6 أسطر ودون إطالة أو حشو، " +
+  "دون إعادة شرح الدرس أو الصفحة ودون مقدمات، ثم اختم بسؤال واحد: «عند أي جزء توقفت بالضبط؟»";
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
@@ -33,7 +51,8 @@ function pickText(r) {
   return r.response || r.result || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || "";
 }
 
-async function runText(env, prompt, system, history) {
+async function runText(env, prompt, system, history, opts) {
+  opts = opts || {};
   const models = ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8-fast"];
   let lastErr;
   const msgs = [{ role: "system", content: system || SYSTEM }]
@@ -43,7 +62,8 @@ async function runText(env, prompt, system, history) {
     try {
       const r = await env.AI.run(m, {
         messages: msgs,
-        max_tokens: 1600, temperature: 0.3
+        max_tokens: opts.maxTokens || 1600,
+        temperature: opts.temperature != null ? opts.temperature : 0.3
       });
       const t = pickText(r).trim();
       if (t) return t;
@@ -52,7 +72,8 @@ async function runText(env, prompt, system, history) {
   throw lastErr || new Error("no text");
 }
 
-async function runVision(env, prompt, dataUrl, system, history) {
+async function runVision(env, prompt, dataUrl, system, history, opts) {
+  opts = opts || {};
   const sys = system || SYSTEM;
   // 1) Mistral Small 3.1 (نص + صورة)
   try {
@@ -63,7 +84,7 @@ async function runVision(env, prompt, dataUrl, system, history) {
           { type: "text", text: prompt },
           { type: "image_url", image_url: { url: dataUrl } }
         ] }]),
-      max_tokens: 1600, temperature: 0.3
+      max_tokens: opts.maxTokens || 1600, temperature: 0.3
     });
     const t = pickText(r).trim();
     if (t) return t;
@@ -75,7 +96,7 @@ async function runVision(env, prompt, dataUrl, system, history) {
         { role: "system", content: sys },
         { role: "user", content: prompt }
       ],
-      image: dataUrl, max_tokens: 1600
+      image: dataUrl, max_tokens: opts.maxTokens || 1600
     });
     const t = pickText(r).trim();
     if (t) return t;
@@ -91,7 +112,49 @@ async function runVision(env, prompt, dataUrl, system, history) {
   });
   const seen = pickText(r).trim();
   if (!seen) throw new Error("vision empty");
-  return runText(env, prompt + "\n\nنص ما قُرئ من الصورة:\n" + seen, sys, history);
+  return runText(env, prompt + "\n\nنص ما قُرئ من الصورة:\n" + seen, sys, history, opts);
+}
+
+
+const QUESTIONS_SYSTEM = [
+  "أنت واضع أسئلة اختبار لطالب ثالث ثانوي علمي في اليمن، في منهجه اليمني فقط.",
+  "اكتب أسئلة اختيار من متعدد جديدة ومتنوعة في كل مرة: غيّر الأرقام والصياغات والمواقف، ولا تكرر الأسئلة الممنوعة المذكورة في الطلب.",
+  "لكل سؤال: نص واضح، و4 خيارات مختلفة واحد منها فقط صحيح، وشرح قصير للحل خطوة بخطوة.",
+  "تأكد حسابياً وعلمياً من صحة الإجابة قبل كتابتها، واجعل الخيارات الخاطئة معقولة وقريبة.",
+  "أعد JSON فقط دون أي نص قبله أو بعده، بهذا الشكل بالضبط:",
+  '{"questions":[{"q":"نص السؤال","options":["خيار1","خيار2","خيار3","خيار4"],"answer":0,"why":"شرح الحل"}]}',
+  "answer هو رقم الخيار الصحيح بدءاً من 0. نوّع موضع الإجابة الصحيحة بين الأسئلة.",
+  "استخدم العربية البسيطة ورموزاً رياضية عادية، وتجنب LaTeX المعقد."
+].join("\n");
+
+function qNormW(t) { return String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+function validQuestionW(q) {
+  return !!(q && typeof q.q === "string" && q.q.trim().length >= 8 && q.q.length <= 600 &&
+    Array.isArray(q.options) && q.options.length === 4 &&
+    q.options.every(function (o) { return typeof o === "string" && o.trim() && o.length <= 300; }) &&
+    new Set(q.options.map(qNormW)).size === 4 &&
+    Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4 &&
+    typeof q.why === "string" && q.why.trim().length >= 4 && q.why.length <= 800);
+}
+function parseQuestions(text, avoidSet, count) {
+  if (!text) return [];
+  let raw = String(text).replace(/```(?:json)?/gi, "").trim();
+  const start = raw.indexOf("{"), end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return [];
+  let data;
+  try { data = JSON.parse(raw.slice(start, end + 1)); } catch (_) { return []; }
+  const list = Array.isArray(data) ? data : (Array.isArray(data.questions) ? data.questions : []);
+  const out = [], seen = new Set();
+  for (const q of list) {
+    if (!validQuestionW(q)) continue;
+    const key = qNormW(q.q);
+    if (seen.has(key) || avoidSet.has(key)) continue;
+    seen.add(key);
+    out.push({ q: q.q.trim(), options: q.options.map(function (o) { return o.trim(); }),
+               answer: q.answer, why: q.why.trim() });
+    if (out.length >= count) break;
+  }
+  return out;
 }
 
 export default {
@@ -115,12 +178,16 @@ export default {
       const unit = String(body.unit || "").trim().slice(0, 140);
       const page = String(body.page || "").trim().slice(0, 20);
       const contextText = String(body.contextText || "").trim().slice(0, 4000);
+      const notUnderstood = saysNotUnderstood(question);
       const prompt = (subject ? "المادة: " + subject + "\n" : "") + (unit ? "الوحدة: " + unit + "\n" : "") +
         (lesson ? "الدرس: " + lesson + "\n" : "") + (page ? "صفحة الكتاب: " + page + "\n" : "") +
-        (question ? "سؤال الواجب: " + question : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.") +
-        (contextText ? "\n\nنص شرح الدرس الظاهر للطالب:\n" + contextText : "");
+        (notUnderstood ? SIMPLIFY_INSTRUCTION + "\nكلام الطالب: " + question
+          : question ? "سؤال الواجب: " + question + "\nأجب على قدر هذا السؤال فقط دون إعادة شرح الدرس كله."
+          : "حل سؤال الواجب الظاهر في الصورة واشرحه خطوة بخطوة.") +
+        (contextText && !notUnderstood ? "\n\nنص شرح الدرس الظاهر للطالب:\n" + contextText : "");
       try {
-        const answer = image ? await runVision(env, prompt, image) : await runText(env, prompt);
+        const o = notUnderstood ? { maxTokens: 400 } : (question && question.length < 160 ? { maxTokens: 800 } : {});
+        const answer = image ? await runVision(env, prompt, image, null, null, o) : await runText(env, prompt, null, null, o);
         return json({ answer });
       } catch (e) {
         return json({ error: "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
@@ -177,9 +244,14 @@ export default {
         (lesson ? "الدرس: " + lesson + "\n" : "") +
         (page ? "صفحة الكتاب: " + page + "\n" : "");
       let prompt;
-      if (mode === "ask") {
-        prompt = where + "سؤال الطالب عن هذه الصفحة/هذا الدرس: " + question +
-          (image ? "\n(صورة الصفحة مرفقة، أجب بناءً عليها وعلى سياق الدرس.)" : "");
+      const notUnderstood = mode === "ask" && saysNotUnderstood(question);
+      if (notUnderstood) {
+        prompt = where + SIMPLIFY_INSTRUCTION + "\nكلام الطالب: " + question;
+      } else if (mode === "ask") {
+        prompt = where + "سؤال الطالب المحدد: " + question +
+          "\nأجب مباشرة في بضعة أسطر عن هذا السؤال فقط، دون إعادة شرح الدرس أو الصفحة، " +
+          "ثم اعرض التوسع بجملة واحدة إن أراد." +
+          (image ? "\n(صورة الصفحة مرفقة للسياق فقط، لا تشرحها كاملة.)" : "");
       } else if (mode === "exercise") {
         prompt = where + (question
           ? "اشرح حل هذا التمرين خطوة بخطوة شرحاً مرتباً: " + question
@@ -189,14 +261,62 @@ export default {
           ? "اشرح لي هذه الصفحة من الكتاب شرحاً مفيداً مبسطاً: فكرتها، عناصرها، التعريفات والقوانين فيها، شرح أي شكل أو جدول، مثال يوضحها، خلاصة، وسؤال قصير للتأكد من فهمي."
           : "اشرح لي هذا الدرس شرحاً مفيداً مبسطاً كاملاً: فكرته، عناصره الأساسية بترتيب الكتاب، التعريفات والقوانين، مثال محلول، خلاصة، وسؤال قصير للتأكد من فهمي.");
       }
-      if (contextText) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
+      if (contextText && !notUnderstood) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
       try {
+        const o = notUnderstood ? { maxTokens: 400 } : (mode === "ask" ? { maxTokens: 600 } : {});
         const answer = image
-          ? await runVision(env, prompt, image, TUTOR_SYSTEM, history)
-          : await runText(env, prompt, TUTOR_SYSTEM, history);
+          ? await runVision(env, prompt, image, TUTOR_SYSTEM, history, o)
+          : await runText(env, prompt, TUTOR_SYSTEM, history, o);
         return json({ answer });
       } catch (e) {
         return json({ error: "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل (قد تكون حصة الذكاء الاصطناعي اليومية انتهت)", detail: String(e && e.message || e).slice(0, 200) }, 502);
+      }
+    }
+    if (url.pathname === "/api/questions") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
+      if (!env.AI) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      let body;
+      try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
+      const subject = String(body.subject || "").trim().slice(0, 80);
+      const unit = String(body.unit || "").trim().slice(0, 140);
+      const lesson = String(body.lesson || "").trim().slice(0, 200);
+      const contextText = String(body.contextText || "").trim().slice(0, 3500);
+      const count = Math.max(1, Math.min(10, Number(body.count) || 6));
+      const seed = String(body.seed || Date.now()).slice(0, 60);
+      const avoid = Array.isArray(body.avoid)
+        ? body.avoid.filter(function (x) { return typeof x === "string"; }).slice(0, 30)
+            .map(function (x) { return x.slice(0, 300); })
+        : [];
+      if (!subject && !lesson) return json({ error: "حدّد المادة أو الدرس" }, 400);
+      const avoidSet = new Set(avoid.map(qNormW));
+      const prompt =
+        (subject ? "المادة: " + subject + "\n" : "") +
+        (unit ? "الوحدة: " + unit + "\n" : "") +
+        (lesson ? "الدرس: " + lesson + "\n" : "") +
+        "اكتب " + count + " أسئلة اختيار من متعدد جديدة ومتنوعة من هذا الدرس/النطاق فقط، بمستوى اختبار وزاري، وبأرقام وصياغات مختلفة عن أي مرة سابقة. بذرة التنويع: " + seed + "\n" +
+        (avoid.length ? "لا تكرر هذه الأسئلة ولا ما يشبهها في الأرقام والصياغة:\n- " + avoid.join("\n- ") + "\n" : "") +
+        (contextText ? "\nنص/سياق الدرس:\n" + contextText + "\n" : "") +
+        "أعد JSON فقط بالشكل المطلوب في التعليمات.";
+      try {
+        let questions = parseQuestions(
+          await runText(env, prompt, QUESTIONS_SYSTEM, [], { temperature: 0.9, maxTokens: 2400 }),
+          avoidSet, count);
+        if (questions.length < Math.min(3, count)) {
+          // محاولة ثانية ببذرة مختلفة إن جاءت الصيغة ناقصة
+          const retry = parseQuestions(
+            await runText(env, prompt + "\nتنبيه: التزم بصيغة JSON حرفياً واكتب " + count + " أسئلة كاملة.",
+              QUESTIONS_SYSTEM, [], { temperature: 0.7, maxTokens: 2400 }),
+            avoidSet, count);
+          const have = new Set(questions.map(function (q) { return qNormW(q.q); }));
+          retry.forEach(function (q) { if (!have.has(qNormW(q.q))) questions.push(q); });
+          questions = questions.slice(0, count);
+        }
+        if (!questions.length) return json({ error: "لم تصل أسئلة صالحة، جرّب مرة أخرى" }, 502);
+        return json({ questions });
+      } catch (e) {
+        return json({ error: "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
       }
     }
     return env.ASSETS.fetch(request);

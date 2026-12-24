@@ -7395,6 +7395,328 @@
     return arr;
   }
 
+
+  /* ===================== بنك أسئلة متجدد ومتغير =====================
+     كل محاولة اختبار/تدريب تختار أسئلة مختلفة: بنك الدرس = أسئلته الأصلية
+     + أسئلة مشتقة من تمرينه وتلخيصه + أسئلة مولّدة بالذكاء الاصطناعي
+     محفوظة على الجهاز. نتتبع ما ظهر في localStorage فلا يتكرر سؤال
+     المحاولة السابقة ما دام البنك يسمح، ونخلط ترتيب الأسئلة والخيارات. */
+  function qHash(str) {
+    let h = 5381;
+    const t = String(str || "");
+    for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0;
+    return "q" + h.toString(36);
+  }
+  function qNorm(t) { return String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+  function validQuestion(q) {
+    return !!(q && typeof q.q === "string" && q.q.trim().length >= 8 && q.q.length <= 600 &&
+      Array.isArray(q.options) && q.options.length === 4 &&
+      q.options.every(function (o) { return typeof o === "string" && o.trim() && o.length <= 300; }) &&
+      new Set(q.options.map(qNorm)).size === 4 &&
+      Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4 &&
+      typeof q.why === "string" && q.why.trim().length >= 4 && q.why.length <= 800);
+  }
+  function withQid(q, extra) {
+    const out = Object.assign({}, extra || {}, q);
+    out.qid = q.qid || qHash(qNorm(q.q) + "|" + q.options.map(qNorm).slice().sort().join("|"));
+    return out;
+  }
+  function shuffleOptions(q) {
+    const order = shuffle(q.options.map(function (_, i) { return i; }));
+    return Object.assign({}, q, {
+      options: order.map(function (i) { return q.options[i]; }),
+      answer: order.indexOf(q.answer)
+    });
+  }
+  function rotatePick(list, seedStr, n) {
+    if (!list.length) return [];
+    let start = 0;
+    for (let i = 0; i < seedStr.length; i++) start = (start * 31 + seedStr.charCodeAt(i)) % list.length;
+    const out = [], used = new Set();
+    for (let k = 0; k < list.length && out.length < n; k++) {
+      const v = list[(start + k) % list.length];
+      if (!used.has(v)) { used.add(v); out.push(v); }
+    }
+    return out;
+  }
+  const _derivedCache = {};
+  const _poolCache = {};
+  const _sentCache = {};
+  function lessonSentences(l) {
+    if (l.id && _sentCache[l.id]) return _sentCache[l.id];
+    const out = [];
+    (l.body || []).forEach(function (para) {
+      String(para).split(/(?<=[.。؟!])\s+/).forEach(function (sent) {
+        const t = sent.trim();
+        if (t.length >= 25 && t.length <= 240 && out.indexOf(t) < 0) out.push(t);
+      });
+    });
+    if (l.id) _sentCache[l.id] = out;
+    return out;
+  }
+  function subjectPools(subject) {
+    if (_poolCache[subject.id]) return _poolCache[subject.id];
+    const points = [], sentences = [], steps = [], answers = [];
+    const seenP = new Set(), seenS = new Set(), seenSt = new Set(), seenA = new Set();
+    subject.lessons.forEach(function (x) {
+      lessonSummary(x).forEach(function (t) { if (t.length >= 18 && t.length <= 240 && !seenP.has(t) && points.length < 350) { seenP.add(t); points.push(t); } });
+      lessonSentences(x).forEach(function (t) { if (!seenS.has(t) && sentences.length < 450) { seenS.add(t); sentences.push(t); } });
+      if (x.example) {
+        (x.example.steps || []).forEach(function (t) { if (t.length >= 12 && t.length <= 240 && !seenSt.has(t) && steps.length < 250) { seenSt.add(t); steps.push(t); } });
+        if (x.example.answer && !seenA.has(String(x.example.answer))) { seenA.add(String(x.example.answer)); answers.push(String(x.example.answer)); }
+      }
+    });
+    _poolCache[subject.id] = { points: points, sentences: sentences, steps: steps, answers: answers };
+    return _poolCache[subject.id];
+  }
+  /* قوالب عددية بأرقام متغيرة لدروس الرياضيات الأساسية */
+  function templateQuestions(subject, l) {
+    if (subject.id !== "math") return [];
+    const out = [], t = l.title || "";
+    function fact(n) { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }
+    function comb(n, r) { return fact(n) / (fact(r) * fact(n - r)); }
+    function perm(n, r) { return fact(n) / fact(n - r); }
+    function opts(correct, deltas) {
+      const set = [correct];
+      deltas.forEach(function (d) { const v = correct + d; if (v > 0 && set.indexOf(v) < 0) set.push(v); });
+      let k = 2;
+      while (set.length < 4) { const v = correct * k; if (set.indexOf(v) < 0) set.push(v); k++; }
+      return set.slice(0, 4).map(String);
+    }
+    if (/مبدأ العد/.test(t)) {
+      [[3,4],[4,5],[5,3],[6,4],[2,7],[5,5],[7,3],[4,6]].forEach(function (ab, i) {
+        const a = ab[0], b = ab[1];
+        out.push({ q: "عند طالب " + a + " قمصان و" + b + " بنطلونات. كم زياً مختلفاً يمكنه تكوينه باختيار قميص وبنطلون؟",
+          options: opts(a * b, [a + b - a * b, a, -b]), answer: 0,
+          why: "بمبدأ العد نضرب: " + a + " × " + b + " = " + (a * b) + " زياً." });
+        out.push({ q: "يختار طالب نشاطاً واحداً: إما من " + a + " أنشطة رياضية أو من " + b + " أنشطة ثقافية. بكم طريقة يتم الاختيار؟",
+          options: opts(a + b, [a * b - (a + b), 1, -1]), answer: 0,
+          why: "الاختيار من مجموعة واحدة فقط فنجمع: " + a + " + " + b + " = " + (a + b) + " طرق." });
+        void i;
+      });
+      [[4,3],[5,3],[6,4],[7,3],[8,4],[9,3]].forEach(function (ab) {
+        const a = ab[0], b = ab[1], c = ab[1] - 1;
+        out.push({ q: "كم عدداً مكوّناً من " + b + " خانات مختلفة يمكن تكوينه من " + a + " أرقام غير صفرية دون تكرار؟",
+          options: opts(perm(a, b), [comb(a, b) - perm(a, b), a, -a]), answer: 0,
+          why: "الخانة الأولى " + a + " طرق، ثم تنقص طريقة كل خانة: الناتج " + perm(a, b) + "." });
+        void c;
+      });
+    }
+    if (/تباديل|التباديل/.test(t)) {
+      [[5,3],[6,2],[7,3],[8,3],[6,4],[9,2]].forEach(function (ab) {
+        out.push({ q: "ما قيمة ل(" + ab[0] + "، " + ab[1] + ")؟",
+          options: opts(perm(ab[0], ab[1]), [comb(ab[0], ab[1]) - perm(ab[0], ab[1]), ab[0], -ab[1]]), answer: 0,
+          why: "ل(ن،ر) = ن! ÷ (ن-ر)! = " + perm(ab[0], ab[1]) + "." });
+      });
+    }
+    if (/توافيق|التوافيق/.test(t)) {
+      [[6,2],[7,3],[8,3],[9,4],[10,3],[8,2]].forEach(function (ab) {
+        out.push({ q: "ما قيمة ق(" + ab[0] + "، " + ab[1] + ")؟",
+          options: opts(comb(ab[0], ab[1]), [perm(ab[0], ab[1]) - comb(ab[0], ab[1]), ab[0], -ab[1]]), answer: 0,
+          why: "ق(ن،ر) = ن! ÷ (ر! (ن-ر)!) = " + comb(ab[0], ab[1]) + "." });
+      });
+    }
+    if (/احتمال/.test(t)) {
+      [[3,10],[2,8],[5,20],[4,16],[6,15],[7,21]].forEach(function (ab) {
+        const g = ab[0] / ab[1];
+        const pct = Math.round(g * 100);
+        out.push({ q: "في صندوق " + ab[1] + " كرات منها " + ab[0] + " حمراء. ما احتمال سحب كرة حمراء عشوائياً؟",
+          options: [ab[0] + "/" + ab[1], (ab[1] - ab[0]) + "/" + ab[1], ab[1] + "/" + ab[0], "1/" + ab[1]],
+          answer: 0, why: "الاحتمال = الحالات المواتية ÷ الكلية = " + ab[0] + "/" + ab[1] + " أي نحو " + pct + "%." });
+      });
+    }
+    return out.map(function (q) { return withQid(q, { s: subject.id, lessonId: l.id, src: "template" }); });
+  }
+  function derivedLessonQuestions(subject, l) {
+    if (_derivedCache[l.id]) return _derivedCache[l.id];
+    const out = [];
+    const pools = subjectPools(subject);
+    function statementQ(correct, pool, seed, stem) {
+      const distract = rotatePick(pool, seed, 6).filter(function (x) { return qNorm(x) !== qNorm(correct); }).slice(0, 3);
+      if (distract.length === 3) {
+        out.push(withQid({ q: stem, options: [correct].concat(distract), answer: 0,
+          why: "هذه من درس «" + l.title + "»: " + correct },
+          { s: subject.id, lessonId: l.id, src: "derived" }));
+      }
+    }
+    if (l.example && l.example.q && l.example.answer) {
+      const distract = rotatePick(pools.answers, l.id + "ex", 6).filter(function (x) { return qNorm(x) !== qNorm(l.example.answer); }).slice(0, 3);
+      if (distract.length === 3) {
+        out.push(withQid({
+          q: "تمرين من درس «" + l.title + "»: " + l.example.q + " — ما الإجابة الصحيحة؟",
+          options: [String(l.example.answer)].concat(distract), answer: 0,
+          why: (l.example.steps || []).join(" ثم ") || ("الإجابة: " + l.example.answer)
+        }, { s: subject.id, lessonId: l.id, src: "exercise" }));
+      }
+      (l.example.steps || []).slice(0, 3).forEach(function (step, i) {
+        if (step.length < 12 || step.length > 240) return;
+        const d = rotatePick(pools.steps, l.id + "step" + i, 6).filter(function (x) { return qNorm(x) !== qNorm(step); }).slice(0, 3);
+        if (d.length === 3) out.push(withQid({
+          q: "في حل تمرين درس «" + l.title + "» (" + l.example.q + ") أي خطوة مما يأتي صحيحة؟",
+          options: [step].concat(d), answer: 0, why: "خطوات الحل: " + (l.example.steps || []).join(" ثم ")
+        }, { s: subject.id, lessonId: l.id, src: "exercise" }));
+      });
+    }
+    lessonSummary(l).filter(function (t) { return t.length >= 18 && t.length <= 240; })
+      .slice(0, 6).forEach(function (pt, i) {
+        statementQ(pt, pools.points, l.id + "sum" + i, "أي مما يأتي عبارة صحيحة من درس «" + l.title + "»؟");
+      });
+    lessonSentences(l).slice(0, 8).forEach(function (sent, i) {
+      statementQ(sent, pools.sentences, l.id + "sent" + i, "أي مما يأتي ورد صحيحاً في شرح درس «" + l.title + "»؟");
+    });
+    templateQuestions(subject, l).forEach(function (q) { out.push(q); });
+    _derivedCache[l.id] = out;
+    return out;
+  }
+  function cachedAiQuestions(key) {
+    const p = loadProgress();
+    return ((p.qbank || {})[key] || []).filter(validQuestion);
+  }
+  const _bankCache = {};
+  function lessonBank(subject, l) {
+    if (_bankCache[l.id]) return _bankCache[l.id];
+    const seen = new Set(), out = [];
+    function add(q, src) {
+      if (!validQuestion(q)) return;
+      const w = withQid(q, { s: subject.id, lessonId: l.id, src: q.src || src });
+      if (seen.has(w.qid) || seen.has(qNorm(w.q))) return;
+      seen.add(w.qid); seen.add(qNorm(w.q)); out.push(w);
+    }
+    (LESSON_QUESTIONS[l.id] || []).forEach(function (q) { add(q, "lesson"); });
+    derivedLessonQuestions(subject, l).forEach(function (q) { add(q, q.src); });
+    cachedAiQuestions(l.id).forEach(function (q) { add(q, "ai"); });
+    // أسئلة المادة العامة التي تذكر عنوان الدرس
+    QUESTIONS.filter(function (q) { return q.s === subject.id; }).forEach(function (q) {
+      if (l.title && q.q.indexOf(l.title) >= 0) add(q, "general");
+    });
+    _bankCache[l.id] = out;
+    return out;
+  }
+  function unitBank(subject, unit) {
+    const seen = new Set(), out = [];
+    function add(q) {
+      if (!validQuestion(q)) return;
+      const w = withQid(q, { s: subject.id, src: q.src || "unit" });
+      if (seen.has(w.qid) || seen.has(qNorm(w.q))) return;
+      seen.add(w.qid); seen.add(qNorm(w.q)); out.push(w);
+    }
+    unit.lessons.forEach(function (l) { lessonBank(subject, l).forEach(add); });
+    cachedAiQuestions("unit:" + subject.id + ":" + unit.title).forEach(add);
+    return out;
+  }
+  function subjectBank(subject) {
+    const seen = new Set(), out = [];
+    function add(q) {
+      if (!validQuestion(q)) return;
+      const w = withQid(q, { s: subject.id, src: q.src || "general" });
+      if (seen.has(w.qid) || seen.has(qNorm(w.q))) return;
+      seen.add(w.qid); seen.add(qNorm(w.q)); out.push(w);
+    }
+    subject.lessons.forEach(function (l) { lessonBank(subject, l).forEach(add); });
+    QUESTIONS.filter(function (q) { return q.s === subject.id; }).forEach(add);
+    cachedAiQuestions("subject:" + subject.id).forEach(add);
+    return out;
+  }
+  function allBank() {
+    // بنك شامل خفيف: أسئلة الدروس الأصلية + العامة + المولّدة المحفوظة
+    const seen = new Set(), out = [];
+    function add(q, subjId) {
+      if (!validQuestion(q)) return;
+      const w = withQid(q, { s: subjId || q.s, src: q.src || "general" });
+      if (!seen.has(w.qid)) { seen.add(w.qid); out.push(w); }
+    }
+    Object.keys(LESSON_QUESTIONS).forEach(function (lid) {
+      const subjId = lid.split("-")[0];
+      (LESSON_QUESTIONS[lid] || []).forEach(function (q) { add(q, subjId); });
+    });
+    QUESTIONS.forEach(function (q) { add(q, q.s); });
+    SUBJECTS.forEach(function (subject) {
+      cachedAiQuestions("subject:" + subject.id).forEach(function (q) { add(q, subject.id); });
+    });
+    return out;
+  }
+  /* اختيار أسئلة جديدة للمحاولة: غير المرئية أولاً، وتجنّب أسئلة المحاولة
+     السابقة حتى عند نفاد البنك، ثم خلط الأسئلة والخيارات. */
+  function pickFresh(pool, count, scope) {
+    const uniq = [], seenIds = new Set();
+    (pool || []).forEach(function (q) {
+      if (!validQuestion(q)) return;
+      const w = withQid(q, { s: q.s });
+      if (!seenIds.has(w.qid)) { seenIds.add(w.qid); uniq.push(w); }
+    });
+    if (!uniq.length) return [];
+    const n = Math.min(count, uniq.length);
+    const p = loadProgress();
+    p.qseen = p.qseen || {};
+    const seenSet = new Set(p.qseen[scope] || []);
+    const lastSet = new Set(p.qseen[scope + ":last"] || []);
+    let candidates = uniq.filter(function (q) { return !seenSet.has(q.qid); });
+    if (candidates.length < n) {
+      // نفد الجديد: نبدأ دورة جديدة لكن نستبعد أسئلة المحاولة السابقة
+      candidates = uniq.filter(function (q) { return !lastSet.has(q.qid); });
+      p.qseen[scope] = Array.from(lastSet);
+      if (candidates.length < n) candidates = candidates.concat(shuffle(uniq.filter(function (q) { return lastSet.has(q.qid); })));
+    }
+    const picked = shuffle(candidates).slice(0, n);
+    const seenNow = new Set(p.qseen[scope] || []);
+    picked.forEach(function (q) { seenNow.add(q.qid); });
+    p.qseen[scope] = Array.from(seenNow).slice(-600);
+    p.qseen[scope + ":last"] = picked.map(function (q) { return q.qid; });
+    saveProgress(p);
+    return picked.map(shuffleOptions);
+  }
+  function unseenCount(pool, scope) {
+    const p = loadProgress();
+    const seenSet = new Set(((p.qseen || {})[scope]) || []);
+    return (pool || []).filter(function (q) { return validQuestion(q) && !seenSet.has(withQid(q).qid); }).length;
+  }
+  async function fetchAiQuestions(ctx, count, avoidTexts) {
+    const res = await fetch("/api/questions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: ctx.subject || "", unit: ctx.unit || "", lesson: ctx.lesson || "",
+        contextText: (ctx.contextText || "").slice(0, 3500),
+        count: count || 6,
+        avoid: (avoidTexts || []).slice(0, 30),
+        seed: Date.now() + "-" + Math.floor(Math.random() * 1e9)
+      })
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !Array.isArray(data.questions)) throw new Error(data.error || "تعذّر توليد أسئلة جديدة الآن");
+    const avoid = new Set((avoidTexts || []).map(qNorm));
+    return data.questions.filter(function (q) { return validQuestion(q) && !avoid.has(qNorm(q.q)); })
+      .map(function (q) { return withQid(q, { src: "ai" }); });
+  }
+  function cacheAiQuestions(key, questions) {
+    if (!questions || !questions.length) return 0;
+    const p = loadProgress();
+    p.qbank = p.qbank || {};
+    const cur = p.qbank[key] || [];
+    const have = new Set(cur.map(function (q) { return qNorm(q.q); }));
+    let added = 0;
+    questions.forEach(function (q) {
+      if (validQuestion(q) && !have.has(qNorm(q.q))) {
+        cur.push({ q: q.q, options: q.options, answer: q.answer, why: q.why, src: "ai" });
+        have.add(qNorm(q.q)); added++;
+      }
+    });
+    p.qbank[key] = cur.slice(-80);
+    saveProgress(p);
+    delete _bankCache[key];
+    return added;
+  }
+  /* تعبئة البنك بأسئلة ذكاء اصطناعي جديدة عند الحاجة (دون كسر العمل بغير نت) */
+  async function topUpAiQuestions(key, ctx, bank, scope, wantUnseen) {
+    try {
+      if (!navigator.onLine) return bank;
+      if (unseenCount(bank, scope) >= wantUnseen) return bank;
+      const fresh = await fetchAiQuestions(ctx, 6, bank.map(function (q) { return q.q; }));
+      cacheAiQuestions(key, fresh);
+      return null; // أعد بناء البنك من المصدر بعد الحفظ
+    } catch (_) { return bank; }
+  }
+
   let rootEl = null, ctxRef = null, timers = [];
   function later(fn, ms) { const id = setInterval(fn, ms); timers.push(id); return id; }
   function cleanup() { timers.forEach(clearInterval); timers = []; }
@@ -7799,6 +8121,9 @@
       <div data-ai-chat style="margin-top:10px">${chat.map(function (m) {
         return `<div style="margin:8px 0;padding:10px 12px;border-radius:12px;line-height:1.9;white-space:pre-wrap;${m.role === "user" ? "background:rgba(124,58,237,.16);margin-inline-start:24px" : "background:rgba(124,58,237,.07);margin-inline-end:24px"}"><b>${m.role === "user" ? "🧑 أنت" : "🤖 ابو مالك"}:</b>\n${aiFmt(m.text)}</div>`;
       }).join("")}</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+        <button class="btn-secondary" data-ai-clear ${chat.length ? "" : "disabled"}>🧹 تنظيف المحادثة</button>
+      </div>
       <label style="display:block;margin:10px 0 6px"><b>💬 اسأل عن أي نقطة في ${where}</b></label>
       <textarea data-ai-q rows="2" placeholder="مثال: لم أفهم هذه النقطة، اشرحها بمثال أبسط…" style="width:100%;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
       <button class="btn-primary st-full-btn" data-ai-ask style="margin-top:8px">💬 اسأل ابو مالك</button>
@@ -7841,6 +8166,8 @@
           { role: "user", text: userText }, { role: "assistant", text: answer }
         ]).slice(-20);
         aiStoreSave(st);
+        const cb = panel.querySelector("[data-ai-clear]");
+        if (cb) cb.disabled = false;
       }
       function showExplain(text) {
         out.innerHTML = `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(text)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`;
@@ -7866,6 +8193,15 @@
           errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
         } finally { unbusy(btn); }
       }
+      const clearBtn = panel.querySelector("[data-ai-clear]");
+      if (clearBtn) clearBtn.onclick = function () {
+        if (!window.confirm("تنظيف محادثة هذا الدرس/الصفحة فقط؟ الشرح المحفوظ ومحادثات بقية الدروس لن تُمس.")) return;
+        const st = aiStoreLoad();
+        if (st[ctx.key]) { delete st[ctx.key].chat; aiStoreSave(st); }
+        chatBox.innerHTML = "";
+        clearBtn.disabled = true;
+        errBox.innerHTML = "<p>🧹 نُظّفت المحادثة. اسأل من جديد متى شئت 💬</p>";
+      };
       panel.querySelector("[data-ai-explain]").onclick = function () { doExplain(false); };
       bindAgain();
       panel.querySelector("[data-ai-exercise]").onclick = async function () {
@@ -8099,13 +8435,30 @@
       };
     });
     rootEl.querySelectorAll("[data-unit-test]").forEach(function (b) {
-      b.onclick = function () {
+      b.onclick = async function () {
         const u = s.units[Number(b.getAttribute("data-unit-test"))];
-        let pool = [];
-        u.lessons.forEach(function (l) { (LESSON_QUESTIONS[l.id] || []).forEach(function (q) { pool.push(Object.assign({ s: s.id }, q)); }); });
-        pool = shuffle(pool).slice(0, 10);
-        if (!pool.length) pool = shuffle(QUESTIONS.filter(function (q) { return q.s === s.id; })).slice(0, 10);
-        renderTest("⏱️ اختبار الوحدة: " + u.title, pool, 600, function () { renderSubject(s.id); });
+        const scope = "unit:" + s.id + ":" + u.title;
+        let bank = unitBank(s, u);
+        if (!bank.length) bank = subjectBank(s);
+        b.disabled = true; b.textContent = "⏳ أسئلة جديدة…";
+        const topped = await topUpAiQuestions(scope,
+          { subject: s.name, unit: u.title, lesson: u.lessons.map(function (l) { return l.title; }).join("، "),
+            contextText: u.lessons.map(function (l) { return (l.body || []).join(" "); }).join("\n") },
+          bank, scope, 20);
+        if (topped === null) bank = unitBank(s, u);
+        const startUnit = function () {
+          renderTest("⏱️ اختبار الوحدة: " + u.title, pickFresh(bank, 10, scope), 600,
+            function () { renderSubject(s.id); },
+            { onAgain: async function () {
+                const t2 = await topUpAiQuestions(scope,
+                  { subject: s.name, unit: u.title, lesson: u.lessons.map(function (l) { return l.title; }).join("، "),
+                    contextText: u.lessons.map(function (l) { return (l.body || []).join(" "); }).join("\n") },
+                  bank, scope, 10);
+                if (t2 === null) bank = unitBank(s, u);
+                startUnit();
+              } });
+        };
+        startUnit();
       };
     });
   }
@@ -8171,7 +8524,9 @@
     panel.addEventListener("touchend", handler);
   }
 
+  const _summaryCache = {};
   function lessonSummary(l) {
+    if (l.id && _summaryCache[l.id]) return _summaryCache[l.id];
     if (!l.body) return [];
     const out = [];
     l.body.forEach(function (para) {
@@ -8181,7 +8536,9 @@
         if (/=|قانون|قاعدة|يُعرَّف|تعريف/.test(sent) && sent.trim().length > 12 && out.indexOf(sent.trim()) < 0 && out.length < 8) out.push(sent.trim());
       });
     });
-    return out.slice(0, 7);
+    const res = out.slice(0, 7);
+    if (l.id) _summaryCache[l.id] = res;
+    return res;
   }
 
 
@@ -8235,7 +8592,9 @@
     p.read = p.read || {};
     p.read[l.id] = true;
     saveProgress(p);
-    const lqs = LESSON_QUESTIONS[l.id] || [];
+    const bank = lessonBank(subject, l);
+    const lqs = tab === "questions" ? pickFresh(bank, Math.min(4, bank.length), "lesson-questions:" + l.id) : [];
+    const testCount = bank.length >= 10 ? 5 : Math.max(2, Math.floor(bank.length / 2));
     const tabs = [
       ["book", "📕 صفحة الكتاب"],
       ["explain", "📖 شرح الدرس"],
@@ -8286,10 +8645,11 @@
           </div>`;
       }
     } else if (tab === "test") {
-      content = lqs.length ? `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
-        <p style="margin-top:8px">${lqs.length} أسئلة في ${Math.max(2, lqs.length)} دقائق، والنتيجة في النهاية دون تصحيح فوري، كالامتحان الحقيقي.</p>
-        <button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button></div>`
-        : `<div class="st-panel"><p style="margin:0 0 8px">اختبر نفسك في هذا الدرس: اطلب من ابو مالك أسئلة، أو اسأله عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+      content = `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
+        <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً" : "سيولّد ابو مالك أسئلة هذا الدرس عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل مرة أسئلة مختلفة 🔀</p>
+        <div class="st-row" style="justify-content:center"><button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button>
+        <button class="btn-secondary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
+        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>`;
     } else if (tab === "explain") {
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
@@ -8306,13 +8666,18 @@
       }
     } else if (tab === "questions") {
       content = lqs.length ? `<div class="st-panel"><span class="st-badge">أسئلة خاصة بدرس: ${esc(l.title)}</span>
-        <p style="margin-top:6px">اختر الإجابة وستظهر لك النتيجة والشرح فوراً.</p>
+        <p style="margin-top:6px">اختر الإجابة وستظهر لك النتيجة والشرح فوراً. هذه مجموعة من بنك ${bank.length} سؤالاً، وكل تجديد يأتي بأسئلة مختلفة 🔀</p>
+        <div class="st-row" style="margin-bottom:10px"><button class="btn-secondary" id="stRenewQ">🔄 أسئلة مختلفة</button>
+        <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
+        <p id="stNewQMsg" style="margin:0 0 8px;font-size:12px"></p>
         ${lqs.map(function (q, qi) {
           return `<div class="st-lq" data-lq="${qi}"><div class="st-q">${qi + 1}. ${esc(q.q)}</div>
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
         }).join("")}</div>`
-        : `<div class="st-panel"><p style="margin:0 0 8px">أسئلة هذا الدرس عند ابو مالك: اسأله «اعطني أسئلة على هذا الدرس مع الحل» أو اسأل عن أي نقطة 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        : `<div class="st-panel"><p style="margin:0 0 8px">لا أسئلة محفوظة لهذا الدرس بعد. اضغط «أسئلة جديدة» وسيولّدها ابو مالك من درسك ويحفظها في بنكك 🤖</p>
+        <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button>
+        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     } else if (tab === "solutions") {
       const exBook = BOOK_PAGES[subject.id];
       let exPages = "";
@@ -8424,15 +8789,52 @@
       if (panelBtn) { panelBtn.scrollIntoView({ behavior: "smooth" }); panelBtn.click(); }
     };
     rootEl.querySelector("#stLessonTrain").onclick = function () { renderQuiz("train", subject.id); };
+    const startLessonTest = async function (btn) {
+      const scope = "lesson-test:" + l.id;
+      let curBank = lessonBank(subject, l);
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ نجهّز أسئلة مختلفة…"; }
+      const topped = await topUpAiQuestions(l.id,
+        { subject: subject.name, unit: l.unit || "", lesson: l.title,
+          contextText: (l.body || []).join("\n") + (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
+        curBank, scope, Math.min(10, testCount * 2));
+      if (topped === null) curBank = lessonBank(subject, l);
+      if (!curBank.length) {
+        if (btn) { btn.disabled = false; btn.textContent = "▶️ ابدأ اختبار الدرس"; }
+        const msg = rootEl.querySelector("#stNewQMsg");
+        if (msg) msg.textContent = "⚠️ تعذّر توليد أسئلة هذا الدرس الآن، تحقق من النت وجرّب «أسئلة جديدة».";
+        return;
+      }
+      const n = curBank.length >= 10 ? 5 : Math.max(2, Math.floor(curBank.length / 2));
+      renderTest("⏱️ اختبار الدرس: " + l.title, pickFresh(curBank, n, scope),
+        Math.max(180, n * 60), function () { renderLesson(subject, l.id, "test"); },
+        { onAgain: function () { startLessonTest(null); } });
+    };
     const lt = rootEl.querySelector("#stLessonTest");
-    if (lt) lt.onclick = function () {
-      renderTest("⏱️ اختبار الدرس: " + l.title,
-        shuffle(lqs.map(function (q) { return Object.assign({ s: subject.id }, q); })),
-        Math.max(120, lqs.length * 60), function () { renderLesson(subject, l.id, "test"); });
+    if (lt) lt.onclick = function () { startLessonTest(lt); };
+    const renewQ = rootEl.querySelector("#stRenewQ");
+    if (renewQ) renewQ.onclick = function () { renderLesson(subject, l.id, "questions"); };
+    const newQBtn = rootEl.querySelector("#stLessonNewQ");
+    if (newQBtn) newQBtn.onclick = async function () {
+      const msg = rootEl.querySelector("#stNewQMsg");
+      newQBtn.disabled = true; newQBtn.textContent = "⏳ يولّد ابو مالك أسئلة جديدة…";
+      try {
+        const curBank = lessonBank(subject, l);
+        const fresh = await fetchAiQuestions(
+          { subject: subject.name, unit: l.unit || "", lesson: l.title,
+            contextText: (l.body || []).join("\n") + (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
+          6, curBank.map(function (q) { return q.q; }));
+        const added = cacheAiQuestions(l.id, fresh);
+        if (!added) throw new Error("لم تصل أسئلة صالحة جديدة، جرّب مرة أخرى");
+        renderLesson(subject, l.id, tab === "test" ? "test" : "questions");
+      } catch (e) {
+        newQBtn.disabled = false; newQBtn.textContent = "🤖 أسئلة جديدة";
+        if (msg) msg.textContent = "⚠️ " + (e.message || "تعذّر توليد أسئلة جديدة الآن، تحقق من النت وجرّب مرة أخرى");
+      }
     };
   }
 
-  function renderTest(title, pool, seconds, backFn) {
+  function renderTest(title, pool, seconds, backFn, opts) {
+    opts = opts || {};
     cleanup();
     let idx = 0, score = 0, answeredCount = 0, finished = false, left = seconds;
     function finish() {
@@ -8449,11 +8851,15 @@
           <div style="font-size:44px">${score >= pool.length * 0.8 ? "🏆" : score >= pool.length * 0.5 ? "👏" : "💪"}</div>
           <h3>درجتك: ${p.lastExam} / 20</h3>
           <p>أجبت صواباً عن ${score} من ${pool.length}. أخطاؤك محفوظة في «مراجعة أخطائي».</p>
-          <div class="st-row"><button class="btn-primary" id="stTestAgain">🔁 مرة أخرى</button>
+          <p style="font-size:12px;opacity:.85">🔀 «مرة أخرى» تأتي بأسئلة مختلفة عن هذه المحاولة.</p>
+          <div class="st-row"><button class="btn-primary" id="stTestAgain">🔁 مرة أخرى بأسئلة مختلفة</button>
           <button class="btn-secondary" id="stTestBack">↩️ رجوع</button></div>
         </div></div>`;
       bindBack(backFn);
-      rootEl.querySelector("#stTestAgain").onclick = function () { renderTest(title, shuffle(pool.slice()), seconds, backFn); };
+      rootEl.querySelector("#stTestAgain").onclick = function () {
+        if (opts.onAgain) opts.onAgain();
+        else renderTest(title, shuffle(pool.slice()).map(shuffleOptions), seconds, backFn, opts);
+      };
       rootEl.querySelector("#stTestBack").onclick = backFn;
     }
     function show() {
@@ -8467,10 +8873,12 @@
         </div>
         <div class="st-panel"><div class="st-q">${esc(q.q)}</div>
           ${q.options.map(function (o, i) { return `<button class="st-opt" data-opt="${i}">${esc(o)}</button>`; }).join("")}
+          <div id="stTestFeedback"></div>
         </div></div>`;
       bindBack(backFn);
       rootEl.querySelectorAll("[data-opt]").forEach(function (b) {
         b.onclick = function () {
+          if (finished) return;
           const choice = Number(b.getAttribute("data-opt"));
           answeredCount++;
           const right = choice === q.answer;
@@ -8481,7 +8889,16 @@
             p.mistakes.push({ q: q.q, options: q.options, answer: q.answer, why: q.why, s: q.s, picked: choice });
           if (right) p.mistakes = p.mistakes.filter(function (m) { return m.q !== q.q; });
           saveProgress(p);
-          idx++; show();
+          rootEl.querySelectorAll("[data-opt]").forEach(function (x) {
+            x.disabled = true;
+            const i = Number(x.getAttribute("data-opt"));
+            if (i === q.answer) x.classList.add("correct");
+            else if (i === choice) x.classList.add("wrong");
+          });
+          rootEl.querySelector("#stTestFeedback").innerHTML =
+            `<div class="st-why">${right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. الصواب: <b>" + esc(q.options[q.answer]) + "</b>. "}${esc(q.why || "")}</div>
+             <button class="btn-primary" id="stTestNext" style="margin-top:10px">${idx + 1 >= pool.length ? "🏁 النتيجة" : "السؤال التالي ←"}</button>`;
+          rootEl.querySelector("#stTestNext").onclick = function () { idx++; show(); };
         };
       });
     }
@@ -8510,9 +8927,10 @@
   function renderQuiz(mode, subjectId) {
     cleanup();
     stNavSave({ screen: "quiz", quizMode: mode, subjectId: subjectId || null });
-    let pool = QUESTIONS.filter(function (q) { return !subjectId || q.s === subjectId; });
-    pool = shuffle(pool);
-    if (mode === "exam") pool = pool.slice(0, 10);
+    const subjObj = subjectId ? SUBJECTS.find(function (x) { return x.id === subjectId; }) : null;
+    const bankAll = subjObj ? subjectBank(subjObj) : allBank();
+    const scope = (mode === "exam" ? "exam:" : "train:") + (subjectId || "all");
+    let pool = pickFresh(bankAll, 10, scope);
     let idx = 0, score = 0, answeredCount = 0, seconds = mode === "exam" ? 600 : 0, finished = false;
 
     function finish() {
@@ -8527,12 +8945,40 @@
         <div class="st-panel" style="text-align:center">
           <div style="font-size:44px">${score >= answeredCount * 0.8 ? "🏆" : score >= answeredCount * 0.5 ? "👏" : "💪"}</div>
           <h3>${mode === "exam" ? "درجتك: " + (score * 2) + " / 20" : "أجبت صواباً عن " + score + " من " + answeredCount}</h3>
-          <p>أخطاؤك محفوظة في «مراجعة أخطائي» لتتدرّب عليها.</p>
-          <div class="st-row"><button class="btn-primary" id="stAgain">🔁 مرة أخرى</button>
+          <p>أخطاؤك محفوظة في «مراجعة أخطائي» لتتدرّب عليها. 🔀 كل محاولة بأسئلة مختلفة من بنك فيه ${bankAll.length} سؤالاً.</p>
+          <div class="st-row"><button class="btn-primary" id="stAgain">🔁 مرة أخرى بأسئلة مختلفة</button>
+          ${subjObj ? `<button class="btn-secondary" id="stQuizNewQ">🤖 أسئلة جديدة</button>` : ""}
           <button class="btn-secondary" id="stToHome">📚 دراستي</button></div>
+          <p id="stQuizNewQMsg" style="font-size:12px"></p>
         </div></div>`;
       bindBack(renderHome);
-      rootEl.querySelector("#stAgain").onclick = function () { renderQuiz(mode, subjectId); };
+      rootEl.querySelector("#stAgain").onclick = async function () {
+        if (subjObj) {
+          const topped = await topUpAiQuestions("subject:" + subjObj.id,
+            { subject: subjObj.name, unit: "", lesson: "أسئلة شاملة من منهج " + subjObj.name + " كله",
+              contextText: subjObj.units.map(function (u) { return u.title; }).join("، ") },
+            bankAll, scope, 10);
+          void topped;
+        }
+        renderQuiz(mode, subjectId);
+      };
+      const qnq = rootEl.querySelector("#stQuizNewQ");
+      if (qnq) qnq.onclick = async function () {
+        qnq.disabled = true; qnq.textContent = "⏳ يولّد أسئلة جديدة…";
+        try {
+          const fresh = await fetchAiQuestions(
+            { subject: subjObj.name, unit: "", lesson: "أسئلة شاملة من منهج " + subjObj.name + " كله",
+              contextText: subjObj.units.map(function (u) { return u.title; }).join("، ") },
+            8, bankAll.map(function (q) { return q.q; }));
+          const added = cacheAiQuestions("subject:" + subjObj.id, fresh);
+          if (!added) throw new Error("لم تصل أسئلة صالحة جديدة، جرّب مرة أخرى");
+          renderQuiz(mode, subjectId);
+        } catch (e) {
+          qnq.disabled = false; qnq.textContent = "🤖 أسئلة جديدة";
+          const m = rootEl.querySelector("#stQuizNewQMsg");
+          if (m) m.textContent = "⚠️ " + (e.message || "تعذّر توليد أسئلة جديدة الآن");
+        }
+      };
       rootEl.querySelector("#stToHome").onclick = renderHome;
     }
 
@@ -8564,7 +9010,6 @@
           }
           if (right) p.mistakes = p.mistakes.filter(function (m) { return m.q !== key; });
           saveProgress(p);
-          if (mode === "exam") { idx++; show(); return; }
           rootEl.querySelectorAll("[data-opt]").forEach(function (x) {
             x.disabled = true;
             const i = Number(x.getAttribute("data-opt"));
@@ -8756,6 +9201,9 @@
   }
   window.StudyPro = {
     render: function (el, ctx) { rootEl = el; ctxRef = ctx; stRestore(); },
-    cleanup: cleanup
+    cleanup: cleanup,
+    // بنك الأسئلة المتجدد (للاختبار والتشخيص)
+    qbank: { lessonBank: lessonBank, unitBank: unitBank, subjectBank: subjectBank,
+             pickFresh: pickFresh, subjects: SUBJECTS }
   };
 })();
