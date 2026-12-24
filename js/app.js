@@ -156,6 +156,9 @@
       (results[2].data || []).forEach(function (r) { state.tokens[r.token_name] = r.value; });
 
       state.sections = results[3].data || [];
+      if (!state.sections.some(function (s) { return s.id === "study"; })) {
+        state.sections.push({ id: "study", title_key: "section.study", icon: "📚", is_enabled: true, is_visible: true, sort_order: 135 });
+      }
 
       applyTokens();
       applyStrings();
@@ -287,7 +290,7 @@
   // ==========================================================================
   // 7) أدوات مساعدة
   // ==========================================================================
-  function sectionTitle(sec) { return state.strings[sec.title_key] || sec.id; }
+  function sectionTitle(sec) { if (sec.id === "study") return state.strings[sec.title_key] || "دراستي"; return state.strings[sec.title_key] || sec.id; }
 
   function can(perm) {
     if (state.profile && state.profile.role === "admin") return true;
@@ -317,6 +320,7 @@
     // ↓↓ تنظيف الروابط السريعة ↓↓
     if (window.QuickLinksPro && window.QuickLinksPro.cleanup) window.QuickLinksPro.cleanup();
     if (window.ProfilePro && window.ProfilePro.cleanup) window.ProfilePro.cleanup();
+    if (window.StudyPro && window.StudyPro.cleanup) window.StudyPro.cleanup();
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
@@ -372,6 +376,7 @@
     if (sec.id === "guide" && window.GuidePro) { window.GuidePro.render($("#mainContent"), getCtx()); return; }
     // ↓↓ قسم حساباتي وروابطي المضاف الآن ↓↓
     if (sec.id === "quick_links" && window.QuickLinksPro) { window.QuickLinksPro.render($("#mainContent"), getCtx()); return; }
+    if (sec.id === "study" && window.StudyPro) { window.StudyPro.render($("#mainContent"), getCtx()); return; }
 
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
