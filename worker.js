@@ -54,6 +54,7 @@ function pickText(r) {
 
 /* ===== Gemini أولاً إن وُجد السر GEMINI_API_KEY في Cloudflare، وWorkers AI احتياط =====
    المفتاح سرّ في إعدادات الـWorker فقط، لا يظهر في الكود ولا يصل المتصفح. */
+let GEMINI_DIAG = "";
 async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   opts = opts || {};
   const contents = (history || []).map(function (h) {
@@ -68,14 +69,13 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   const body = {
     contents: contents,
     generationConfig: {
-      temperature: opts.temperature != null ? opts.temperature : 0.3,
-      maxOutputTokens: opts.maxTokens || 1600
+      maxOutputTokens: Math.max(opts.maxTokens || 1600, 1024)
     }
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (opts.json) body.generationConfig.responseMimeType = "application/json";
   let lastErr;
-  for (const model of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+  for (const model of ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]) {
     try {
       const ctl = new AbortController();
       const timer = setTimeout(function () { ctl.abort(); }, 45000);
@@ -83,19 +83,21 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
       try {
         r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY).trim() },
           body: JSON.stringify(body),
           signal: ctl.signal
         });
       } finally { clearTimeout(timer); }
-      if (!r.ok) { lastErr = new Error("gemini " + r.status); continue; }
+      if (!r.ok) { let eb = ""; try { eb = (await r.text()).slice(0, 300); } catch (_) {}
+        GEMINI_DIAG = model + " HTTP " + r.status + " " + eb.replace(/AIza[0-9A-Za-z_-]+|AQ\.[0-9A-Za-z_.-]+/g, "[key]");
+        lastErr = new Error("gemini " + r.status); continue; }
       const data = await r.json();
       const cand = data && data.candidates && data.candidates[0];
       const text = cand && cand.content && Array.isArray(cand.content.parts)
         ? cand.content.parts.map(function (x) { return x.text || ""; }).join("").trim() : "";
       if (text) return text;
-      lastErr = new Error("gemini empty");
-    } catch (e) { lastErr = e; }
+      GEMINI_DIAG = model + " empty finish=" + (cand && cand.finishReason || "?"); lastErr = new Error("gemini empty");
+    } catch (e) { GEMINI_DIAG = model + " fetch " + String(e && e.message || e).slice(0,200); lastErr = e; }
   }
   throw lastErr || new Error("gemini failed");
 }
@@ -352,7 +354,7 @@ export default {
         const answer = image ? await runPageVision(env, prompt, [image], null, null, o) : await runText(env, prompt, null, null, o);
         return json({ answer });
       } catch (e) {
-        return json({ error: aiErrorMessage(e) || "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
     }
     if (url.pathname === "/api/explain") {
@@ -438,7 +440,7 @@ export default {
           : await runText(env, prompt, TUTOR_SYSTEM, history, o);
         return json({ answer });
       } catch (e) {
-        return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
     }
     if (url.pathname === "/api/questions") {
@@ -485,7 +487,7 @@ export default {
         if (!questions.length) return json({ error: "لم تصل أسئلة صالحة، جرّب مرة أخرى" }, 502);
         return json({ questions });
       } catch (e) {
-        return json({ error: aiErrorMessage(e) || "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
     }
     return env.ASSETS.fetch(request);
