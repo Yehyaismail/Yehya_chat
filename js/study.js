@@ -5351,6 +5351,12 @@
     physics: { folder: "physics", pages: 218, offset: 1, title: "كتاب الفيزياء", icon: "⚛️" }
   };
   const EXTRA_BOOKS = [
+    { folder: "biology-activities", pages: 98, offset: 1, title: "أنشطة الأحياء والتجارب العملية", icon: "🧬" },
+    { folder: "chemistry-activities", pages: 57, offset: 1, title: "أنشطة الكيمياء والتجارب العملية", icon: "🧪" },
+    { folder: "physics-activities", pages: 34, offset: 1, title: "أنشطة الفيزياء والتجارب العملية", icon: "🔬" },
+    { folder: "math-exercises", pages: 81, offset: 1, title: "كتاب تمارين الرياضيات", icon: "✏️" },
+    { folder: "hadith", pages: 186, offset: 1, title: "كتاب الحديث والفقه", icon: "📿" },
+    { folder: "sira", pages: 82, offset: 1, title: "كتاب السيرة النبوية", icon: "🌙" },
     { folder: "iman", pages: 82, offset: 1, title: "كتاب الإيمان", icon: "🌙" },
     { folder: "adab", pages: 218, offset: 1, title: "كتاب الأدب والنصوص والنقد", icon: "📚" },
     { folder: "english-workbook", pages: 120, offset: 2, title: "كتاب تمارين الإنجليزية Workbook 6", icon: "✏️" },];
@@ -7515,6 +7521,7 @@
       ${s.units.map(function (u, ui) {
         return `<h3 style="margin:8px 0 0;font-size:15px">📖 ${esc(u.title)}</h3>
         <button class="btn-secondary" data-unit-test="${ui}" style="margin:4px 0">⏱️ اختبار الوحدة</button>
+        <button class="btn-secondary" data-unit-eval="${ui}" style="margin:4px 0">📝 تقويم الوحدة من الكتاب</button>
         <div class="st-list">${u.lessons.map(function (l) {
           return `<button class="st-item" data-lesson="${l.id}"><b>${esc(l.title)}</b>
             <span>${l.body ? "درس تفاعلي" + (l.model ? " • نموذج ثلاثي الأبعاد" : "") + (l.example ? " • حل تمرين" : "") : "قريباً ⏳"}</span></button>`;
@@ -7526,6 +7533,20 @@
     rootEl.querySelector("#stSubTrain").onclick = function () { renderQuiz("train", id); };
     rootEl.querySelectorAll("[data-lesson]").forEach(function (b) {
       b.onclick = function () { renderLesson(s, b.getAttribute("data-lesson")); };
+    });
+    rootEl.querySelectorAll("[data-unit-eval]").forEach(function (b) {
+      b.onclick = function () {
+        const ui = Number(b.getAttribute("data-unit-eval"));
+        const book = BOOK_PAGES[s.id];
+        if (!book) return;
+        const nextUnit = s.units[ui + 1];
+        const lastLesson = s.units[ui].lessons[s.units[ui].lessons.length - 1];
+        let evalPage = nextUnit && nextUnit.lessons[0].page
+          ? nextUnit.lessons[0].page - 2
+          : book.pages - (book.offset || 0) - 2;
+        if (lastLesson && lastLesson.page) evalPage = Math.max(evalPage, lastLesson.page);
+        renderBook(s.id, evalPage + (book.offset || 0));
+      };
     });
     rootEl.querySelectorAll("[data-unit-test]").forEach(function (b) {
       b.onclick = function () {
@@ -7736,12 +7757,23 @@
         }).join("")}</div>`
         : `<div class="st-empty">أسئلة هذا الدرس قيد الإعداد ⏳<br>تدرّب الآن بأسئلة المادة كاملة من الزر أسفل الصفحة.</div>`;
     } else if (tab === "solutions") {
-      content = l.example ? `<div class="st-example"><h3 style="margin:0 0 6px;font-size:15px">✏️ تمارين الدرس — حل خطوة بخطوة</h3>
+      const exBook = BOOK_PAGES[subject.id];
+      let exPages = "";
+      if (exBook && l.page) {
+        const startP = l.page + (exBook.offset || 0);
+        const endP = Math.min(exBook.pages, (next && next.page ? next.page + (exBook.offset || 0) - 1 : startP + 3), startP + 5);
+        exPages = `<div class="st-panel"><span class="st-badge">✏️ تمارين الدرس من الكتاب نفسه — صفحات ${l.page} إلى ${endP - (exBook.offset || 0)}</span>
+          <p style="margin:6px 0">هذه صفحات درسك في الكتاب وفيها تمارينه كما هي، وحل تمرين نموذجي خطوة بخطوة أسفلها.</p>` +
+          Array.from({length: Math.max(1, endP - startP + 1)}, function (_, k) {
+            return `<div class="st-pageimg-wrap" style="margin-bottom:10px"><img class="st-pageimg" loading="lazy" src="${bookPageUrl(exBook, startP + k)}" alt="صفحة الكتاب ${l.page + k}"></div>`;
+          }).join("") + `</div>`;
+      }
+      content = exPages + (l.example ? `<div class="st-example"><h3 style="margin:0 0 6px;font-size:15px">✏️ تمارين الدرس — حل خطوة بخطوة</h3>
           <p style="margin:0;font-size:14px;line-height:1.9">${esc(l.example.q)}</p>
           <div id="stSteps" class="hidden"><ol>${l.example.steps.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ol>
           <p style="margin:0;font-weight:800;color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</p></div>
           <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button></div>`
-        : `<div class="st-empty">تمارين هذا الدرس قيد الإعداد ⏳</div>`;
+        : `<div class="st-empty">تمارين هذا الدرس قيد الإعداد ⏳</div>`);
     } else {
       const sum = lessonSummary(l);
       content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص درس: ${esc(l.title)}</span>
