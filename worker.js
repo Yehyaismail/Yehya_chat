@@ -51,11 +51,64 @@ function pickText(r) {
   return r.response || r.result || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || "";
 }
 
+
+/* ===== Gemini أولاً إن وُجد السر GEMINI_API_KEY في Cloudflare، وWorkers AI احتياط =====
+   المفتاح سرّ في إعدادات الـWorker فقط، لا يظهر في الكود ولا يصل المتصفح. */
+async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
+  opts = opts || {};
+  const contents = (history || []).map(function (h) {
+    return { role: h.role === "assistant" ? "model" : "user", parts: [{ text: h.content }] };
+  });
+  const parts = [{ text: prompt }];
+  if (imageDataUrl) {
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,(.*)$/.exec(imageDataUrl);
+    if (m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+  }
+  contents.push({ role: "user", parts: parts });
+  const body = {
+    contents: contents,
+    generationConfig: {
+      temperature: opts.temperature != null ? opts.temperature : 0.3,
+      maxOutputTokens: opts.maxTokens || 1600
+    }
+  };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+  if (opts.json) body.generationConfig.responseMimeType = "application/json";
+  let lastErr;
+  for (const model of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(function () { ctl.abort(); }, 45000);
+      let r;
+      try {
+        r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: JSON.stringify(body),
+          signal: ctl.signal
+        });
+      } finally { clearTimeout(timer); }
+      if (!r.ok) { lastErr = new Error("gemini " + r.status); continue; }
+      const data = await r.json();
+      const cand = data && data.candidates && data.candidates[0];
+      const text = cand && cand.content && Array.isArray(cand.content.parts)
+        ? cand.content.parts.map(function (x) { return x.text || ""; }).join("").trim() : "";
+      if (text) return text;
+      lastErr = new Error("gemini empty");
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("gemini failed");
+}
+
 async function runText(env, prompt, system, history, opts) {
   opts = opts || {};
   const models = opts.cheap
     ? ["@cf/meta/llama-3.1-8b-instruct-fp8-fast", "@cf/mistralai/mistral-small-3.1-24b-instruct"]
     : ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8-fast"];
+  if (env.GEMINI_API_KEY) {
+    try { return await runGemini(env, prompt, system || SYSTEM, history, opts); } catch (_) {}
+  }
+  if (!env.AI) throw new Error("no ai provider");
   let lastErr;
   const msgs = [{ role: "system", content: system || SYSTEM }]
     .concat(history || [])
@@ -77,6 +130,10 @@ async function runText(env, prompt, system, history, opts) {
 async function runVision(env, prompt, dataUrl, system, history, opts) {
   opts = opts || {};
   const sys = system || SYSTEM;
+  if (env.GEMINI_API_KEY) {
+    try { return await runGemini(env, prompt, sys, history, opts, dataUrl); } catch (_) {}
+  }
+  if (!env.AI) throw new Error("no ai provider");
   // 1) Mistral Small 3.1 (نص + صورة)
   try {
     const r = await env.AI.run("@cf/mistralai/mistral-small-3.1-24b-instruct", {
@@ -132,6 +189,13 @@ const OCR_PROMPT = [
 ].join("\n");
 
 async function transcribeImage(env, dataUrl) {
+  if (env.GEMINI_API_KEY) {
+    try {
+      const t = await runGemini(env, OCR_PROMPT, null, [], { maxTokens: 2000, temperature: 0.1 }, dataUrl);
+      if ((t.match(/[\u0600-\u06FF]/g) || []).length > 40 || t.length > 200) return t;
+    } catch (_) {}
+  }
+  if (!env.AI) return "";
   const attempts = [
     async () => pickText(await env.AI.run("@cf/mistralai/mistral-small-3.1-24b-instruct", {
       messages: [{ role: "user", content: [
@@ -262,7 +326,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const question = String(body.question || "").trim().slice(0, 2000);
@@ -295,7 +359,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const mode = ["explain", "ask", "exercise"].includes(body.mode) ? body.mode : "explain";
@@ -381,7 +445,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const subject = String(body.subject || "").trim().slice(0, 80);
@@ -406,13 +470,13 @@ export default {
         "أعد JSON فقط بالشكل المطلوب في التعليمات.";
       try {
         let questions = parseQuestions(
-          await runText(env, prompt, QUESTIONS_SYSTEM, [], { temperature: 0.9, maxTokens: 2400 }),
+          await runText(env, prompt, QUESTIONS_SYSTEM, [], { temperature: 0.9, maxTokens: 2400, json: true }),
           avoidSet, count);
         if (questions.length < Math.min(3, count)) {
           // محاولة ثانية ببذرة مختلفة إن جاءت الصيغة ناقصة
           const retry = parseQuestions(
             await runText(env, prompt + "\nتنبيه: التزم بصيغة JSON حرفياً واكتب " + count + " أسئلة كاملة.",
-              QUESTIONS_SYSTEM, [], { temperature: 0.7, maxTokens: 2400 }),
+              QUESTIONS_SYSTEM, [], { temperature: 0.7, maxTokens: 2400, json: true }),
             avoidSet, count);
           const have = new Set(questions.map(function (q) { return qNormW(q.q); }));
           retry.forEach(function (q) { if (!have.has(qNormW(q.q))) questions.push(q); });
