@@ -8151,7 +8151,8 @@
   function aiPanelHtml(ctx) {
     const id = "ai" + (++aiPanelSeq);
     aiPanelCtx[id] = ctx;
-    const saved = aiStoreLoad()[ctx.key] || {};
+    const savedRaw = aiStoreLoad()[ctx.key] || {};
+    const saved = savedRaw.explainV === 2 ? savedRaw : { chat: savedRaw.chat || [] };
     const chat = saved.chat || [];
     const where = ctx.page ? "هذه الصفحة" : "هذا الدرس";
     return `<div data-ai-panel="${id}">
@@ -8267,7 +8268,7 @@
       }
       async function doExplain(force) {
         const store = aiStoreLoad();
-        if (!force && store[ctx.key] && store[ctx.key].explain) { showExplain(store[ctx.key].explain); return; }
+        if (!force && store[ctx.key] && store[ctx.key].explain && store[ctx.key].explainV === 2) { showExplain(store[ctx.key].explain); return; }
         const btn = panel.querySelector("[data-ai-explain]");
         busy(btn, "⏳ ابو مالك يقرأ ويجهّز الشرح…"); errBox.innerHTML = "";
         try {
@@ -8275,6 +8276,7 @@
           const st = aiStoreLoad();
           st[ctx.key] = st[ctx.key] || {};
           st[ctx.key].explain = answer;
+          st[ctx.key].explainV = 2;
           aiStoreSave(st);
           showExplain(answer);
         } catch (e) {

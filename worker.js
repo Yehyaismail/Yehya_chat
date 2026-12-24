@@ -116,6 +116,94 @@ async function runVision(env, prompt, dataUrl, system, history, opts) {
 }
 
 
+
+/* ===== قراءة صفحة الكتاب فعلياً: OCR أولاً ثم شرح مؤسس على النص المقروء =====
+   الشرح المباشر من الصورة كان عاماً لا يقرأ العربية؛ الآن ننسخ الصفحة
+   (نصفين مكبّرين لصفحات الكتاب) ثم نشرح من النسخ مع إلزام بذكر عناوينها
+   وأمثلتها وأشكالها وأرقامها. */
+const OCR_PROMPT = [
+  "انسخ نص هذه الصورة من كتاب مدرسي عربي نسخاً حرفياً كاملاً كما هو، سطراً سطراً من الأعلى إلى الأسفل.",
+  "اذكر العناوين الرئيسية والفرعية كما هي، وكل الأرقام والمعادلات والرموز والأسئلة والتمارين بنصها.",
+  "صِف أي شكل أو جدول أو رسم في سطر بين قوسين: [شكل: ...] مع رموزه وأرقامه.",
+  "لا تشرح ولا تلخص ولا تضف من عندك، فقط النسخ. إن تعذر قراءة كلمة اكتب [غير واضحة]."
+].join("\n");
+
+async function transcribeImage(env, dataUrl) {
+  const attempts = [
+    async () => pickText(await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", {
+      messages: [{ role: "user", content: [
+        { type: "text", text: OCR_PROMPT },
+        { type: "image_url", image_url: { url: dataUrl } }
+      ] }],
+      max_tokens: 1800, temperature: 0.1
+    })).trim(),
+    async () => pickText(await env.AI.run("@cf/mistralai/mistral-small-3.1-24b-instruct", {
+      messages: [{ role: "user", content: [
+        { type: "text", text: OCR_PROMPT },
+        { type: "image_url", image_url: { url: dataUrl } }
+      ] }],
+      max_tokens: 1800, temperature: 0.1
+    })).trim(),
+    async () => pickText(await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", {
+      messages: [{ role: "user", content: OCR_PROMPT }],
+      image: dataUrl, max_tokens: 1800
+    })).trim(),
+    async () => {
+      const b64 = dataUrl.split(",")[1] || "";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return pickText(await env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", {
+        prompt: OCR_PROMPT, image: Array.from(bytes), max_tokens: 1000
+      })).trim();
+    }
+  ];
+  let best = "";
+  for (const attempt of attempts) {
+    try {
+      const t = await attempt();
+      // نفضّل النسخ الأطول المحتوي عربية فعلية
+      const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
+      const bestArabic = (best.match(/[\u0600-\u06FF]/g) || []).length;
+      if (arabic > bestArabic) best = t;
+      if (best.length > 700 && arabic > 300) break;
+    } catch (_) {}
+  }
+  return best;
+}
+
+async function runPageVision(env, prompt, dataUrls, system, history, opts) {
+  opts = opts || {};
+  const parts = [];
+  for (let i = 0; i < dataUrls.length; i++) {
+    const t = await transcribeImage(env, dataUrls[i]);
+    if (t) parts.push((dataUrls.length > 1 ? (i === 0 ? "— النصف العلوي من الصفحة —\n" : "— النصف السفلي من الصفحة —\n") : "") + t);
+  }
+  const seen = parts.join("\n").trim();
+  if (seen.length < 80) {
+    // فشلت القراءة: رجوع للرؤية المباشرة بدل اختراع محتوى
+    return runVision(env, prompt, dataUrls[0], system, history, opts);
+  }
+  const grounded = prompt +
+    "\n\nنص الصفحة كما قُرئ من صورتها حرفياً (هذا مصدرك الوحيد عن محتوى الصفحة):\n" + seen.slice(0, 7000) +
+    "\n\nتعليمات إلزامية: اشرح هذه الصفحة بعينها لا الدرس عموماً. اذكر عناوينها وأمثلتها وتمارينها وأشكالها وأرقامها كما في النص المقروء، " +
+    "ولا تضف موضوعات أو أمثلة من خارج الصفحة. إن كان في النسخ نقص أو غموض فقل ذلك بصراحة بدل التخمين.";
+  return runText(env, grounded, system, history, opts);
+}
+
+async function fetchAsDataUrl(u) {
+  const ir = await fetch(u);
+  if (!ir.ok) throw new Error("fetch " + ir.status);
+  const buf = await ir.arrayBuffer();
+  if (buf.byteLength > 2600000) throw new Error("image too large");
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 32768) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  }
+  return "data:image/jpeg;base64," + btoa(bin);
+}
+
 const QUESTIONS_SYSTEM = [
   "أنت واضع أسئلة اختبار لطالب ثالث ثانوي علمي في اليمن، في منهجه اليمني فقط.",
   "اكتب أسئلة اختيار من متعدد جديدة ومتنوعة في كل مرة: غيّر الأرقام والصياغات والمواقف، ولا تكرر الأسئلة الممنوعة المذكورة في الطلب.",
@@ -187,7 +275,7 @@ export default {
         (contextText && !notUnderstood ? "\n\nنص شرح الدرس الظاهر للطالب:\n" + contextText : "");
       try {
         const o = notUnderstood ? { maxTokens: 400 } : (question && question.length < 160 ? { maxTokens: 800 } : {});
-        const answer = image ? await runVision(env, prompt, image, null, null, o) : await runText(env, prompt, null, null, o);
+        const answer = image ? await runPageVision(env, prompt, [image], null, null, o) : await runText(env, prompt, null, null, o);
         return json({ answer });
       } catch (e) {
         return json({ error: "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
@@ -211,6 +299,7 @@ export default {
         .filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string")
         .map(h => ({ role: h.role, content: h.content.slice(0, 2500) })) : [];
       let image = typeof body.image === "string" ? body.image : "";
+      let pageHalves = [];
       const imageUrl = String(body.imageUrl || "").trim();
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
         return json({ error: "الصورة كبيرة أو غير مدعومة، جرّب صورة أصغر" }, 400);
@@ -224,16 +313,15 @@ export default {
           return json({ error: "رابط صورة غير مسموح" }, 400);
         }
         try {
-          const ir = await fetch(iu.toString());
-          if (!ir.ok) throw new Error("fetch " + ir.status);
-          const buf = await ir.arrayBuffer();
-          if (buf.byteLength > 2600000) throw new Error("image too large");
-          const bytes = new Uint8Array(buf);
-          let bin = "";
-          for (let i = 0; i < bytes.length; i += 32768) {
-            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+          image = await fetchAsDataUrl(iu.toString());
+          // نصفا الصفحة مكبّران من Cloudinary لقراءة عربية أوضح
+          const base = iu.origin + "/nvthoael/image/upload/";
+          const rest = iu.pathname.replace("/nvthoael/image/upload/", "");
+          pageHalves = [];
+          for (const tr of ["c_crop,g_north,w_1200,h_880", "c_crop,g_south,w_1200,h_880"]) {
+            try { pageHalves.push(await fetchAsDataUrl(base + tr + "/" + rest)); } catch (_) {}
           }
-          image = "data:image/jpeg;base64," + btoa(bin);
+          if (pageHalves.length !== 2) pageHalves = [];
         } catch (e) {
           return json({ error: "تعذّر جلب صورة الصفحة الآن، جرّب مرة أخرى", detail: String(e && e.message || e).slice(0, 160) }, 502);
         }
@@ -258,14 +346,17 @@ export default {
           : "في الصورة المرفقة تمارين هذا الدرس: اختر التمارين الظاهرة وحلّها واحداً واحداً خطوة بخطوة شرحاً مرتباً، وإن كثرت فحل أهمها واذكر الباقي.");
       } else {
         prompt = where + (image
-          ? "اشرح لي هذه الصفحة من الكتاب شرحاً مفيداً مبسطاً: فكرتها، عناصرها، التعريفات والقوانين فيها، شرح أي شكل أو جدول، مثال يوضحها، خلاصة، وسؤال قصير للتأكد من فهمي."
+          ? "اشرح لي صفحة الكتاب هذه بعينها شرحاً مبسطاً مرتباً. ابدأ حرفياً بسطر: «أشرح لك صفحة " + (page || "الكتاب") +
+            " من " + (subject || "الكتاب") + (lesson ? " — درس " + lesson : "") + "، وفيها: ...» واذكر في هذا السطر عناوين الصفحة الفعلية. " +
+            "ثم اشرح عناصرها بترتيب ورودها فيها: تعريفاتها وقوانينها وأمثلتها وتمارينها بأرقامها كما هي، واشرح أي شكل أو جدول فيها، " +
+            "ثم خلاصة قصيرة، وسؤالاً قصيراً من محتوى الصفحة للتأكد من فهمي. لا تشرح الدرس عموماً ولا تضف من خارج الصفحة."
           : "اشرح لي هذا الدرس شرحاً مفيداً مبسطاً كاملاً: فكرته، عناصره الأساسية بترتيب الكتاب، التعريفات والقوانين، مثال محلول، خلاصة، وسؤال قصير للتأكد من فهمي.");
       }
       if (contextText && !notUnderstood) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
       try {
         const o = notUnderstood ? { maxTokens: 400 } : (mode === "ask" ? { maxTokens: 600 } : {});
         const answer = image
-          ? await runVision(env, prompt, image, TUTOR_SYSTEM, history, o)
+          ? await runPageVision(env, prompt, pageHalves.length ? pageHalves : [image], TUTOR_SYSTEM, history, o)
           : await runText(env, prompt, TUTOR_SYSTEM, history, o);
         return json({ answer });
       } catch (e) {
