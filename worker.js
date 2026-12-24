@@ -198,6 +198,15 @@ async function fetchAsDataUrl(u) {
   return "data:image/jpeg;base64," + btoa(bin);
 }
 
+
+function aiErrorMessage(e) {
+  const m = String((e && e.message) || e || "");
+  if (/429|3036|4006|neuron|quota|daily.*limit|allocation/i.test(m)) {
+    return "انتهت حصة الذكاء الاصطناعي المجانية لهذا اليوم (10,000 وحدة يومياً)، وتتجدد الساعة 3:00 فجراً بتوقيت الرياض. حتى ذلك الحين: شرح الدرس المكتوب وتلخيصه وأسئلته والاختبارات تعمل كالمعتاد دون ذكاء اصطناعي.";
+  }
+  return null;
+}
+
 const QUESTIONS_SYSTEM = [
   "أنت واضع أسئلة اختبار لطالب ثالث ثانوي علمي في اليمن، في منهجه اليمني فقط.",
   "اكتب أسئلة اختيار من متعدد جديدة ومتنوعة في كل مرة: غيّر الأرقام والصياغات والمواقف، ولا تكرر الأسئلة الممنوعة المذكورة في الطلب.",
@@ -272,7 +281,7 @@ export default {
         const answer = image ? await runPageVision(env, prompt, [image], null, null, o) : await runText(env, prompt, null, null, o);
         return json({ answer });
       } catch (e) {
-        return json({ error: "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر الحل الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
       }
     }
     if (url.pathname === "/api/explain") {
@@ -349,12 +358,13 @@ export default {
       if (contextText && !notUnderstood) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
       try {
         const o = notUnderstood ? { maxTokens: 400 } : (mode === "ask" ? { maxTokens: 600 } : {});
-        const answer = image
+        const needsPageRead = mode !== "ask" || /الصفحة|الشكل|الجدول|المثال|التدريب|في الصورة/.test(question);
+        const answer = image && needsPageRead
           ? await runPageVision(env, prompt, pageHalves.length ? pageHalves : [image], TUTOR_SYSTEM, history, o)
           : await runText(env, prompt, TUTOR_SYSTEM, history, o);
         return json({ answer });
       } catch (e) {
-        return json({ error: "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل (قد تكون حصة الذكاء الاصطناعي اليومية انتهت)", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
       }
     }
     if (url.pathname === "/api/questions") {
@@ -401,7 +411,7 @@ export default {
         if (!questions.length) return json({ error: "لم تصل أسئلة صالحة، جرّب مرة أخرى" }, 502);
         return json({ questions });
       } catch (e) {
-        return json({ error: "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
+        return json({ error: aiErrorMessage(e) || "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: String(e && e.message || e).slice(0, 200) }, 502);
       }
     }
     return env.ASSETS.fetch(request);

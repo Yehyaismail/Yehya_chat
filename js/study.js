@@ -8280,7 +8280,11 @@
           aiStoreSave(st);
           showExplain(answer);
         } catch (e) {
-          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+          // بديل لا يترك الطالب عالقاً: شرح الدرس المكتوب المحفوظ في الموقع
+          if (ctx.contextText) {
+            showExplain("📖 شرح الدرس المكتوب (بديل مؤقت حتى يعود الوكيل):\n" + ctx.contextText);
+          }
+          errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}</p>`;
         } finally { unbusy(btn); }
       }
       const clearBtn = panel.querySelector("[data-ai-clear]");
