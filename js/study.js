@@ -5440,6 +5440,7 @@
   }
   function renderBook(bookKey, page) {
     cleanup();
+    stNavSave({ screen: "book", bookKey: bookKey, page: page || 1, subjectId: null, lessonId: null });
     const book = BOOK_PAGES[bookKey] || EXTRA_BOOKS.find(function (b) { return b.folder === bookKey; });
     if (!book) return renderHome();
     const cur = Math.max(1, Math.min(page || 1, book.pages));
@@ -7310,6 +7311,54 @@
   function later(fn, ms) { const id = setInterval(fn, ms); timers.push(id); return id; }
   function cleanup() { timers.forEach(clearInterval); timers = []; }
 
+
+  /* ===================== حفظ مكان الدراسة واستعادته ===================== */
+  const ST_NAV_KEY = "chatpro_study_nav_v1";
+  let stNav = {};
+  let stRestoring = false;
+  function stNavRead() {
+    try { return JSON.parse(localStorage.getItem(ST_NAV_KEY) || "null") || {}; } catch (_) { return {}; }
+  }
+  function stNavSave(patch) {
+    const keepScroll = stRestoring && patch.screen ? (stNav.scrollY || 0) : Math.round(window.scrollY || 0);
+    stNav = Object.assign({}, stNav, patch, { scrollY: patch.scrollY != null ? patch.scrollY : keepScroll, ts: Date.now() });
+    try {
+      localStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
+      sessionStorage.setItem(ST_NAV_KEY, JSON.stringify(stNav));
+    } catch (_) {}
+    // رابط يعكس المكان: #/study/subject/lesson/tab/page أو #/study/book/key/page
+    try {
+      let h = "#/study";
+      if (stNav.screen === "subject" && stNav.subjectId) h += "/subject/" + encodeURIComponent(stNav.subjectId);
+      else if (stNav.screen === "lesson" && stNav.subjectId && stNav.lessonId)
+        h += "/lesson/" + encodeURIComponent(stNav.subjectId) + "/" + encodeURIComponent(stNav.lessonId) +
+             "/" + encodeURIComponent(stNav.tab || "book") + "/" + (stNav.page || 0);
+      else if (stNav.screen === "book" && stNav.bookKey)
+        h += "/book/" + encodeURIComponent(stNav.bookKey) + "/" + (stNav.page || 1);
+      else if (stNav.screen && stNav.screen !== "home") h += "/" + encodeURIComponent(stNav.screen);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search + h);
+    } catch (_) {}
+    if (window.__navSave) window.__navSave({ view: "section", section: "study" });
+  }
+  function stRestoreScroll() {
+    const y = stNav.scrollY || 0;
+    stRestoring = false;
+    if (!y) return;
+    [60, 300, 800, 1600, 2600].forEach(function (ms) {
+      setTimeout(function () { window.scrollTo(0, y); }, ms);
+    });
+  }
+  let stScrollTimer = null;
+  window.addEventListener("scroll", function () {
+    if (!rootEl || !document.body.contains(rootEl) || !stNav.screen) return;
+    clearTimeout(stScrollTimer);
+    stScrollTimer = setTimeout(function () { stNavSave({}); }, 250);
+  }, { passive: true });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden" && stNav.screen) stNavSave({});
+  });
+  window.addEventListener("pagehide", function () { if (stNav.screen) stNavSave({}); });
+
   /* ===================== التقدّم المحفوظ ===================== */
   function storeKey() {
     const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
@@ -7532,6 +7581,7 @@
 
   function renderHome() {
     cleanup();
+    stNavSave({ screen: "home", subjectId: null, lessonId: null, bookKey: null, tab: null, page: null });
     const p = touchStreak(loadProgress()); saveProgress(p);
     const answered = p.answered || 0, correct = p.correct || 0;
     const pct = answered ? Math.round((correct / answered) * 100) : 0;
@@ -7581,6 +7631,7 @@
 
   function renderSubject(id) {
     cleanup();
+    stNavSave({ screen: "subject", subjectId: id, lessonId: null, bookKey: null });
     const s = SUBJECTS.find(function (x) { return x.id === id; });
     if (!s) return renderHome();
     const done = s.lessons.filter(function (l) { return l.body; }).length;
@@ -7850,6 +7901,7 @@
         </div>`
         : `<div class="st-empty">تلخيص هذا الدرس قيد الإعداد ⏳</div>`;
     }
+    stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
     rootEl.innerHTML = `<div class="st-wrap">${header(l.title)}
       ${subject.id === "english" ? `<div class="st-trans-hint">🔤 حدّد أي كلمة إنجليزية في الدرس (اضغط مطولاً عليها) لتظهر ترجمتها وخيارات حفظها ونسخها.</div>` : ""}
       <div class="st-tabs">${tabs.map(function (t) {
@@ -7985,6 +8037,7 @@
 
   function renderMinisterial() {
     cleanup();
+    stNavSave({ screen: "ministerial" });
     rootEl.innerHTML = `<div class="st-wrap">${header("🏛️ الاختبارات الوزارية السابقة")}
       <div class="st-panel"><span class="st-badge">ثالث ثانوي علمي فقط</span>
       <p style="margin:6px 0 0">نماذج اختبارات الوزارة للسنوات السابقة من مصادرها، تفتح في صفحة جديدة وتحتاج نت. تدرّب عليها كأنك في قاعة الامتحان ⏱️</p></div>
@@ -7997,6 +8050,7 @@
 
   function renderQuiz(mode, subjectId) {
     cleanup();
+    stNavSave({ screen: "quiz", quizMode: mode, subjectId: subjectId || null });
     let pool = QUESTIONS.filter(function (q) { return !subjectId || q.s === subjectId; });
     pool = shuffle(pool);
     if (mode === "exam") pool = pool.slice(0, 10);
@@ -8078,6 +8132,7 @@
 
   function renderMistakes() {
     cleanup();
+    stNavSave({ screen: "mistakes" });
     const p = loadProgress();
     const list = p.mistakes || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("🧩 مراجعة أخطائي")}
@@ -8104,6 +8159,7 @@
 
   function renderTimer() {
     cleanup();
+    stNavSave({ screen: "timer" });
     let total = 25 * 60, left = total, running = false;
     rootEl.innerHTML = `<div class="st-wrap">${header("🍅 مؤقّت مذاكرة")}
       <div class="st-panel" style="text-align:center">
@@ -8147,6 +8203,7 @@
   /* ===== مواد مرفوعة إلى Cloudinary (الرابط فقط يُحفظ محلياً) ===== */
   function renderMaterials() {
     cleanup();
+    stNavSave({ screen: "materials" });
     const p = loadProgress();
     const mats = p.materials || [];
     rootEl.innerHTML = `<div class="st-wrap">${header("☁️ موادّي المرفوعة")}
@@ -8206,8 +8263,40 @@
     };
   }
 
+  function stRestore() {
+    // من الرابط أولاً ثم آخر مكان محفوظ
+    const parts = (window.location.hash || "").replace(/^#\//, "").split("/").map(function (x) { try { return decodeURIComponent(x); } catch (_) { return x; } });
+    const saved = stNavRead();
+    stNav = saved || {};
+    stRestoring = true;
+    try {
+      if (parts[0] === "study" && parts[1] === "lesson" && parts[2] && parts[3]) {
+        const subj = SUBJECTS.find(function (x) { return x.id === parts[2]; });
+        if (subj) { renderLesson(subj, parts[3], parts[4] || saved.tab || "book", parseInt(parts[5], 10) || saved.page || 0); stRestoreScroll(); return; }
+      }
+      if (parts[0] === "study" && parts[1] === "book" && parts[2]) {
+        renderBook(parts[2], parseInt(parts[3], 10) || saved.page || 1); stRestoreScroll(); return;
+      }
+      if (parts[0] === "study" && parts[1] === "subject" && parts[2]) {
+        renderSubject(parts[2]); stRestoreScroll(); return;
+      }
+      if (saved.screen === "lesson" && saved.subjectId && saved.lessonId) {
+        const subj = SUBJECTS.find(function (x) { return x.id === saved.subjectId; });
+        if (subj) { renderLesson(subj, saved.lessonId, saved.tab || "book", saved.page || 0); stRestoreScroll(); return; }
+      }
+      if (saved.screen === "book" && saved.bookKey) { renderBook(saved.bookKey, saved.page || 1); stRestoreScroll(); return; }
+      if (saved.screen === "subject" && saved.subjectId) { renderSubject(saved.subjectId); stRestoreScroll(); return; }
+      if (saved.screen === "ministerial") { renderMinisterial(); stRestoreScroll(); return; }
+      if (saved.screen === "mistakes") { renderMistakes(); stRestoreScroll(); return; }
+      if (saved.screen === "timer") { renderTimer(); stRestoreScroll(); return; }
+      if (saved.screen === "materials") { renderMaterials(); stRestoreScroll(); return; }
+      if (saved.screen === "quiz") { renderQuiz(saved.quizMode || "train", saved.subjectId || undefined); return; }
+    } catch (_) {}
+    stRestoring = false;
+    renderHome();
+  }
   window.StudyPro = {
-    render: function (el, ctx) { rootEl = el; ctxRef = ctx; renderHome(); },
+    render: function (el, ctx) { rootEl = el; ctxRef = ctx; stRestore(); },
     cleanup: cleanup
   };
 })();

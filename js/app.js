@@ -26,6 +26,8 @@
     tokens: {},
     sections: [],
     currentView: "home",
+    currentSection: null,
+    enteredUserId: null,
     adminTab: "strings",
     entering: false,
     recoveryMode: false
@@ -359,6 +361,48 @@
     if (window.AdminStatsPro && window.AdminStatsPro.cleanup) window.AdminStatsPro.cleanup();
   }
 
+
+  // ==========================================================================
+  // حفظ مكان المستخدم واستعادته (قسم/صفحة/تمرير) — لا عودة للرئيسية إلا باختياره
+  // ==========================================================================
+  const NAV_KEY = "chatpro_nav_v1";
+  function navRead() {
+    try { return JSON.parse(localStorage.getItem(NAV_KEY) || "null") || {}; } catch (_) { return {}; }
+  }
+  function navSave(patch) {
+    try {
+      const cur = navRead();
+      const next = Object.assign({}, cur, patch, {
+        uid: state.user ? state.user.id : cur.uid || null,
+        scrollY: patch.scrollY != null ? patch.scrollY : Math.round(window.scrollY || 0),
+        ts: Date.now()
+      });
+      localStorage.setItem(NAV_KEY, JSON.stringify(next));
+      try { sessionStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch (_) {}
+    } catch (_) {}
+  }
+  function navHash(hash) {
+    if (state.recoveryMode) return;
+    try { window.history.replaceState(null, "", window.location.pathname + window.location.search + hash); } catch (_) {}
+  }
+  function navRestoreScroll(y) {
+    if (!y) return;
+    [60, 300, 800, 1600].forEach(function (ms) {
+      setTimeout(function () { window.scrollTo(0, y); }, ms);
+    });
+  }
+  let navScrollTimer = null;
+  window.addEventListener("scroll", function () {
+    if (!state.enteredUserId) return;
+    clearTimeout(navScrollTimer);
+    navScrollTimer = setTimeout(function () { navSave({}); }, 250);
+  }, { passive: true });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") navSave({});
+  });
+  window.addEventListener("pagehide", function () { navSave({}); });
+  window.__navSave = navSave;
+
   // ==========================================================================
   // 8) الصفحة الرئيسية
   // ==========================================================================
@@ -394,8 +438,12 @@
   // ==========================================================================
   // 9) توجيه الأقسام
   // ==========================================================================
-  async function openSection(sec) {
+  async function openSection(sec, opts) {
     cleanupModules();
+    state.currentSection = sec.id;
+    state.currentView = "section";
+    if (!(opts && opts.keepHash)) navHash("#/section/" + encodeURIComponent(sec.id));
+    navSave({ view: "section", section: sec.id });
 
     if (sec.id === "admin") { switchView("admin"); return; }
     if (sec.id === "chat" && window.ChatPro) { window.ChatPro.render($("#mainContent"), getCtx()); return; }
@@ -427,9 +475,14 @@
   // ==========================================================================
   // 10) التبديل بين الصفحات
   // ==========================================================================
-  function switchView(view) {
+  function switchView(view, opts) {
     closeDrawer();
     state.currentView = view;
+    if (view !== "logout") {
+      state.currentSection = null;
+      if (!(opts && opts.keepHash)) navHash(view === "home" ? "#/home" : "#/view/" + encodeURIComponent(view));
+      navSave({ view: view, section: null });
+    }
     cleanupModules();
 
     $$(".drawer-item").forEach(function (b) {
@@ -441,18 +494,43 @@
     if (view === "stats" && window.AdminStatsPro) window.AdminStatsPro.render($("#mainContent"), getCtx());
     if (view === "admin" && window.AdminPro) window.AdminPro.render($("#mainContent"), getCtx());
     if (view === "profile" && window.ProfilePro) window.ProfilePro.render($("#mainContent"), getCtx());
-    if (view === "logout") sb.auth.signOut();
+    if (view === "logout") {
+      state.enteredUserId = null;
+      try { localStorage.removeItem(NAV_KEY); sessionStorage.removeItem(NAV_KEY); } catch (_) {}
+      sb.auth.signOut();
+    }
   }
 
   // ==========================================================================
   // 11) إظهار/إخفاء التطبيق
   // ==========================================================================
   async function enterApp() {
+    const uid = state.user ? state.user.id : null;
+    // تحديث الجلسة عند العودة من تطبيق آخر لا يعيد المستخدم للرئيسية
+    if (uid && state.enteredUserId === uid && !$("#appView").classList.contains("hidden")) return;
     if (state.entering) return;
     state.entering = true;
+    state.enteredUserId = uid;
     $("#authView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
-    switchView("home");
+    // الاستعادة: رابط #/section/... أو #/study/... أولاً، ثم آخر مكان محفوظ
+    const hash = window.location.hash || "";
+    const saved = navRead();
+    const sameUser = !saved.uid || !uid || saved.uid === uid;
+    let restored = false;
+    const secMatch = hash.match(/^#\/section\/([^/]+)/);
+    const studyHash = hash.indexOf("#/study") === 0;
+    const viewMatch = hash.match(/^#\/view\/([^/]+)/);
+    const wantedSection = studyHash ? "study" : (secMatch ? decodeURIComponent(secMatch[1]) : (sameUser ? saved.section : null));
+    if (wantedSection && state.sections.length) {
+      const sec = state.sections.find(function (x) { return x.id === wantedSection && x.is_enabled && x.is_visible; });
+      if (sec) { openSection(sec, { keepHash: !!hash }); restored = true; }
+    }
+    if (!restored) {
+      const wantedView = viewMatch ? decodeURIComponent(viewMatch[1]) : (sameUser && saved.view && saved.view !== "section" ? saved.view : "home");
+      switchView(["home", "media", "stats", "admin", "profile"].includes(wantedView) ? wantedView : "home", { keepHash: !!viewMatch });
+    }
+    if (sameUser && saved.scrollY) { navSave({ scrollY: saved.scrollY }); navRestoreScroll(saved.scrollY); }
     setTimeout(function () { state.entering = false; }, 500);
   }
 
@@ -667,7 +745,9 @@
       return;
     }
     if (session && session.user) {
+      const alreadyIn = state.enteredUserId === session.user.id && !$("#appView").classList.contains("hidden");
       state.user = session.user;
+      if (alreadyIn) return; // TOKEN_REFRESHED/عودة للتطبيق: ابقَ في مكانك
       setTimeout(async function () {
         const ok = await loadProfile();
         if (!ok) return;
@@ -675,6 +755,7 @@
         registerDevice();
       }, 0);
     } else {
+      state.enteredUserId = null;
       state.user = null;
       state.profile = null;
       state.permissions = [];
@@ -701,7 +782,7 @@
       const ok = await loadProfile();
       if (!ok) return false;
       await enterApp();
-      if (window.StudyPro) {
+      if (window.StudyPro && state.currentView === "home" && !navRead().section) {
         const studySec = state.sections.find(function (x) { return x.id === "study"; });
         if (studySec) openSection(studySec);
       }
