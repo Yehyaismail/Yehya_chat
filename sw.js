@@ -5,8 +5,9 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v78";
+const CACHE = "chatpro-offline-v79";
 const BOOK_CACHE = "chatpro-book-pages-v2";
+const MEDIA_CACHE = "chatpro-media-v1";
 
 const PRECACHE = [
   "/",
@@ -43,6 +44,7 @@ const PRECACHE = [
   "/js/offline.js?v=2",
   "/js/push-notify.js?v=4",
   "/js/compat.js?v=1",
+  "/js/offline-data.js?v=1",
   "/js/calendar.js?v=2"
 ];
 
@@ -60,7 +62,7 @@ self.addEventListener("install", function (event) {
 self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== BOOK_CACHE; })
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== BOOK_CACHE && k !== MEDIA_CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -112,6 +114,23 @@ self.addEventListener("fetch", function (event) {
           }).catch(function () {
             // محاولة أخيرة بتجاوز كاش المتصفح
             return fetch(req.url, { cache: "reload" });
+          });
+        });
+      })
+    );
+    return;
+  }
+
+  // صور الوسائط التي شوهدت بالنت: تُحفظ لتظهر بغير نت في المحادثات والأقسام
+  if ((url.hostname === "res.cloudinary.com" && req.destination === "image") ||
+      (url.origin === self.location.origin && url.pathname === "/api/media")) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then(function (c) {
+        return c.match(req).then(function (cached) {
+          if (cached) return cached;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === "opaque")) c.put(req, res.clone());
+            return res;
           });
         });
       })
