@@ -7840,6 +7840,7 @@
         contextText: (ctx.contextText || "").slice(0, 3500),
         count: count || 6,
         avoid: (avoidTexts || []).slice(0, 30),
+        addressForm: addressForm(),
         seed: Date.now() + "-" + Math.floor(Math.random() * 1e9)
       })
     });
@@ -8354,6 +8355,19 @@
       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
       .replace(/^#{1,3}\s*(.+)$/gm, "<b style=\"color:var(--color-brand-primary,#7c3aed)\">$1</b>");
   }
+  // صيغة مخاطبة المستخدم بحسب حسابه: مذكر (يا بطل) أو مؤنث (يا بطلة)، محفوظة لكل حساب
+  function addressForm() {
+    try {
+      const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
+      return localStorage.getItem("stAddressForm:" + uid) === "f" ? "f" : "m";
+    } catch (e) { return "m"; }
+  }
+  function setAddressForm(v) {
+    try {
+      const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
+      localStorage.setItem("stAddressForm:" + uid, v === "f" ? "f" : "m");
+    } catch (e) {}
+  }
   function aiPanelHtml(ctx) {
     const id = "ai" + (++aiPanelSeq);
     aiPanelCtx[id] = ctx;
@@ -8365,9 +8379,13 @@
       <button class="st-item st-ai-launch" data-ai-open style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 اسأل يحيى عن ${where}</b><span>شرح وأسئلة وحل واجب هنا في نفس الصفحة، دون مغادرتها أو فقدان مكانك</span></button>
       <div class="st-ai-backdrop" data-ai-backdrop></div>
       <div class="st-ai-sheet" data-ai-sheet role="dialog" aria-label="وكيل الشرح">
-      <div class="st-ai-sheet-head"><b>🤖 وكيل الشرح — يحيى تشرح لك</b>
+      <div class="st-ai-sheet-head"><b>🤖 وكيل الشرح — يحيى يشرح لك</b>
       <button class="st-ai-close" data-ai-close aria-label="إغلاق">✕</button></div>
-      <div style="margin:6px 0"><span class="st-badge">📍 ${esc([ctx.subject, ctx.unit, ctx.lesson, ctx.page ? "صفحة " + ctx.page : ""].filter(Boolean).join(" • "))}</span></div>
+      <div style="margin:6px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="st-badge">📍 ${esc([ctx.subject, ctx.unit, ctx.lesson, ctx.page ? "صفحة " + ctx.page : ""].filter(Boolean).join(" • "))}</span></div>
+      <div style="margin:6px 0;font-size:13px">صيغة مخاطبتك:
+        <button type="button" class="btn-secondary" data-addr-form="m" style="padding:4px 12px">👦 يا بطل</button>
+        <button type="button" class="btn-secondary" data-addr-form="f" style="padding:4px 12px">👧 يا بطلة</button>
+        <span data-addr-note style="opacity:.8"></span></div>
       <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
@@ -8409,7 +8427,8 @@
       unit: ctx.unit || "", page: ctx.page || "", question: question || "",
       imageUrl: wantsPage ? (ctx.imageUrl || undefined) : undefined,
       contextText: ctx.contextText || undefined,
-      history: history || undefined
+      history: history || undefined,
+      addressForm: addressForm()
     };
     let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -8433,6 +8452,20 @@
       if (panel.getAttribute("data-ai-bound")) return;
       panel.setAttribute("data-ai-bound", "1");
       const ctx = aiPanelCtx[panel.getAttribute("data-ai-panel")];
+      (function bindAddrForm() {
+        const note = panel.querySelector("[data-addr-note]");
+        function paint() {
+          const v = addressForm();
+          panel.querySelectorAll("[data-addr-form]").forEach(function (b) {
+            b.style.outline = b.getAttribute("data-addr-form") === v ? "2px solid var(--color-brand-primary,#7c3aed)" : "";
+          });
+          if (note) note.textContent = v === "f" ? "سيخاطبك يحيى: يا بطلة، يا شطورة 🌸" : "سيخاطبك يحيى: يا بطل 💪";
+        }
+        panel.querySelectorAll("[data-addr-form]").forEach(function (b) {
+          b.onclick = function () { setAddressForm(b.getAttribute("data-addr-form")); paint(); };
+        });
+        paint();
+      })();
       if (!ctx) return;
       const out = panel.querySelector("[data-ai-out]");
       const chatBox = panel.querySelector("[data-ai-chat]");
@@ -8488,7 +8521,7 @@
         const store = aiStoreLoad();
         if (!force && store[ctx.key] && store[ctx.key].explain && store[ctx.key].explainV === 2) { showExplain(store[ctx.key].explain); return; }
         const btn = panel.querySelector("[data-ai-explain]");
-        busy(btn, "⏳ يحيى تقرأ وتجهّز الشرح…"); errBox.innerHTML = "";
+        busy(btn, "⏳ يحيى يقرأ ويجهّز الشرح…"); errBox.innerHTML = "";
         try {
           const answer = await aiCall(ctx, "explain");
           const st = aiStoreLoad();
@@ -8518,7 +8551,7 @@
       bindAgain();
       panel.querySelector("[data-ai-exercise]").onclick = async function () {
         const btn = this;
-        busy(btn, "⏳ يحيى تحل التمارين خطوة بخطوة…"); errBox.innerHTML = "";
+        busy(btn, "⏳ يحيى يحل التمارين خطوة بخطوة…"); errBox.innerHTML = "";
         try {
           const answer = await aiCall(ctx, "exercise", ctx.exerciseText || "");
           pushChat("اشرح حل تمارين " + (ctx.page ? "هذه الصفحة" : "هذا الدرس"), answer);
@@ -8533,7 +8566,7 @@
         const q = qEl.value.trim();
         if (!q) { errBox.innerHTML = "<p>⚠️ اكتب سؤالك أولاً 💬</p>"; return; }
         const btn = this;
-        busy(btn, "⏳ يحيى تفكّر في سؤالك…"); errBox.innerHTML = "";
+        busy(btn, "⏳ يحيى يفكّر في سؤالك…"); errBox.innerHTML = "";
         const st0 = aiStoreLoad();
         const prevChat = (st0[ctx.key] && st0[ctx.key].chat) || [];
         const history = prevChat.slice(-8).map(function (m) { return { role: m.role, content: m.text }; });
@@ -8587,13 +8620,13 @@
         const q = panel.querySelector("[data-ai-q]").value.trim();
         if (hwImgBusy) { errBox.innerHTML = "<p>⏳ الصورة تُجهَّز الآن، انتظر لحظة.</p>"; return; }
         if (!q && !hwImgData) { errBox.innerHTML = "<p>⚠️ صوّر سؤال الواجب أو اكتبه في خانة السؤال أولاً 📷</p>"; return; }
-        busy(hwSend, "⏳ يحيى تقرأ الواجب وتجهّز الحل…"); errBox.innerHTML = "";
+        busy(hwSend, "⏳ يحيى يقرأ الواجب ويجهّز الحل…"); errBox.innerHTML = "";
         try {
           const res = await fetch("/api/homework", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question: q, subject: ctx.subject || "", lesson: ctx.lesson || "",
               unit: ctx.unit || "", page: ctx.page || "", contextText: ctx.contextText || undefined,
-              image: hwImgData || undefined })
+              image: hwImgData || undefined, addressForm: addressForm() })
           });
           const data = await res.json().catch(function () { return {}; });
           if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر الحل الآن");
@@ -8734,12 +8767,14 @@
             subject: ctx.subject || subject, lesson: ctx.lesson || opts.lessonTitle || "",
             unit: ctx.unit || "", page: ctx.page || "",
             imageUrl: ctx.imageUrl || undefined,
-            contextText: ctx.contextText || undefined
+            contextText: ctx.contextText || undefined,
+            addressForm: addressForm()
           } : {
             question: q, subject: subject, lesson: (ctx && ctx.lesson) || opts.lessonTitle || undefined,
             unit: ctx ? ctx.unit : undefined, page: ctx ? ctx.page : undefined,
             contextText: ctx ? ctx.contextText : undefined,
-            image: imgData || undefined
+            image: imgData || undefined,
+            addressForm: addressForm()
           })
         });
         const data = await res.json().catch(function () { return {}; });
@@ -8945,7 +8980,7 @@
         pages.push({ head: heads[Math.min(i, heads.length - 1)], html: "<p>" + esc(t) + "</p>" });
       });
     } else {
-      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". اضغط «🤖 اشرح لي هذا الدرس» أسفل الصفحة وستشرحه لك يحيى الآن شرحاً كاملاً، واسألها عن أي نقطة 💬</p>" });
+      pages.push({ head: "الدرس", html: "<p>هذا الدرس من كتاب " + esc(subject.name) + " لثالث ثانوي علمي" + (l.page ? "، ويبدأ في صفحة " + l.page + " من الكتاب" : "") + ". اضغط «🤖 اشرح لي هذا الدرس» أسفل الصفحة وسيشرحه لك يحيى الآن شرحاً كاملاً، واسأله عن أي نقطة 💬</p>" });
     }
     const m = lessonModel(l);
     if (m) pages.push({ head: "الشكل ثلاثي الأبعاد", model: m,
@@ -9027,7 +9062,7 @@
       }
     } else if (tab === "test") {
       content = `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
-        <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً" : "ستولّد يحيى أسئلة هذا الدرس عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل مرة أسئلة مختلفة 🔀</p>
+        <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً" : "سيولّد يحيى أسئلة هذا الدرس عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل مرة أسئلة مختلفة 🔀</p>
         <div class="st-row" style="justify-content:center"><button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button>
         <button class="btn-secondary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
         <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
@@ -9056,7 +9091,7 @@
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
         }).join("")}</div>` + aiPanelHtml(lessonAiCtx(subject, l))
-        : `<div class="st-panel"><p style="margin:0 0 8px">لا أسئلة محفوظة لهذا الدرس بعد. اضغط «أسئلة جديدة» وستولّدها يحيى من درسك ويحفظها في بنكك 🤖</p>
+        : `<div class="st-panel"><p style="margin:0 0 8px">لا أسئلة محفوظة لهذا الدرس بعد. اضغط «أسئلة جديدة» وسيولّدها يحيى من درسك ويحفظها في بنكك 🤖</p>
         <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button>
         <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
     } else if (tab === "solutions") {
@@ -9077,7 +9112,7 @@
           <p style="margin:0;font-weight:800;color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</p></div>
           <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button>
           <button class="btn-primary" id="stAiExercise" style="margin-top:10px;margin-inline-start:8px">🤖 اشرح هذا التمرين بأسلوب آخر</button></div>`
-        : `<div class="st-panel"><p style="margin:0">تمارين هذا الدرس من صفحات كتابه أعلاه، واضغط «✏️ اشرح حل التمارين» أسفله لتحلها لك يحيى خطوة بخطوة 🤖</p></div>`)
+        : `<div class="st-panel"><p style="margin:0">تمارين هذا الدرس من صفحات كتابه أعلاه، واضغط «✏️ اشرح حل التمارين» أسفله ليحلها لك يحيى خطوة بخطوة 🤖</p></div>`)
         + aiPanelHtml(lessonAiCtx(subject, l));
     } else {
       const sum = lessonSummary(l);
@@ -9197,7 +9232,7 @@
     const newQBtn = rootEl.querySelector("#stLessonNewQ");
     if (newQBtn) newQBtn.onclick = async function () {
       const msg = rootEl.querySelector("#stNewQMsg");
-      newQBtn.disabled = true; newQBtn.textContent = "⏳ تولّد يحيى أسئلة جديدة…";
+      newQBtn.disabled = true; newQBtn.textContent = "⏳ يولّد يحيى أسئلة جديدة…";
       try {
         const curBank = lessonBank(subject, l);
         const fresh = await fetchAiQuestions(

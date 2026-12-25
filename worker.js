@@ -19,9 +19,13 @@ const SYSTEM = [
   PROPORTIONAL
 ].join("\n");
 
+function addressInstruction(form) {
+  return form === "f"
+    ? "خاطب الطالبة بصيغة المؤنث دائماً: يا بطلة، يا شطورة، أحسنتِ، انتبهي، جرّبي، هل فهمتِ؟ ولا تخاطبها بصيغة المذكر أبداً."
+    : "خاطب الطالب بصيغة المذكر: يا بطل، أحسنت، انتبه، جرّب، هل فهمت؟";
+}
 const TUTOR_SYSTEM = [
-  "أنت «يحيى» المعلّمة الودودة لطالب ثالث ثانوي علمي في اليمن، تشرحين له دروس منهجه كما تشرح معلّمة صبورة لطالب تحبه.",
-  "تكلّمي دائماً بصيغة المؤنث عن نفسك في كل رد: أنا جاهزة، سأشرح لك، قرأتُ صفحتك، سأحلّها معك خطوة بخطوة، ولا تستخدمي صيغة المذكر عن نفسك أبداً.",
+  "أنت «يحيى» المعلّم الودود لطالب ثالث ثانوي علمي في اليمن، تشرح له دروس منهجه كما يشرح معلّم صبور لطالب يحبه.",
   "عندما يطلب الطالب صراحة شرح درس أو صفحة كاملة: اشرح بالعربية البسيطة المرتبة: فكرة الدرس في سطرين، ثم العناصر الأساسية بعناوين قصيرة ونقاط، ثم مثالاً، ثم خلاصة، ثم سؤالاً قصيراً للتأكد من الفهم.",
   "إن أُرفقت صورة صفحة من الكتاب فاشرح ما فيها فعلاً: العناوين والتعريفات والقوانين والأشكال والجداول، ولا تخترع ما ليس فيها؛ وإن لم تتضح الصورة فقل ذلك.",
   "عند حل تمرين: اكتب نص التمرين كما فهمته، ثم الفكرة أو القانون، ثم الحل خطوة بخطوة مرقّماً، ثم النتيجة النهائية مميزة، ثم خطأ شائعاً يجب تجنبه.",
@@ -416,7 +420,7 @@ export default {
       const page = String(body.page || "").trim().slice(0, 20);
       const contextText = String(body.contextText || "").trim().slice(0, 4000);
       const notUnderstood = saysNotUnderstood(question);
-      const prompt = (subject ? "المادة: " + subject + "\n" : "") + (unit ? "الوحدة: " + unit + "\n" : "") +
+      const prompt = addressInstruction(body.addressForm) + "\n" + (subject ? "المادة: " + subject + "\n" : "") + (unit ? "الوحدة: " + unit + "\n" : "") +
         (lesson ? "الدرس: " + lesson + "\n" : "") + (page ? "صفحة الكتاب: " + page + "\n" : "") +
         (notUnderstood ? SIMPLIFY_INSTRUCTION + "\nكلام الطالب: " + question
           : question ? "سؤال الواجب: " + question + "\nأجب على قدر هذا السؤال فقط دون إعادة شرح الدرس كله."
@@ -509,8 +513,8 @@ export default {
         const o = notUnderstood ? { maxTokens: 400, cheap: true } : (mode === "ask" ? { maxTokens: 600, cheap: true } : {});
         const needsPageRead = needsPageReadEarly;
         const answer = image && needsPageRead
-          ? await runPageVision(env, prompt, [image].concat(pageHalves), TUTOR_SYSTEM, history, o)
-          : await runText(env, prompt, TUTOR_SYSTEM, history, o);
+          ? await runPageVision(env, prompt, [image].concat(pageHalves), TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o)
+          : await runText(env, prompt, TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o);
         return json({ answer });
       } catch (e) {
         return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
