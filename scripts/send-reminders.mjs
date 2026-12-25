@@ -301,6 +301,67 @@ async function sendDailyMessageNotifications(transporter, recipients, todayStr) 
   }
 }
 
+/* ===== 3) تنبيهات التقويم وجدول الأعمال عبر الإيميل ===== */
+const CAL_MARK = '__CAL_ALERT__';
+async function sendCalendarAlerts(transporter, todayStr) {
+  let rows = [];
+  try {
+    const { data, error } = await supabase.from('calendar_events').select('*');
+    if (error) throw error;
+    rows = data || [];
+  } catch (err) {
+    console.warn('Cannot read calendar_events:', err.message);
+    return;
+  }
+  // الآن بتوقيت الرياض بصيغة YYYY-MM-DDTHH:MM للمقارنة مع send_at
+  const nowKSA = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(new Date()).replace(' ', 'T');
+  for (const row of rows) {
+    const desc = String(row.description || '');
+    if (!desc.startsWith(CAL_MARK)) continue;
+    let alert = null;
+    try { alert = JSON.parse(desc.slice(CAL_MARK.length)).alert; } catch (_) {}
+    if (!alert || !alert.email || !alert.send_at) continue;
+    if (String(alert.send_at) > nowKSA) continue; // لم يحن وقت الإرسال بعد
+    const { data: existing } = await supabase
+      .from('notification_log').select('id')
+      .eq('event_kind', 'calendar_alert').eq('event_id', row.id)
+      .eq('channel', 'email').eq('recipient', alert.email).maybeSingle();
+    if (existing) { console.log('Already sent calendar_alert:', row.title); continue; }
+    const subject = alert.subject || `🔔 تنبيه: ${row.title}`;
+    const bodyTxt = alert.body || row.title;
+    const html = `
+      <div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">
+        <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe;">
+          <h2 style="color:#7c3aed; margin-top:0;">🔔 تنبيه من تقويم ChatPro</h2>
+          <p style="color:#444; white-space:pre-wrap; font-size:15px; line-height:1.8;">${escHtml(bodyTxt)}</p>
+          <p style="color:#444;">📌 الحدث: <strong>${escHtml(row.title)}</strong></p>
+          <p style="color:#444;">📅 التاريخ: <strong>${escHtml(String(row.event_date).slice(0, 10))}</strong>${row.event_time ? ` • 🕐 ${escHtml(String(row.event_time).slice(0, 5))}` : ''}</p>
+          <p style="margin:22px 0; text-align:center;">
+            <a href="${escHtml(SITE_URL)}" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:12px 24px; border-radius:12px; font-weight:800;">🌐 زيارة الموقع</a>
+          </p>
+          <p style="color:#6b7280; font-size:12px; margin-top:24px;">أُرسلت تلقائياً من ChatPro 💗</p>
+        </div>
+      </div>`;
+    try {
+      await transporter.sendMail({ from: `ChatPro <${GMAIL_USER}>`, to: alert.email, subject, html, text: bodyTxt });
+      await supabase.from('notification_log').insert({
+        event_kind: 'calendar_alert', event_id: row.id,
+        target_date: String(row.event_date).slice(0, 10),
+        sent_for_date: todayStr, channel: 'email',
+        recipient: alert.email, status: 'sent'
+      });
+      console.log('Sent calendar_alert:', row.title, 'to', alert.email);
+    } catch (err) {
+      console.error('FAILED calendar_alert:', row.title, err.message);
+      throw new Error(`Email send failed (calendar_alert "${row.title}"): ${err.message}`);
+    }
+  }
+}
+
+
 async function main() {
   await pingSupabase();
 
@@ -338,6 +399,7 @@ async function main() {
 
   await sendSpecialDateReminders(transporter, recipients, todayStr, todayDate);
   await sendDailyMessageNotifications(transporter, recipients, todayStr);
+  await sendCalendarAlerts(transporter, todayStr);
 
   console.log('Done.');
 }
