@@ -531,6 +531,8 @@ export default {
       const unit = String(body.unit || "").trim().slice(0, 140);
       const lesson = String(body.lesson || "").trim().slice(0, 200);
       const contextText = String(body.contextText || "").trim().slice(0, 3500);
+      const page = String(body.page || "").trim().slice(0, 20);
+      const imageUrl = String(body.imageUrl || "").trim();
       const count = Math.max(1, Math.min(10, Number(body.count) || 6));
       const seed = String(body.seed || Date.now()).slice(0, 60);
       const avoid = Array.isArray(body.avoid)
@@ -538,13 +540,29 @@ export default {
             .map(function (x) { return x.slice(0, 300); })
         : [];
       if (!subject && !lesson) return json({ error: "حدّد المادة أو الدرس" }, 400);
+      // أسئلة مرتبطة برقم الصفحة وشرحها تحديداً: تُقرأ صورة الصفحة أولاً
+      let pageText = "";
+      if (imageUrl) {
+        let iu;
+        try { iu = new URL(imageUrl); } catch (_) { return json({ error: "رابط صورة غير صالح" }, 400); }
+        if (iu.protocol !== "https:" || iu.hostname !== "res.cloudinary.com" ||
+            !/^\/nvthoael\/image\/upload\/chatpro-books\/[a-z0-9-]+\/p\d{3}\.jpg$/.test(iu.pathname)) {
+          return json({ error: "رابط صورة غير مسموح" }, 400);
+        }
+        try { pageText = await transcribeImage(env, await fetchAsDataUrl(iu.toString())); }
+        catch (_) { pageText = ""; }
+      }
       const avoidSet = new Set(avoid.map(qNormW));
       const prompt =
         (subject ? "المادة: " + subject + "\n" : "") +
         (unit ? "الوحدة: " + unit + "\n" : "") +
         (lesson ? "الدرس: " + lesson + "\n" : "") +
-        "اكتب " + count + " أسئلة اختيار من متعدد جديدة ومتنوعة من هذا الدرس/النطاق فقط، بمستوى اختبار وزاري، وبأرقام وصياغات مختلفة عن أي مرة سابقة. بذرة التنويع: " + seed + "\n" +
+        (page ? "صفحة الكتاب: " + page + "\n" : "") +
+        "اكتب " + count + " أسئلة اختيار من متعدد جديدة ومتنوعة " +
+        (page ? "من صفحة الكتاب " + page + " هذه تحديداً وشرحها، لا من الدرس عموماً ولا من صفحات أخرى" : "من هذا الدرس/النطاق فقط") +
+        "، بمستوى اختبار وزاري، وبأرقام وصياغات مختلفة عن أي مرة سابقة. بذرة التنويع: " + seed + "\n" +
         (avoid.length ? "لا تكرر هذه الأسئلة ولا ما يشبهها في الأرقام والصياغة:\n- " + avoid.join("\n- ") + "\n" : "") +
+        (pageText ? "\nنص الصفحة كما قُرئ من صورتها حرفياً (مصدرك الوحيد لأسئلة هذه الصفحة):\n" + pageText.slice(0, 6000) + "\n" : "") +
         (contextText ? "\nنص/سياق الدرس:\n" + contextText + "\n" : "") +
         "أعد JSON فقط بالشكل المطلوب في التعليمات.";
       try {

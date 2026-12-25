@@ -5368,6 +5368,75 @@
   function bookPageUrl(book, pdfPage) {
     return "/api/bookpage?f=" + encodeURIComponent(book.folder) + "&p=" + pdfPage;
   }
+  // ربط كل صفحة بمادتها ووحدتها ودرسها برقم الصفحة نفسه (كسياق المساعد تماماً):
+  // الكتاب الرئيسي يُحلّ درسه من رقم الصفحة المطبوع، وكتب الأنشطة/التمارين
+  // والكتب الإضافية تُربط بمادتها وبأقرب درس، وشرحها وأسئلتها من صورة صفحتها.
+  const BOOK_SUBJECT = {
+    quran: "quran", hadith: "quran", sira: "quran", iman: "quran",
+    arabic: "arabic", adab: "arabic",
+    english: "english", "english-workbook": "english",
+    biology: "biology", "biology-activities": "biology",
+    chemistry: "chemistry", "chemistry-activities": "chemistry",
+    math: "math", "math-exercises": "math",
+    physics: "physics", "physics-activities": "physics"
+  };
+  function lessonForPrintedPage(subject, printed) {
+    if (!subject || !subject.lessons.length) return null;
+    let found = subject.lessons[0];
+    subject.lessons.forEach(function (l) {
+      if (l.page && printed >= l.page) found = l;
+    });
+    return found;
+  }
+  function pageContext(book, cur) {
+    const printed = cur - (book.offset || 0);
+    const subject = SUBJECTS.find(function (x) { return x.id === BOOK_SUBJECT[book.folder]; }) || null;
+    const main = subject && BOOK_PAGES[subject.id] && BOOK_PAGES[subject.id].folder === book.folder;
+    let lesson = null;
+    if (subject && main) lesson = lessonForPrintedPage(subject, Math.max(1, printed));
+    else if (subject) {
+      const ratio = Math.max(0, Math.min(0.999, (cur - 1) / Math.max(1, book.pages)));
+      lesson = subject.lessons[Math.floor(ratio * subject.lessons.length)] || subject.lessons[0];
+    }
+    return {
+      book: book, pdfPage: cur, printed: printed > 0 ? printed : cur,
+      subject: subject, lesson: lesson,
+      unit: main && lesson ? (lesson.unit || "") : book.title,
+      exact: !!main
+    };
+  }
+  function pageAiCtx(pc) {
+    const l = pc.lesson || {};
+    return {
+      key: "page:" + pc.book.folder + ":" + pc.pdfPage,
+      subject: pc.subject ? pc.subject.name : pc.book.title,
+      lesson: pc.exact ? (l.title || pc.book.title) : pc.book.title + " — صفحة " + pc.printed,
+      unit: pc.unit || "",
+      page: pc.printed,
+      imageUrl: bookPageCloudinaryUrl(pc.book, pc.pdfPage),
+      contextText: (l.body || []).join("\n").slice(0, 2500),
+      exerciseText: l.example ? l.example.q : ""
+    };
+  }
+  function contextBarHtml(pc) {
+    const parts = pc.exact
+      ? [pc.subject ? pc.subject.name : pc.book.title, pc.unit,
+         pc.lesson ? pc.lesson.title : "", "صفحة " + pc.printed]
+      : [pc.subject ? pc.subject.name : pc.book.title, pc.book.title, "صفحة " + pc.printed,
+         pc.lesson ? "مرتبطة بدرس: " + pc.lesson.title : ""];
+    const clean = parts.filter(Boolean);
+    return `<div style="margin:8px 0"><span class="st-badge">📍 ${esc(clean.join(" • "))}</span></div>`;
+  }
+  const LESSON_TABS = [
+    ["book", "📕 صفحة الكتاب"], ["explain", "📖 شرح الدرس"], ["summary", "📌 تلخيص الدرس"],
+    ["solutions", "✏️ تمارين الدرس"], ["questions", "❓ أسئلة الدرس"], ["test", "⏱️ اختبار الدرس"]
+  ];
+  function lessonTabsHtml(active, qCount) {
+    return `<div class="st-tabs">` + LESSON_TABS.map(function (t) {
+      const label = t[0] === "questions" && qCount ? t[1] + " (" + qCount + ")" : t[1];
+      return `<button class="st-tab${active === t[0] ? " active" : ""}" data-tab="${t[0]}">${label}</button>`;
+    }).join("") + `</div>`;
+  }
 
   function figureModel(folder, lessonTitle) {
     const t = lessonTitle || "";
@@ -5556,12 +5625,8 @@
   function bookReaderHtml(book, cur, headHtml, modelKind, aiCtx) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
-    const ctx = aiCtx || {
-      key: "page:" + book.folder + ":" + cur,
-      subject: book.title, lesson: "", unit: "",
-      page: printed > 0 ? printed : cur,
-      imageUrl: bookPageCloudinaryUrl(book, cur), contextText: "", exerciseText: ""
-    };
+    const pc = pageContext(book, cur);
+    const ctx = aiCtx || pageAiCtx(pc);
     return `<div class="st-book">
         <div class="st-book-head">${headHtml}
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
@@ -5581,10 +5646,24 @@
         <button id="stGoPageBtn">اذهب</button>
       </div>
       <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>
+      ${contextBarHtml(pc)}
+      ${lessonTabsHtml("book", 0)}
       ${aiPanelHtml(ctx)}`;
   }
+  let pendingBookCtx = null;
   function bindBookReader(book, cur, goFn, modelKind) {
     bindAiPanels();
+    const pc = pageContext(book, cur);
+    rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
+      b.onclick = function () {
+        const tab = b.getAttribute("data-tab");
+        if (!pc.subject || !pc.lesson) return;
+        if (tab === "book") { window.scrollTo(0, 0); return; }
+        pendingBookCtx = pc;
+        renderLesson(pc.subject, pc.lesson.id, tab, cur);
+        window.scrollTo(0, 0);
+      };
+    });
     // وضع النص المنسق HTML إن حُوّلت صفحة هذا الكتاب، مع زر صورة الأصل
     (function bindHtmlPage() {
       const btn = rootEl.querySelector("#stToggleOrig");
@@ -5776,8 +5855,9 @@
     const book = BOOK_PAGES[bookKey] || EXTRA_BOOKS.find(function (b) { return b.folder === bookKey; });
     if (!book) return renderHome();
     const cur = Math.max(1, Math.min(page || 1, book.pages));
+    const pc = pageContext(book, cur);
     rootEl.innerHTML = `<div class="st-wrap">${header(book.icon + " " + book.title)}
-      ${bookReaderHtml(book, cur, `<div class="unit">الكتاب الإلكتروني كاملاً — قلّب صفحاته هنا</div><h2>${esc(book.title)}</h2>`)}
+      ${bookReaderHtml(book, cur, `<div class="unit">${esc(pc.subject ? pc.subject.name : book.title)} • ${esc(pc.unit || "")}</div><h2>${esc(pc.lesson ? pc.lesson.title : book.title)}</h2>`)}
     </div>`;
     bindBack(renderHome);
     bindBookReader(book, cur, function (n) { renderBook(bookKey, n); }, figureModel(book.folder, ""));
@@ -7957,6 +8037,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         subject: ctx.subject || "", unit: ctx.unit || "", lesson: ctx.lesson || "",
+        page: ctx.page || "", imageUrl: ctx.imageUrl || undefined,
         contextText: (ctx.contextText || "").slice(0, 3500),
         count: count || 6,
         avoid: (avoidTexts || []).slice(0, 30),
@@ -9119,26 +9200,47 @@
     cleanup();
     tab = tab || "book";
     pageIdx = pageIdx || 0;
-    const idx = subject.lessons.findIndex(function (x) { return x.id === lessonId; });
-    const l = subject.lessons[idx];
+    let idx = subject.lessons.findIndex(function (x) { return x.id === lessonId; });
+    let l = subject.lessons[idx];
     if (!l) return renderSubject(subject.id);
+    // سياق الصفحة الحالية برقمها: الدرس يُحلّ من الصفحة التي يقف عليها الطالب،
+    // فإذا قلّب إلى درس آخر ثم ضغط أي تبويب جاء التبويب لدرسه و صفحته الجديدين.
+    const mainBook = BOOK_PAGES[subject.id] || null;
+    let pc;
+    if (pendingBookCtx && pendingBookCtx.subject && pendingBookCtx.subject.id === subject.id &&
+        pendingBookCtx.pdfPage === pageIdx && pendingBookCtx.lesson) {
+      pc = pendingBookCtx;
+      l = pc.lesson; idx = subject.lessons.indexOf(l);
+    } else if (mainBook) {
+      pendingBookCtx = null;
+      const curPdf = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, mainBook.pages))
+        : Math.max(1, Math.min((l.page || 1) + (mainBook.offset || 0), mainBook.pages));
+      pc = pageContext(mainBook, curPdf);
+      if (pc.lesson) { l = pc.lesson; idx = subject.lessons.indexOf(l); }
+      pageIdx = curPdf;
+    } else {
+      pc = { book: { folder: subject.id, title: subject.name, pages: 1, offset: 0 },
+        pdfPage: pageIdx || 0, printed: l.page || pageIdx || 0, subject: subject,
+        lesson: l, unit: l.unit || "", exact: false };
+    }
     const prev = idx > 0 ? subject.lessons[idx - 1] : null;
     const next = idx < subject.lessons.length - 1 ? subject.lessons[idx + 1] : null;
     const p = touchStreak(loadProgress());
     p.read = p.read || {};
     p.read[l.id] = true;
     saveProgress(p);
-    const bank = lessonBank(subject, l);
-    const lqs = tab === "questions" ? pickFresh(bank, Math.min(4, bank.length), "lesson-questions:" + l.id) : [];
+    const pageKey = "page:" + pc.book.folder + ":" + pc.pdfPage;
+    const qScope = "page-questions:" + pc.book.folder + ":" + pc.pdfPage;
+    const bank = (function () {
+      const seen = new Set(), out = [];
+      lessonBank(subject, l).concat(cachedAiQuestions(pageKey)).forEach(function (q) {
+        if (!validQuestion(q) || seen.has(qNorm(q.q))) return;
+        seen.add(qNorm(q.q)); out.push(withQid(q, { s: subject.id, lessonId: l.id }));
+      });
+      return out;
+    })();
+    const lqs = tab === "questions" ? pickFresh(bank, Math.min(4, bank.length), qScope) : [];
     const testCount = bank.length >= 10 ? 5 : Math.max(2, Math.floor(bank.length / 2));
-    const tabs = [
-      ["book", "📕 صفحة الكتاب"],
-      ["explain", "📖 شرح الدرس"],
-      ["summary", "📌 تلخيص الدرس"],
-      ["solutions", "✏️ تمارين الدرس"],
-      ["questions", "❓ أسئلة الدرس" + (lqs.length ? " (" + lqs.length + ")" : "")],
-      ["test", "⏱️ اختبار الدرس"]
-    ];
     function navHtml(pos) {
       return `<div class="st-nav">
         <button class="st-nav-btn" id="stPrevLesson${pos}" ${prev ? "" : "disabled"}><b>➡️ الدرس السابق</b><span>${prev ? esc(prev.title) : "هذا أول دروس المادة"}</span></button>
@@ -9147,19 +9249,11 @@
     }
     let content = "";
     if (tab === "book") {
-      const book = BOOK_PAGES[subject.id];
+      const book = pc.book && pc.book.pages > 1 ? pc.book : BOOK_PAGES[subject.id];
       if (book) {
-        const start = Math.max(1, Math.min((l.page || 1) + (book.offset || 0), book.pages));
-        const cur = pageIdx > 0 ? Math.max(1, Math.min(pageIdx, book.pages)) : start;
+        const cur = Math.max(1, Math.min(pc.pdfPage || pageIdx || 1, book.pages));
         content = bookReaderHtml(book, cur,
-          `<div class="unit">${esc(subject.name)} • ${esc(l.unit || "")}</div><h2>${esc(l.title)}</h2>`, null, {
-            key: "page:" + book.folder + ":" + cur,
-            subject: subject.name, lesson: l.title, unit: l.unit || "",
-            page: cur - (book.offset || 0) > 0 ? cur - (book.offset || 0) : cur,
-            imageUrl: bookPageCloudinaryUrl(book, cur),
-            contextText: (l.body || []).join("\n").slice(0, 2000),
-            exerciseText: l.example ? l.example.q : ""
-          });
+          `<div class="unit">${esc(subject.name)} • ${esc(pc.unit || "")}</div><h2>${esc(l.title)}</h2>`, null, pageAiCtx(pc));
         pageIdx = cur;
       } else {
         const pages = lessonPages(subject, l, idx);
@@ -9181,28 +9275,30 @@
           </div>`;
       }
     } else if (tab === "test") {
-      content = `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار درس: ${esc(l.title)}</span>
-        <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً" : "سيولّد يحيى أسئلة هذا الدرس عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل مرة أسئلة مختلفة 🔀</p>
+      content = `<div class="st-panel" style="text-align:center"><span class="st-badge">⏱️ اختبار صفحة ${pc.printed} — درس: ${esc(l.title)}</span>
+        <p style="margin-top:8px">${bank.length ? testCount + " أسئلة متغيرة في كل محاولة من بنك فيه " + bank.length + " سؤالاً مرتبطاً بهذه الصفحة ودرسها" : "سيولّد يحيى أسئلة هذه الصفحة عند البدء"}، مع تصحيح وشرح بعد كل إجابة. كل محاولة أسئلة مختلفة 🔀</p>
         <div class="st-row" style="justify-content:center"><button class="btn-primary" id="stLessonTest">▶️ ابدأ اختبار الدرس</button>
         <button class="btn-secondary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
-        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(pageAiCtx(pc));
     } else if (tab === "explain") {
+      const pageExplainHead = `<div class="st-panel"><span class="st-badge">📖 شرح صفحة ${pc.printed} تحديداً — ${esc(l.title)}</span>
+        <p style="margin:6px 0 0">اضغط «اسأل يحيى عن هذه الصفحة» أسفله لشرح ما في صفحة ${pc.printed} نفسها بعناوينها وأمثلتها، لا الدرس عموماً.</p></div>`;
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
-        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")} • درس ${idx + 1} من ${subject.lessons.length}</span>
+        content = pageExplainHead + `<div class="st-panel"><span class="st-badge">📚 الشرح المكتوب للدرس • ${esc(subject.name)} • ${esc(l.unit || "")} • درس ${idx + 1} من ${subject.lessons.length}</span>
           ${l.body.map(function (t, i) {
             return `<h3 class="st-sec-h">${heads[Math.min(i, heads.length - 1)]}</h3><p>${esc(t)}</p>`;
           }).join("")}
           ${lessonModel(l) ? `<canvas class="st-canvas" id="stModel"></canvas><div class="st-hint">👆 اسحب النموذج لتدويره ثلاثي الأبعاد</div>` : ""}
-        </div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        </div>` + aiPanelHtml(pageAiCtx(pc));
       } else {
-        content = `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")}${l.page ? " • صفحة " + l.page + " في الكتاب" : ""}</span>
-          <p style="margin-top:8px">شرح هذا الدرس جاهز الآن بالذكاء الاصطناعي من صفحة كتابه نفسها 🤖 اضغط زر الشرح أسفله، واسأل عن أي نقطة، واطلب حل تمارينه خطوة بخطوة.</p></div>`
-          + aiPanelHtml(lessonAiCtx(subject, l));
+        content = pageExplainHead + `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")} • صفحة ${pc.printed} في الكتاب</span>
+          <p style="margin-top:8px">شرح هذه الصفحة جاهز الآن بالذكاء الاصطناعي من صورة صفحتها نفسها 🤖 اضغط زر الشرح أسفله، واسأل عن أي نقطة، واطلب حل تمارينه خطوة بخطوة.</p></div>`
+          + aiPanelHtml(pageAiCtx(pc));
       }
     } else if (tab === "questions") {
-      content = lqs.length ? `<div class="st-panel"><span class="st-badge">أسئلة خاصة بدرس: ${esc(l.title)}</span>
-        <p style="margin-top:6px">اختر الإجابة وستظهر لك النتيجة والشرح فوراً. هذه مجموعة من بنك ${bank.length} سؤالاً، وكل تجديد يأتي بأسئلة مختلفة 🔀</p>
+      content = lqs.length ? `<div class="st-panel"><span class="st-badge">❓ أسئلة صفحة ${pc.printed} — درس: ${esc(l.title)}</span>
+        <p style="margin-top:6px">اختر الإجابة وستظهر النتيجة والشرح فوراً، وبعد كل محاولة إجابة يأتيك سؤال مختلف جديد من هذه الصفحة ودرسها 🔀 (بنك ${bank.length} سؤالاً)</p>
         <div class="st-row" style="margin-bottom:10px"><button class="btn-secondary" id="stRenewQ">🔄 أسئلة مختلفة</button>
         <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
         <p id="stNewQMsg" style="margin:0 0 8px;font-size:12px"></p>
@@ -9210,20 +9306,21 @@
           return `<div class="st-lq" data-lq="${qi}"><div class="st-q">${qi + 1}. ${esc(q.q)}</div>
             ${q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("")}
             <div class="st-why hidden" id="stWhy${qi}"></div></div>`;
-        }).join("")}</div>` + aiPanelHtml(lessonAiCtx(subject, l))
+        }).join("")}</div>` + aiPanelHtml(pageAiCtx(pc))
         : `<div class="st-panel"><p style="margin:0 0 8px">لا أسئلة محفوظة لهذا الدرس بعد. اضغط «أسئلة جديدة» وسيولّدها يحيى من درسك ويحفظها في بنكك 🤖</p>
         <button class="btn-primary" id="stLessonNewQ">🤖 أسئلة جديدة</button>
-        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(pageAiCtx(pc));
     } else if (tab === "solutions") {
-      const exBook = BOOK_PAGES[subject.id];
+      const exBook = pc.book && pc.book.pages > 1 ? pc.book : BOOK_PAGES[subject.id];
       let exPages = "";
-      if (exBook && l.page) {
-        const startP = l.page + (exBook.offset || 0);
-        const endP = Math.min(exBook.pages, (next && next.page ? next.page + (exBook.offset || 0) - 1 : startP + 3), startP + 5);
-        exPages = `<div class="st-panel"><span class="st-badge">✏️ تمارين الدرس من الكتاب نفسه — صفحات ${l.page} إلى ${endP - (exBook.offset || 0)}</span>
-          <p style="margin:6px 0">هذه صفحات درسك في الكتاب وفيها تمارينه كما هي، وحل تمرين نموذجي خطوة بخطوة أسفلها.</p>` +
+      if (exBook) {
+        const startP = Math.max(1, Math.min(pc.pdfPage || 1, exBook.pages));
+        const lessonEnd = pc.exact && next && next.page ? next.page + (exBook.offset || 0) - 1 : exBook.pages;
+        const endP = Math.min(exBook.pages, Math.max(startP, lessonEnd), startP + 3);
+        exPages = `<div class="st-panel"><span class="st-badge">✏️ تمارين صفحة ${pc.printed} ودرسها من الكتاب نفسه — صفحات ${startP - (exBook.offset || 0)} إلى ${endP - (exBook.offset || 0)}</span>
+          <p style="margin:6px 0">تبدأ من الصفحة التي تقف عليها (${pc.printed}) وفيها تمارينها كما هي، وحل تمرين نموذجي وشرح حل تمارين الصفحة أسفلها.</p>` +
           Array.from({length: Math.max(1, endP - startP + 1)}, function (_, k) {
-            return `<div class="st-pageimg-wrap" style="margin-bottom:10px"><img class="st-pageimg" loading="lazy" src="${bookPageUrl(exBook, startP + k)}" data-fallback="${bookPageCloudinaryUrl(exBook, startP + k)}" alt="صفحة الكتاب ${l.page + k}"></div>`;
+            return `<div class="st-pageimg-wrap" style="margin-bottom:10px"><img class="st-pageimg" loading="lazy" src="${bookPageUrl(exBook, startP + k)}" data-fallback="${bookPageCloudinaryUrl(exBook, startP + k)}" alt="صفحة الكتاب ${startP - (exBook.offset || 0) + k}"></div>`;
           }).join("") + `</div>`;
       }
       content = exPages + (l.example ? `<div class="st-example"><h3 style="margin:0 0 6px;font-size:15px">✏️ تمارين الدرس — حل خطوة بخطوة</h3>
@@ -9233,22 +9330,20 @@
           <button class="btn-secondary" id="stShowSteps" style="margin-top:10px">👀 أظهر الحل</button>
           <button class="btn-primary" id="stAiExercise" style="margin-top:10px;margin-inline-start:8px">🤖 اشرح هذا التمرين بأسلوب آخر</button></div>`
         : `<div class="st-panel"><p style="margin:0">تمارين هذا الدرس من صفحات كتابه أعلاه، واضغط «✏️ اشرح حل التمارين» أسفله ليحلها لك يحيى خطوة بخطوة 🤖</p></div>`)
-        + aiPanelHtml(lessonAiCtx(subject, l));
+        + aiPanelHtml(pageAiCtx(pc));
     } else {
       const sum = lessonSummary(l);
-      content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص درس: ${esc(l.title)}</span>
+      content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص صفحة ${pc.printed} ودرسها: ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
-        </div>` + aiPanelHtml(lessonAiCtx(subject, l))
-        : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند يحيى: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(lessonAiCtx(subject, l));
+        </div>` + aiPanelHtml(pageAiCtx(pc))
+        : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند يحيى: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(pageAiCtx(pc));
     }
     stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
     saveResume(subject.id, { lessonId: l.id, lessonTitle: l.title, unit: l.unit || null, tab: tab, page: pageIdx });
     rootEl.innerHTML = `<div class="st-wrap">${header(l.title)}
       ${subject.id === "english" ? `<div class="st-trans-hint">🔤 حدّد أي كلمة إنجليزية في الدرس (اضغط مطولاً عليها) لتظهر ترجمتها وخيارات حفظها ونسخها.</div>` : ""}
-      <div class="st-tabs">${tabs.map(function (t) {
-        return `<button class="st-tab${tab === t[0] ? " active" : ""}" data-tab="${t[0]}">${t[1]}</button>`;
-      }).join("")}</div>
+      ${tab === "book" ? "" : lessonTabsHtml(tab, lqs.length) + contextBarHtml(pc)}
       ${content}
       <button class="st-item" id="stLessonHomework" style="border:2px solid var(--color-brand-primary,#7c3aed)"><b>🤖 عندك واجب في هذا الدرس؟</b><span>📷 صوّر السؤال أو اختر صورته، ووكيل حلول الواجب يشرحه خطوة بخطوة (${esc(subject.name)} • ${esc(l.title)})</span></button>
       ${navHtml("B")}
@@ -9261,15 +9356,23 @@
     rootEl.querySelector("#stLessonHomework").onclick = function () {
       // الواجب داخل لوحة الوكيل في نفس الصفحة، دون انتقال أو فقدان مكان القراءة
       if (!openAiSheetInPage(true)) {
-        renderHomework({ subjectId: subject.id, lessonTitle: l.title, ctx: lessonAiCtx(subject, l),
+        renderHomework({ subjectId: subject.id, lessonTitle: l.title, ctx: pageAiCtx(pc),
           back: function () { renderLesson(subject, l.id, tab, pageIdx); } });
       }
     };
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
-      b.onclick = function () { renderLesson(subject, l.id, b.getAttribute("data-tab")); };
+      b.onclick = function () {
+        const t = b.getAttribute("data-tab");
+        if (tab === "book") return; // تبويبات القارئ يربطها bindBookReader بسياق الصفحة
+        if (t === "book" && pc.book && !pc.exact) { renderBook(pc.book.folder, pc.pdfPage); window.scrollTo(0, 0); return; }
+        renderLesson(subject, l.id, t, pageIdx); window.scrollTo(0, 0);
+      };
     });
-    if (tab === "book" && BOOK_PAGES[subject.id]) {
-      bindBookReader(BOOK_PAGES[subject.id], pageIdx, function (n) { renderLesson(subject, l.id, "book", n); }, figureModel(BOOK_PAGES[subject.id].folder, l.title));
+    if (tab === "book" && pc.book && pc.book.pages > 1) {
+      bindBookReader(pc.book, pageIdx, function (n) {
+        if (pc.exact) renderLesson(subject, l.id, "book", n);
+        else renderBook(pc.book.folder, n);
+      }, figureModel(pc.book.folder, l.title));
     } else {
       const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
       if (pp) pp.onclick = function () { renderLesson(subject, l.id, "book", pageIdx - 1); window.scrollTo(0, 0); };
@@ -9278,8 +9381,8 @@
     ["B"].forEach(function (pos) {
       const pv = rootEl.querySelector("#stPrevLesson" + pos);
       const nx = rootEl.querySelector("#stNextLesson" + pos);
-      if (pv && prev) pv.onclick = function () { renderLesson(subject, prev.id, tab); window.scrollTo(0, 0); };
-      if (nx && next) nx.onclick = function () { renderLesson(subject, next.id, tab); window.scrollTo(0, 0); };
+      if (pv && prev) pv.onclick = function () { pendingBookCtx = null; renderLesson(subject, prev.id, tab); window.scrollTo(0, 0); };
+      if (nx && next) nx.onclick = function () { pendingBookCtx = null; renderLesson(subject, next.id, tab); window.scrollTo(0, 0); };
     });
     if (subject.id === "english") bindWordTranslation();
     if (tab === "explain" && lessonModel(l)) mountModel(rootEl.querySelector("#stModel"), lessonModel(l));
@@ -9289,34 +9392,82 @@
       const open = box.classList.toggle("hidden");
       show.textContent = open ? "👀 أظهر الحل" : "🙈 أخفِ الحل";
     };
-    rootEl.querySelectorAll("[data-lq-opt]").forEach(function (b) {
-      b.onclick = function () {
-        const parts = b.getAttribute("data-lq-opt").split(":");
-        const qi = +parts[0], oi = +parts[1];
-        const q = lqs[qi];
-        const box = rootEl.querySelector('[data-lq="' + qi + '"]');
-        if (!box || box.getAttribute("data-done")) return;
-        box.setAttribute("data-done", "1");
-        const right = oi === q.answer;
-        box.querySelectorAll(".st-opt").forEach(function (x, xi) {
-          if (xi === q.answer) x.classList.add("correct");
-          else if (xi === oi) x.classList.add("wrong");
-          x.disabled = true;
-        });
-        const why = rootEl.querySelector("#stWhy" + qi);
-        why.classList.remove("hidden");
-        why.innerHTML = (right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. ") + esc(q.why || "");
-        const pr = loadProgress();
-        pr.answered = (pr.answered || 0) + 1;
-        if (right) pr.correct = (pr.correct || 0) + 1;
-        pr.mistakes = pr.mistakes || [];
-        const key = q.q;
-        if (!right && !pr.mistakes.some(function (m) { return m.q === key; }))
-          pr.mistakes.push({ q: q.q, s: subject.id, options: q.options, answer: q.answer, why: q.why, picked: oi });
-        if (right) pr.mistakes = pr.mistakes.filter(function (m) { return m.q !== key; });
-        saveProgress(pr);
-      };
-    });
+    // أسئلة الصفحة متجددة بعد كل محاولة إجابة: يُستبدل السؤال المُجاب عنه
+    // بسؤال مختلف من بنك الصفحة/الدرس، ويُولَّد جديد من صورة الصفحة عند الحاجة.
+    const liveQs = lqs.slice();
+    function lqHtml(q, qi) {
+      return `<div class="st-q">${qi + 1}. ${esc(q.q)}</div>` +
+        q.options.map(function (o, oi) { return `<button class="st-opt" data-lq-opt="${qi}:${oi}">${esc(o)}</button>`; }).join("") +
+        `<div class="st-why hidden" id="stWhy${qi}"></div>`;
+    }
+    async function freshQuestionFor(qi) {
+      const current = new Set(liveQs.map(function (q) { return qNorm(q.q); }));
+      let pool = bank.filter(function (q) { return !current.has(qNorm(q.q)); });
+      let picked = pickFresh(pool, 1, qScope);
+      if (!picked.length || unseenCount(pool, qScope) < 2) {
+        try {
+          const ctx = pageAiCtx(pc);
+          const fresh = await fetchAiQuestions(
+            { subject: ctx.subject, unit: ctx.unit, lesson: ctx.lesson, page: ctx.page,
+              imageUrl: ctx.imageUrl,
+              contextText: "أسئلة من صفحة الكتاب " + pc.printed + " تحديداً.\n" + ctx.contextText },
+            6, bank.map(function (q) { return q.q; }));
+          if (cacheAiQuestions(pageKey, fresh)) {
+            const seen = new Set(bank.map(function (q) { return qNorm(q.q); }));
+            fresh.forEach(function (q) { if (!seen.has(qNorm(q.q))) bank.push(withQid(q, { s: subject.id, lessonId: l.id })); });
+            pool = bank.filter(function (q) { return !current.has(qNorm(q.q)); });
+            picked = pickFresh(pool, 1, qScope);
+          }
+        } catch (_) { /* بغير نت: نكتفي ببنك الصفحة المحفوظ */ }
+      }
+      return picked[0] || null;
+    }
+    function bindLqBox(qi) {
+      const box = rootEl.querySelector('[data-lq="' + qi + '"]');
+      if (!box) return;
+      box.querySelectorAll("[data-lq-opt]").forEach(function (b) {
+        b.onclick = function () {
+          const oi = +b.getAttribute("data-lq-opt").split(":")[1];
+          const q = liveQs[qi];
+          if (!q || box.getAttribute("data-done")) return;
+          box.setAttribute("data-done", "1");
+          const right = oi === q.answer;
+          box.querySelectorAll(".st-opt").forEach(function (x, xi) {
+            if (xi === q.answer) x.classList.add("correct");
+            else if (xi === oi) x.classList.add("wrong");
+            x.disabled = true;
+          });
+          const why = box.querySelector(".st-why");
+          why.classList.remove("hidden");
+          why.innerHTML = (right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. ") + esc(q.why || "") +
+            `<div style="margin-top:8px"><button class="btn-primary" data-lq-next="${qi}">🔄 سؤال مختلف جديد من صفحة ${pc.printed}</button></div>`;
+          const pr = loadProgress();
+          pr.answered = (pr.answered || 0) + 1;
+          if (right) pr.correct = (pr.correct || 0) + 1;
+          pr.mistakes = pr.mistakes || [];
+          if (!right && !pr.mistakes.some(function (m) { return m.q === q.q; }))
+            pr.mistakes.push({ q: q.q, s: subject.id, options: q.options, answer: q.answer, why: q.why, picked: oi });
+          if (right) pr.mistakes = pr.mistakes.filter(function (m) { return m.q !== q.q; });
+          saveProgress(pr);
+          const nextBtn = why.querySelector("[data-lq-next]");
+          nextBtn.onclick = async function () {
+            nextBtn.disabled = true; nextBtn.textContent = "⏳ سؤال مختلف…";
+            const fresh = await freshQuestionFor(qi);
+            if (!fresh) {
+              nextBtn.disabled = false;
+              nextBtn.textContent = "🤖 ولّد أسئلة جديدة من هذه الصفحة";
+              return;
+            }
+            liveQs[qi] = fresh;
+            box.removeAttribute("data-done");
+            box.innerHTML = lqHtml(fresh, qi);
+            bindLqBox(qi);
+            box.scrollIntoView({ behavior: "smooth", block: "center" });
+          };
+        };
+      });
+    }
+    liveQs.forEach(function (_, qi) { bindLqBox(qi); });
     bindAiPanels();
     const aiExBtn = rootEl.querySelector("#stAiExercise");
     if (aiExBtn) aiExBtn.onclick = function () {
@@ -9326,42 +9477,52 @@
     };
     rootEl.querySelector("#stLessonTrain").onclick = function () { renderQuiz("train", subject.id); };
     const startLessonTest = async function (btn) {
-      const scope = "lesson-test:" + l.id;
-      let curBank = lessonBank(subject, l);
+      const scope = "page-test:" + pc.book.folder + ":" + pc.pdfPage;
+      let curBank = bank.slice();
       if (btn) { btn.disabled = true; btn.textContent = "⏳ نجهّز أسئلة مختلفة…"; }
-      const topped = await topUpAiQuestions(l.id,
-        { subject: subject.name, unit: l.unit || "", lesson: l.title,
-          contextText: (l.body || []).join("\n") + (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
+      const actx = pageAiCtx(pc);
+      const topped = await topUpAiQuestions(pageKey,
+        { subject: actx.subject, unit: actx.unit, lesson: actx.lesson, page: actx.page,
+          imageUrl: actx.imageUrl,
+          contextText: "اختبار من صفحة الكتاب " + pc.printed + " تحديداً ودرسها.\n" + actx.contextText +
+            (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
         curBank, scope, Math.min(10, testCount * 2));
-      if (topped === null) curBank = lessonBank(subject, l);
+      if (topped === null) {
+        const seen = new Set(curBank.map(function (q) { return qNorm(q.q); }));
+        cachedAiQuestions(pageKey).forEach(function (q) {
+          if (!seen.has(qNorm(q.q))) curBank.push(withQid(q, { s: subject.id, lessonId: l.id }));
+        });
+      }
       if (!curBank.length) {
         if (btn) { btn.disabled = false; btn.textContent = "▶️ ابدأ اختبار الدرس"; }
         const msg = rootEl.querySelector("#stNewQMsg");
-        if (msg) msg.textContent = "⚠️ تعذّر توليد أسئلة هذا الدرس الآن، تحقق من النت وجرّب «أسئلة جديدة».";
+        if (msg) msg.textContent = "⚠️ تعذّر توليد أسئلة هذه الصفحة الآن، تحقق من النت وجرّب «أسئلة جديدة».";
         return;
       }
       const n = curBank.length >= 10 ? 5 : Math.max(2, Math.floor(curBank.length / 2));
-      renderTest("⏱️ اختبار الدرس: " + l.title, pickFresh(curBank, n, scope),
-        Math.max(180, n * 60), function () { renderLesson(subject, l.id, "test"); },
+      renderTest("⏱️ اختبار صفحة " + pc.printed + ": " + l.title, pickFresh(curBank, n, scope),
+        Math.max(180, n * 60), function () { renderLesson(subject, l.id, "test", pageIdx); },
         { onAgain: function () { startLessonTest(null); } });
     };
     const lt = rootEl.querySelector("#stLessonTest");
     if (lt) lt.onclick = function () { startLessonTest(lt); };
     const renewQ = rootEl.querySelector("#stRenewQ");
-    if (renewQ) renewQ.onclick = function () { renderLesson(subject, l.id, "questions"); };
+    if (renewQ) renewQ.onclick = function () { renderLesson(subject, l.id, "questions", pageIdx); };
     const newQBtn = rootEl.querySelector("#stLessonNewQ");
     if (newQBtn) newQBtn.onclick = async function () {
       const msg = rootEl.querySelector("#stNewQMsg");
       newQBtn.disabled = true; newQBtn.textContent = "⏳ يولّد يحيى أسئلة جديدة…";
       try {
-        const curBank = lessonBank(subject, l);
+        const actx = pageAiCtx(pc);
         const fresh = await fetchAiQuestions(
-          { subject: subject.name, unit: l.unit || "", lesson: l.title,
-            contextText: (l.body || []).join("\n") + (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
-          6, curBank.map(function (q) { return q.q; }));
-        const added = cacheAiQuestions(l.id, fresh);
+          { subject: actx.subject, unit: actx.unit, lesson: actx.lesson, page: actx.page,
+            imageUrl: actx.imageUrl,
+            contextText: "أسئلة من صفحة الكتاب " + pc.printed + " تحديداً.\n" + actx.contextText +
+              (l.example ? "\nتمرين الدرس: " + l.example.q : "") },
+          6, bank.map(function (q) { return q.q; }));
+        const added = cacheAiQuestions(pageKey, fresh);
         if (!added) throw new Error("لم تصل أسئلة صالحة جديدة، جرّب مرة أخرى");
-        renderLesson(subject, l.id, tab === "test" ? "test" : "questions");
+        renderLesson(subject, l.id, tab === "test" ? "test" : "questions", pageIdx);
       } catch (e) {
         newQBtn.disabled = false; newQBtn.textContent = "🤖 أسئلة جديدة";
         if (msg) msg.textContent = "⚠️ " + (e.message || "تعذّر توليد أسئلة جديدة الآن، تحقق من النت وجرّب مرة أخرى");
@@ -9740,6 +9901,7 @@
     cleanup: cleanup,
     // بنك الأسئلة المتجدد (للاختبار والتشخيص)
     qbank: { lessonBank: lessonBank, unitBank: unitBank, subjectBank: subjectBank,
-             pickFresh: pickFresh, subjects: SUBJECTS }
+             pickFresh: pickFresh, subjects: SUBJECTS, books: BOOK_PAGES, extraBooks: EXTRA_BOOKS,
+             pageContext: pageContext, pageAiCtx: pageAiCtx }
   };
 })();
