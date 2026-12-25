@@ -371,6 +371,21 @@
   // حفظ مكان المستخدم واستعادته (قسم/صفحة/تمرير) — لا عودة للرئيسية إلا باختياره
   // ==========================================================================
   const NAV_KEY = "chatpro_nav_v1";
+  // غياب أكثر من دقيقتين: العودة للرئيسية عند الرجوع، مع بقاء موضع التوقف محفوظاً للاستئناف
+  const ABSENT_LIMIT_MS = 2 * 60 * 1000;
+  const LAST_ACTIVE_KEY = "chatpro_last_active_v1";
+  const RETURN_HOME_KEY = "chatpro_return_home_v1";
+  function markActive() { try { localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now())); } catch (_) {} }
+  function lastActiveAt(saved) {
+    let t = 0;
+    try { t = parseInt(localStorage.getItem(LAST_ACTIVE_KEY) || "0", 10) || 0; } catch (_) {}
+    return Math.max(t, (saved && saved.ts) || 0);
+  }
+  function absentTooLong(saved) {
+    const t = lastActiveAt(saved);
+    return !!t && (Date.now() - t > ABSENT_LIMIT_MS);
+  }
+  function flagReturnHome() { try { localStorage.setItem(RETURN_HOME_KEY, String(Date.now())); } catch (_) {} }
   function navRead() {
     try { return JSON.parse(localStorage.getItem(NAV_KEY) || "null") || {}; } catch (_) { return {}; }
   }
@@ -402,10 +417,26 @@
     clearTimeout(navScrollTimer);
     navScrollTimer = setTimeout(function () { navSave({}); }, 250);
   }, { passive: true });
+  let hiddenAt = 0;
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden") navSave({});
+    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); markActive(); navSave({}); return; }
+    if (document.visibilityState === "visible") {
+      const away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      markActive();
+      // رجع بعد غياب أكثر من دقيقتين وهو داخل الموقع: للرئيسية، وموضع دراستي محفوظ للاستئناف
+      if (away > ABSENT_LIMIT_MS && state.enteredUserId) {
+        flagReturnHome();
+        if (state.currentView !== "home") switchView("home");
+      }
+    }
   });
-  window.addEventListener("pagehide", function () { navSave({}); });
+  window.addEventListener("pagehide", function () { markActive(); navSave({}); });
+  // نبضة أثناء الحضور حتى لا يُحسب وقت القراءة غياباً
+  setInterval(function () { if (document.visibilityState === "visible" && state.enteredUserId) markActive(); }, 15000);
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+    window.addEventListener(ev, markActive, { passive: true });
+  });
   window.__navSave = navSave;
 
   // ==========================================================================
@@ -522,6 +553,15 @@
     const hash = window.location.hash || "";
     const saved = navRead();
     const sameUser = !saved.uid || !uid || saved.uid === uid;
+    // غاب أكثر من دقيقتين: يبدأ من الرئيسية، و«أكمل من حيث توقفت» يبقى في دراستي
+    if (sameUser && absentTooLong(saved)) {
+      flagReturnHome();
+      markActive();
+      switchView("home");
+      setTimeout(function () { state.entering = false; }, 500);
+      return;
+    }
+    markActive();
     let restored = false;
     const secMatch = hash.match(/^#\/section\/([^/]+)/);
     const studyHash = hash.indexOf("#/study") === 0;

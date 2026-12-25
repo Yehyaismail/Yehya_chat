@@ -9865,6 +9865,12 @@
   }
 
   function stRestore() {
+    // رجع بعد غياب أكثر من دقيقتين: تبدأ دراستي من موادّها، وزر «أكمل من حيث توقفت» يحفظ موضعه
+    try {
+      const flag = parseInt(localStorage.getItem("chatpro_return_home_v1") || "0", 10) || 0;
+      const saved0 = stNavRead();
+      if (flag && flag > (saved0.ts || 0)) { stNav = saved0 || {}; stRestoring = false; renderHome(); return; }
+    } catch (_) {}
     // من الرابط أولاً ثم آخر مكان محفوظ
     const parts = (window.location.hash || "").replace(/^#\//, "").split("/").map(function (x) { try { return decodeURIComponent(x); } catch (_) { return x; } });
     const saved = stNavRead();
