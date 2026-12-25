@@ -40,6 +40,7 @@
   /* ===== State ===== */
   let sectionsMap = {};
   let badgeCounts = {};
+  let badgeIds = {};
   let currentUser = null;
   let pollTimer = null;
   let refreshTimer = null;
@@ -70,6 +71,23 @@
     clearTimeout(el._timer);
     el._timer = setTimeout(function () { el.classList.add("hidden"); }, 3200);
   }
+
+  /* ===== Seen state (persisted): badge clears on entering section ===== */
+  function seenKey(){ return currentUser ? "notify_seen_" + currentUser.id : null; }
+  function loadSeen(){ try { return JSON.parse(localStorage.getItem(seenKey()) || "{}") || {}; } catch(_){ return {}; } }
+  function saveSeen(seen){ try { localStorage.setItem(seenKey(), JSON.stringify(seen)); } catch(_){} }
+  function markSectionSeen(secId){
+    if (!secId || !currentUser) return;
+    const seen = loadSeen();
+    const cur = badgeIds[secId] || [];
+    const set = {};
+    (seen[secId] || []).concat(cur).forEach(function(id){ set[id]=1; });
+    seen[secId] = Object.keys(set).slice(-500);
+    saveSeen(seen);
+    badgeCounts[secId] = 0;
+    applyBadges();
+  }
+  window.NotifyPro = { markSectionSeen: markSectionSeen, refresh: function(){ scheduleRefresh(); } };
 
   /* ===== Load section map ===== */
   async function loadSectionsMap() {
@@ -123,6 +141,7 @@
       chat: 0, calendar: 0, special_dates: 0,
       memories: 0, story: 0, shared: 0, future: 0
     };
+    const ids = { daily:[], time_capsule:[], surprise:[], chat:[], calendar:[], special_dates:[], memories:[], story:[], shared:[], future:[] };
 
     if (results[0].status === "fulfilled" && !results[0].value.error) {
       const rows = (results[0].value.data || []).filter(function (m) {
@@ -137,47 +156,60 @@
         const m = todays[i];
         const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
         if (!reads.some(function (r) { return r.user_id === user.id; })) {
-          badges.daily = 1;
+          badges.daily = 1; ids.daily = [String(m.id)];
           break;
         }
       }
     }
     if (results[1].status === "fulfilled" && !results[1].value.error) {
-      badges.time_capsule = (results[1].value.data || []).length;
+      ids.time_capsule=(results[1].value.data||[]).map(function(r){return String(r.id);}); badges.time_capsule = ids.time_capsule.length;
     }
     if (results[2].status === "fulfilled" && !results[2].value.error) {
-      badges.surprise = (results[2].value.data || []).length;
+      ids.surprise=(results[2].value.data||[]).map(function(r){return String(r.id);}); badges.surprise = ids.surprise.length;
     }
     if (results[3].status === "fulfilled" && !results[3].value.error) {
       let total = 0;
-      (results[3].value.data || []).forEach(function (c) { total += Number(c.unread_count || 0); });
+      (results[3].value.data || []).forEach(function (c) { const u=Number(c.unread_count||0); total += u; const cid=String(c.id||c.conversation_id||"c"); for(let i=1;i<=u;i++) ids.chat.push(cid+"#"+i); });
       badges.chat = total;
     }
     if (results[4].status === "fulfilled" && !results[4].value.error) {
-      badges.calendar = (results[4].value.data || []).length;
+      ids.calendar=(results[4].value.data||[]).map(function(r){return String(r.id);}); badges.calendar = ids.calendar.length;
     }
     if (results[5].status === "fulfilled" && !results[5].value.error) {
       let cnt = 0;
       (results[5].value.data || []).forEach(function (d) {
         const until = Number(d.days_until);
-        if (until >= 0 && until <= 7) cnt++;
+        if (until >= 0 && until <= 7) { cnt++; ids.special_dates.push(String(d.id||d.title||JSON.stringify(d))); }
       });
       badges.special_dates = cnt;
     }
     if (results[6].status === "fulfilled" && !results[6].value.error) {
-      badges.memories = (results[6].value.data || []).filter(function (m) { return m.created_by !== user.id; }).length;
+      ids.memories=(results[6].value.data||[]).filter(function(m){return m.created_by!==user.id;}).map(function(m){return String(m.id);}); badges.memories=ids.memories.length;
     }
     if (results[7].status === "fulfilled" && !results[7].value.error) {
-      badges.story = (results[7].value.data || []).filter(function (s) { return s.created_by !== user.id; }).length;
+      ids.story=(results[7].value.data||[]).filter(function(x){return x.created_by!==user.id;}).map(function(x){return String(x.id);}); badges.story=ids.story.length;
     }
     if (results[8].status === "fulfilled" && !results[8].value.error) {
-      badges.shared = (results[8].value.data || []).filter(function (n) { return n.updated_by !== user.id; }).length;
+      ids.shared=(results[8].value.data||[]).filter(function(n){return n.updated_by!==user.id;}).map(function(n){return String(n.id);}); badges.shared=ids.shared.length;
     }
     let fc = 0;
-    if (results[9].status === "fulfilled" && !results[9].value.error) fc += (results[9].value.data || []).length;
-    if (results[10].status === "fulfilled" && !results[10].value.error) fc += (results[10].value.data || []).length;
+    if (results[9].status === "fulfilled" && !results[9].value.error) (results[9].value.data||[]).forEach(function(r){ids.future.push("a"+r.id);});
+    if (results[10].status === "fulfilled" && !results[10].value.error) (results[10].value.data||[]).forEach(function(r){ids.future.push("d"+r.id);});
+    fc = ids.future.length;
     badges.future = fc;
 
+    // Filter out items already seen by entering their section; prune stale seen ids
+    const seen = loadSeen(); let seenChanged=false;
+    Object.keys(ids).forEach(function(sec){
+      const curSet={}; ids[sec].forEach(function(id){curSet[id]=1;});
+      const pruned=(seen[sec]||[]).filter(function(id){return curSet[id];});
+      if (pruned.length !== (seen[sec]||[]).length) seenChanged=true;
+      seen[sec]=pruned;
+      const seenSet={}; pruned.forEach(function(id){seenSet[id]=1;});
+      badges[sec]=ids[sec].filter(function(id){return !seenSet[id];}).length;
+    });
+    if (seenChanged) saveSeen(seen);
+    badgeIds = ids;
     return badges;
   }
 
@@ -289,7 +321,7 @@
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
       if (currentUser && document.getElementById("sectionsGrid")) applyBadges();
-    }, 5000);
+    }, 800);
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
@@ -319,6 +351,20 @@
       stop();
     }
   });
+
+  /* ===== Entering a section clears its badge immediately ===== */
+  document.addEventListener("click", function (e) {
+    const card = e.target && e.target.closest ? e.target.closest(".sec-card") : null;
+    if (!card) return;
+    const titleEl = card.querySelector(".sec-title");
+    const secId = titleEl ? sectionsMap[titleEl.textContent.trim()] : null;
+    if (secId) markSectionSeen(secId);
+  }, true);
+  function seenFromHash(){
+    const m = (window.location.hash || "").match(/^#\/section\/([^/]+)/);
+    if (m) markSectionSeen(decodeURIComponent(m[1]));
+  }
+  window.addEventListener("hashchange", seenFromHash);
 
   /* ===== Extra refresh triggers ===== */
   window.addEventListener("focus", scheduleRefresh);
