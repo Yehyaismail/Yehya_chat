@@ -5419,6 +5419,7 @@
     const l = pc.lesson || {};
     return {
       lessonRange: pc.exact ? lessonRange(pc.subject, pc.lesson) : null,
+      lessonKey: pc.exact && pc.subject && pc.lesson ? "lesson:" + pc.subject.id + ":" + (pc.lesson.id || pc.lesson.title) : null,
       key: "page:" + pc.book.folder + ":" + pc.pdfPage,
       subject: pc.subject ? pc.subject.name : pc.book.title,
       lesson: pc.exact ? (l.title || pc.book.title) : pc.book.title + " — صفحة " + pc.printed,
@@ -10447,16 +10448,11 @@
         <button type="button" class="btn-secondary" data-addr-form="f" style="padding:4px 12px">👧 يا بطلة</button>
         <span data-addr-note style="opacity:.8"></span></div>
       <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
-      ${ctx.lessonRange ? `<div style="margin:6px 0"><span class="st-badge">🎯 النطاق: أنت في صفحة ${ctx.page} — ودرس «${esc(ctx.lesson)}» كاملاً صفحاته ${ctx.lessonRange.start}–${ctx.lessonRange.end}</span></div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
         <button class="btn-secondary" data-ai-exercise style="flex:1;min-width:150px">✏️ اشرح حل التمارين</button>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button class="btn-secondary" data-ai-summary-page style="flex:1;min-width:140px">📌 لخّص هذه الصفحة فقط</button>
-        ${ctx.lessonRange ? `<button class="btn-primary" data-ai-summary-lesson style="flex:1;min-width:140px">📚 لخّص الدرس كاملاً (صفحات ${ctx.lessonRange.start}–${ctx.lessonRange.end})</button>
-        <button class="btn-secondary" data-ai-explain-lesson style="flex:1;min-width:140px">📖 اشرح الدرس كاملاً</button>` : ""}
-      </div>
+      <p style="margin:8px 0 0;font-size:13px;opacity:.85">📖 شرح الدرس كاملاً و📌 تلخيصه جاهزان في تبويبَي «شرح الدرس» و«تلخيص الدرس» أعلاه، وهنا تسأل عن هذه الصفحة تحديداً.</p>
       <div data-ai-out style="margin-top:10px">${saved.explain
         ? `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(saved.explain)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`
         : ""}</div>
@@ -10589,7 +10585,33 @@
     if (local) return local;
     throw lastErr || new Error("تعذّر الشرح الآن");
   }
+  // شرح/تلخيص الدرس كاملاً جاهزان في تبويبيهما: محفوظان على الجهاز بعد أول توليد،
+  // ومحفوظان مشتركاً في الخادم، فلا أزرار إضافية ولا انتظار في المرات التالية.
+  async function loadLessonReady(el) {
+    const kind = el.getAttribute("data-lesson-ready");
+    const ctx = aiPanelCtx[el.getAttribute("data-lesson-ctx")];
+    if (!ctx || !ctx.lessonKey) { el.innerHTML = ""; return; }
+    const store = aiStoreLoad();
+    const saved = (store[ctx.lessonKey] || {})[kind];
+    const show = function (text) {
+      el.innerHTML = `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(text)}</div>`;
+    };
+    if (saved) { show(saved); return; }
+    el.innerHTML = `<p style="margin:6px 0">⏳ يجهّز يحيى ${kind === "summary" ? "تلخيص" : "شرح"} الدرس كاملاً من صفحاته… أول مرة فقط، ثم يبقى جاهزاً محفوظاً.</p>`;
+    try {
+      const text = await aiCall(ctx, kind === "summary" ? "summary-lesson" : "explain-lesson", "");
+      const st = aiStoreLoad();
+      st[ctx.lessonKey] = Object.assign({}, st[ctx.lessonKey] || {}, { [kind]: text });
+      aiStoreSave(st);
+      if (el.isConnected) show(text);
+    } catch (e) {
+      if (el.isConnected) el.innerHTML = `<p style="margin:6px 0">تعذّر تجهيزه الآن، والمحتوى المكتوب أسفله جاهز، وسيُجهَّز تلقائياً عند عودتك لهذا التبويب.</p>`;
+    }
+  }
   function bindAiPanels() {
+    rootEl.querySelectorAll("[data-lesson-ready]").forEach(function (el) {
+      if (!el.getAttribute("data-ready-bound")) { el.setAttribute("data-ready-bound", "1"); loadLessonReady(el); }
+    });
     rootEl.querySelectorAll("[data-ai-panel]").forEach(function (panel) {
       if (panel.getAttribute("data-ai-bound")) return;
       panel.setAttribute("data-ai-bound", "1");
@@ -10710,22 +10732,6 @@
           errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
         } finally { unbusy(btn); }
       };
-      [["[data-ai-summary-page]", "summary-page", "لخّص هذه الصفحة فقط"],
-       ["[data-ai-summary-lesson]", "summary-lesson", "لخّص الدرس كاملاً"],
-       ["[data-ai-explain-lesson]", "explain-lesson", "اشرح الدرس كاملاً"]].forEach(function (cfg) {
-        const b = panel.querySelector(cfg[0]); if (!b) return;
-        b.onclick = async function () {
-          busy(b, "⏳ يحيى يجهّز…"); errBox.innerHTML = "";
-          try {
-            const answer = await aiCall(ctx, cfg[1], cfg[2]);
-            pushChat(cfg[2], answer);
-            chatBox.innerHTML += bubble("assistant", answer);
-            sheetToBottom();
-          } catch (e) {
-            errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
-          } finally { unbusy(b); }
-        };
-      });
       panel.querySelector("[data-ai-ask]").onclick = async function () {
         const qEl = panel.querySelector("[data-ai-q]");
         const q = qEl.value.trim();
@@ -11250,8 +11256,9 @@
         <button class="btn-secondary" id="stLessonNewQ">🤖 أسئلة جديدة</button></div>
         <p id="stNewQMsg" style="margin:8px 0 0;font-size:12px"></p></div>` + aiPanelHtml(pageAiCtx(pc));
     } else if (tab === "explain") {
-      const pageExplainHead = `<div class="st-panel"><span class="st-badge">📖 شرح صفحة ${pc.printed} تحديداً — ${esc(l.title)}</span>
-        <p style="margin:6px 0 0">اضغط «اسأل يحيى عن هذه الصفحة» أسفله لشرح ما في صفحة ${pc.printed} نفسها بعناوينها وأمثلتها، لا الدرس عموماً.</p></div>`;
+      const _ectx = pageAiCtx(pc); const _eid = "ai" + (++aiPanelSeq); aiPanelCtx[_eid] = _ectx;
+      const pageExplainHead = `<div class="st-panel"><span class="st-badge">📖 شرح الدرس كاملاً — ${esc(l.title)}${_ectx.lessonRange ? " (صفحات " + _ectx.lessonRange.start + "–" + _ectx.lessonRange.end + ")" : ""}</span>
+        <div data-lesson-ready="explain" data-lesson-ctx="${_eid}" style="margin-top:8px"></div></div>`;
       if (l.body) {
         const heads = ["أولاً: مقدمة وتعريف", "ثانياً: عناصر الدرس", "ثالثاً: تابع عناصر الدرس", "رابعاً: أمثلة وتطبيقات", "خامساً: تابع الأمثلة والتطبيقات", "سادساً: ملاحظات مهمة"];
         content = pageExplainHead + `<div class="st-panel"><span class="st-badge">📚 الشرح المكتوب للدرس • ${esc(subject.name)} • ${esc(l.unit || "")} • درس ${idx + 1} من ${subject.lessons.length}</span>
@@ -11262,7 +11269,7 @@
         </div>` + aiPanelHtml(pageAiCtx(pc));
       } else {
         content = pageExplainHead + `<div class="st-panel"><span class="st-badge">${esc(subject.name)} • ${esc(l.unit || "")} • صفحة ${pc.printed} في الكتاب</span>
-          <p style="margin-top:8px">شرح هذه الصفحة جاهز الآن بالذكاء الاصطناعي من صورة صفحتها نفسها 🤖 اضغط زر الشرح أسفله، واسأل عن أي نقطة، واطلب حل تمارينه خطوة بخطوة.</p></div>`
+          <p style="margin-top:8px">ولسؤال عن صفحة ${pc.printed} تحديداً استخدم «اسأل يحيى عن هذه الصفحة» أسفله 🤖</p></div>`
           + aiPanelHtml(pageAiCtx(pc));
       }
     } else if (tab === "questions") {
@@ -11302,11 +11309,14 @@
         + aiPanelHtml(pageAiCtx(pc));
     } else {
       const sum = lessonSummary(l);
-      content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص الدرس المكتوب:  ${esc(l.title)}</span>
+      const _sctx = pageAiCtx(pc); const _sid = "ai" + (++aiPanelSeq); aiPanelCtx[_sid] = _sctx;
+      const readySum = `<div class="st-panel"><span class="st-badge">📌 تلخيص الدرس كاملاً — ${esc(l.title)}${_sctx.lessonRange ? " (صفحات " + _sctx.lessonRange.start + "–" + _sctx.lessonRange.end + ")" : ""}</span>
+        <div data-lesson-ready="summary" data-lesson-ctx="${_sid}" style="margin-top:8px"></div></div>`;
+      content = readySum + (sum.length ? `<div class="st-panel"><span class="st-badge">📌 نقاط الدرس المكتوبة:  ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
         </div>` + aiPanelHtml(pageAiCtx(pc))
-        : `<div class="st-panel"><p style="margin:0">تلخيص هذا الدرس عند يحيى: اضغط الشرح أسفله وستجد خلاصته، أو اسأله «لخّص لي الدرس في نقاط» 🤖</p></div>` + aiPanelHtml(pageAiCtx(pc));
+        : aiPanelHtml(pageAiCtx(pc)));
     }
     stNavSave({ screen: "lesson", subjectId: subject.id, lessonId: l.id, unit: l.unit || null, tab: tab, page: pageIdx, bookKey: null });
     saveResume(subject.id, { lessonId: l.id, lessonTitle: l.title, unit: l.unit || null, tab: tab, page: pageIdx });

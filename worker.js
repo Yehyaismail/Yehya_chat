@@ -873,6 +873,16 @@ export default {
           : "اشرح لي هذا الدرس شرحاً مفيداً مبسطاً كاملاً: فكرته، عناصره الأساسية بترتيب الكتاب، التعريفات والقوانين، مثال محلول، خلاصة، وسؤال قصير للتأكد من فهمي.");
       }
       if (contextText && !notUnderstood) prompt += "\n\nنص/سياق إضافي من الدرس:\n" + contextText;
+      // شرح/تلخيص الدرس كاملاً محفوظان مشتركاً بعد أول توليد: جاهزان فوراً لكل طالب
+      let lessonCacheReq = null;
+      if ((mode === "summary-lesson" || mode === "explain-lesson") && lessonText && typeof caches !== "undefined") {
+        const rawKey = [mode, subject, lesson, lessonPages, body.addressForm === "f" ? "f" : "m"].join("|");
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawKey));
+        const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+        lessonCacheReq = new Request("https://chatpro-lesson-cache.invalid/" + hex);
+        try { const hit = await caches.default.match(lessonCacheReq);
+          if (hit) return json({ answer: await hit.text(), lessonCached: true }); } catch (_) {}
+      }
       try {
         const o = notUnderstood ? { maxTokens: 400, cheap: true } : (mode === "ask" ? { maxTokens: 600, cheap: true } : {});
         const needsPageRead = needsPageReadEarly;
@@ -891,6 +901,9 @@ export default {
         } else {
           answer = await runText(env, prompt, TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o);
         }
+        if (lessonCacheReq && answer) { try { await caches.default.put(lessonCacheReq,
+          new Response(answer, { headers: { "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "public, max-age=31536000, immutable" } })); } catch (_) {} }
         return json({ answer, pageText: LAST_PAGE_TEXT || undefined, ocrCached: LAST_OCR_CACHED || undefined });
       } catch (e) {
         return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
