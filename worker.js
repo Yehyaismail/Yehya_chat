@@ -357,6 +357,45 @@ export default {
         return json({ error: "media_unreachable" }, 502);
       }
     }
+    if (url.pathname === "/api/convertpage") {
+      // تحويل صفحة كتاب من صورتها إلى كتل نصية منظمة (HTML) عبر Gemini
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
+      if (!env.GEMINI_API_KEY) return json({ error: "Gemini غير مفعّل" }, 503);
+      let body;
+      try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
+      const f = String(body.folder || "");
+      const pg = parseInt(body.page || "0", 10);
+      const folders = ["quran","arabic","english","biology","chemistry","math","physics",
+        "biology-activities","chemistry-activities","physics-activities","math-exercises",
+        "hadith","sira","iman","adab","english-workbook"];
+      if (!folders.includes(f) || !(pg >= 1 && pg <= 400)) return json({ error: "bad_page" }, 400);
+      const imgUrl = "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + f +
+        "/p" + String(pg).padStart(3, "0") + ".jpg";
+      let image;
+      try { image = await fetchAsDataUrl(imgUrl); }
+      catch (e) { return json({ error: "تعذّر جلب صورة الصفحة" }, 502); }
+      const prompt = "حوّل صفحة الكتاب المدرسية في الصورة إلى كتل منظمة بصيغة JSON فقط، بنفس ترتيب الصفحة ومحتواها حرفياً دون شرح أو إضافة أو حذف. " +
+        "الصيغة: {\"blocks\":[{\"t\":\"...\",\"x\":\"...\"}]} وأنواع الكتل: " +
+        "h1 عنوان رئيسي/وحدة، h2 عنوان درس أو قسم، h3 عنوان فرعي، p فقرة، li بند قائمة أو خطوة مرقمة (احتفظ برقمه)، " +
+        "eq معادلة أو قانون في سطر مستقل (اكتبه بصيغة رياضية واضحة)، note ملحوظة/تنبيه/تعريف داخل إطار، " +
+        "ex مثال أو تدريب أو نشاط أو سؤال بعنوانه، fig شكل أو رسم أو صورة مدمجة (x = عنوان الشكل كما في الكتاب ووصف قصير لما فيه)، " +
+        "table جدول وفيه rows مصفوفة صفوف وكل صف مصفوفة خلايا نصية، blank سطر فراغ للإجابة يكتب فيه الطالب (x = نص ما قبله إن وجد). " +
+        "انسخ النص العربي والإنجليزي والأرقام والرموز كما هي تماماً، وحافظ على ترتيب القراءة من الأعلى إلى الأسفل. " +
+        "لا تذكر رقم الصفحة المطبوع ولا ترويسة الكتاب. إن كانت الصفحة غلافاً فاكتب عنوان الكتاب فقط h1. JSON فقط دون أي نص حوله.";
+      try {
+        const out = await runGemini(env, prompt, "أنت محوّل صفحات كتب مدرسية إلى JSON منظم بدقة حرفية.", [], { json: true, maxTokens: 6000 }, image);
+        let data;
+        try { data = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim()); }
+        catch (_) { return json({ error: "صيغة التحويل غير صالحة", detail: out.slice(0, 200) }, 502); }
+        const blocks = (Array.isArray(data.blocks) ? data.blocks : []).filter(b => b && b.t).slice(0, 200);
+        if (!blocks.length) return json({ error: "لم تُقرأ الصفحة" }, 502);
+        return json({ folder: f, page: pg, blocks });
+      } catch (e) {
+        return json({ error: "تعذّر التحويل الآن", detail: (String(e && e.message || e).slice(0, 160) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
+      }
+    }
     if (url.pathname === "/api/homework") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";

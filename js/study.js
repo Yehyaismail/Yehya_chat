@@ -5403,6 +5403,42 @@
         <div class="st-hint">👆 اسحب ${esc(f[0])} لتدويره • عجلة الفأرة أو نقرتان للتكبير</div></div>`;
     }).join("") + `</div>`;
   }
+  // صفحات محوّلة إلى نص HTML منسّق كالكتاب (كتاباً كتاباً)؛ صورة الأصل تبقى بزر تبديل
+  const HTML_BOOKS = { "physics-activities": 1 };
+  const htmlBookCache = {};
+  function loadHtmlBook(folder, cb) {
+    if (htmlBookCache[folder]) return cb(htmlBookCache[folder]);
+    fetch("js/bookhtml/" + folder + ".json?v=1").then(function (r) {
+      if (!r.ok) throw new Error("nf"); return r.json();
+    }).then(function (d) { htmlBookCache[folder] = d; cb(d); })
+      .catch(function () { cb(null); });
+  }
+  function htmlBlocksHtml(blocks) {
+    return blocks.map(function (b) {
+      const x = esc(b.x || "");
+      switch (b.t) {
+        case "h1": return `<h2 class="st-hp-h1">${x}</h2>`;
+        case "h2": return `<h3 class="st-hp-h2">${x}</h3>`;
+        case "h3": return `<h4 class="st-hp-h3">${x}</h4>`;
+        case "li": return `<p class="st-hp-li">${x}</p>`;
+        case "eq": return `<p class="st-hp-eq" dir="ltr">${x}</p>`;
+        case "note": return `<div class="st-hp-note">${x}</div>`;
+        case "ex": return `<div class="st-hp-ex">${x}</div>`;
+        case "fig": return `<button type="button" class="st-hp-fig" title="اضغط لعرض الشكل ثلاثي الأبعاد">🧊 ${x}<span>👆 اضغط لعرضه ثلاثي الأبعاد</span></button>`;
+        case "blank": return `<p class="st-hp-blank">${x} <span class="st-hp-line"></span></p>`;
+        case "table": {
+          const rows = Array.isArray(b.rows) ? b.rows : [];
+          if (!rows.length) return x ? `<p>${x}</p>` : "";
+          return `<div class="st-hp-twrap"><table class="st-hp-table">` + rows.map(function (r, ri) {
+            return "<tr>" + (Array.isArray(r) ? r : [r]).map(function (c) {
+              return (ri === 0 ? "<th>" : "<td>") + esc(c == null ? "" : c) + (ri === 0 ? "</th>" : "</td>");
+            }).join("") + "</tr>";
+          }).join("") + `</table></div>`;
+        }
+        default: return x ? `<p>${x}</p>` : "";
+      }
+    }).join("");
+  }
   function bookReaderHtml(book, cur, headHtml, modelKind, aiCtx) {
     const printed = cur - (book.offset || 0);
     const label = printed > 0 ? "صفحة الكتاب " + printed : "غلاف الكتاب ومقدمته";
@@ -5426,6 +5462,7 @@
         <span class="st-badge">${cur} / ${book.pages}</span>
         <button class="next" id="stNextPage" ${cur >= book.pages ? "disabled" : ""}>التالية ⬅️</button>
         <button id="stZoomPage" title="تكبير الصفحة">🔍</button>
+        ${HTML_BOOKS[book.folder] ? `<button id="stToggleOrig" title="التبديل بين النص المنسق وصورة الصفحة الأصلية">📄 النص المنسق</button>` : ""}
         <input id="stGoPage" type="number" min="1" max="${book.pages}" placeholder="صفحة">
         <button id="stGoPageBtn">اذهب</button>
       </div>
@@ -5434,6 +5471,44 @@
   }
   function bindBookReader(book, cur, goFn, modelKind) {
     bindAiPanels();
+    // وضع النص المنسق HTML إن حُوّلت صفحة هذا الكتاب، مع زر صورة الأصل
+    (function bindHtmlPage() {
+      const btn = rootEl.querySelector("#stToggleOrig");
+      const wrap = rootEl.querySelector("#stPageWrap");
+      if (!btn || !wrap) return;
+      let blocks = null, mode = "img";
+      function show(next) {
+        mode = next;
+        try { localStorage.setItem("stPageMode", next); } catch (e) {}
+        if (next === "html" && blocks) {
+          wrap.innerHTML = `<div class="st-htmlpage" id="stHtmlPage">${htmlBlocksHtml(blocks)}</div>`;
+          btn.textContent = "📷 صورة الأصل";
+          wrap.querySelectorAll(".st-hp-fig").forEach(function (fb) {
+            fb.onclick = function () {
+              const box = rootEl.querySelector(".st-figboxes");
+              if (box) { box.scrollIntoView({ behavior: "smooth", block: "center" }); }
+              else { fb.querySelector("span").textContent = "هذا الشكل رسم توضيحي في الكتاب، انظر صورته في صورة الأصل 📷"; }
+            };
+          });
+        } else {
+          wrap.innerHTML = `<img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" data-fallback="${bookPageCloudinaryUrl(book, cur)}" alt="${esc(book.title)}">`;
+          btn.textContent = "📄 النص المنسق";
+          const im = wrap.querySelector("#stPageImg");
+          if (im) im.onerror = function () {
+            if (!im.dataset.r && im.dataset.fallback) { im.dataset.r = "1"; im.src = im.dataset.fallback; }
+          };
+        }
+      }
+      btn.onclick = function () { show(mode === "html" ? "img" : "html"); };
+      loadHtmlBook(book.folder, function (d) {
+        const pg = d && d.pages && (d.pages[cur] || d.pages[String(cur)]);
+        if (!pg || !pg.length) { btn.style.display = "none"; return; }
+        blocks = pg;
+        let pref = "html";
+        try { pref = localStorage.getItem("stPageMode") || "html"; } catch (e) {}
+        if (pref === "html") show("html");
+      });
+    })();
     const pageImg = rootEl.querySelector("#stPageImg");
     if (pageImg) pageImg.onerror = function () {
       if (!pageImg.dataset.r && pageImg.dataset.fallback) {
@@ -5467,9 +5542,8 @@
     // لا يتعارض مع التمرير العمودي ولا التكبير بالقرص ولا تدوير الأشكال تحت الصفحة.
     (function bindSwipe() {
       const wrap = rootEl.querySelector("#stPageWrap");
-      const img = rootEl.querySelector("#stPageImg");
-      if (!wrap || !img) return;
-      img.draggable = false;
+      if (!wrap) return;
+      const img = wrap; // السحب على حاوية الصفحة: يعمل للصورة وللنص المنسق معاً
       // دخول الصفحة الجديدة منزلقة من جهة التقليب
       if (window.__stFlipDir) {
         const dir = window.__stFlipDir; window.__stFlipDir = 0;
@@ -7382,6 +7456,22 @@
       .st-pageimg-wrap.swiping{overflow:hidden}
       .st-pageimg-wrap.swiping .st-pageimg{box-shadow:-18px 0 32px rgba(0,0,0,.18)}
       .st-pageimg-wrap.zoomed .st-pageimg{width:200%;max-width:none}
+      .st-htmlpage{background:#fff;color:#1d1d2b;padding:20px 18px;text-align:right;line-height:2;font-size:15px;touch-action:pan-y pinch-zoom;will-change:transform}
+      .st-htmlpage p{margin:0 0 10px;font-size:15px;line-height:2.05;color:#1d1d2b}
+      .st-hp-h1{text-align:center;color:var(--color-brand-primary);font-size:20px;margin:4px 0 14px;line-height:1.7}
+      .st-hp-h2{color:var(--color-brand-primary);font-size:17px;margin:16px 0 8px;border-bottom:2px solid rgba(124,58,237,.25);padding-bottom:4px;line-height:1.7}
+      .st-hp-h3{font-size:15.5px;margin:13px 0 6px;color:#33334d}
+      .st-hp-li{padding-right:14px;position:relative}
+      .st-hp-eq{text-align:center;font-weight:800;font-size:16px;background:rgba(124,58,237,.07);border-radius:10px;padding:8px 10px}
+      .st-hp-note{background:#fff7e0;border:1.5px solid #e8c766;border-radius:12px;padding:10px 13px;margin:0 0 12px;line-height:1.95}
+      .st-hp-ex{background:rgba(124,58,237,.06);border-right:4px solid var(--color-brand-primary);border-radius:10px;padding:10px 13px;margin:0 0 12px;line-height:1.95;font-weight:600}
+      .st-hp-fig{display:block;width:100%;text-align:center;background:rgba(124,58,237,.05);border:1.5px dashed var(--color-brand-primary);border-radius:14px;padding:16px 12px;margin:0 0 12px;font-family:inherit;font-size:14.5px;font-weight:700;color:var(--color-brand-primary);cursor:pointer;line-height:1.8}
+      .st-hp-fig span{display:block;font-size:12px;font-weight:600;opacity:.8}
+      .st-hp-line{display:inline-block;min-width:130px;border-bottom:2px dotted #999;height:1em;vertical-align:bottom}
+      .st-hp-twrap{overflow-x:auto;margin:0 0 12px}
+      .st-hp-table{width:100%;border-collapse:collapse;font-size:13.5px}
+      .st-hp-table th,.st-hp-table td{border:1px solid #c9c9dc;padding:7px 9px;text-align:center;line-height:1.7}
+      .st-hp-table th{background:rgba(124,58,237,.12);font-weight:800}
       .st-figboxes{display:flex;flex-direction:column;gap:12px;margin-top:12px}
       .st-figbox{background:var(--color-surface);border:1.5px solid var(--color-brand-primary);border-radius:16px;padding:12px;box-shadow:var(--shadow-sm)}
       .st-figbox-h{margin:0 0 8px;font-size:15px;color:var(--color-brand-primary);text-align:center}
