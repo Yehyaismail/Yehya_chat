@@ -75,10 +75,10 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (opts.json) body.generationConfig.responseMimeType = "application/json";
   let lastErr;
-  for (const model of ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]) {
+  for (const model of (opts.models || ["gemini-3.8-flash", "gemini-3.5-flash-lite"])) {
     try {
       const ctl = new AbortController();
-      const timer = setTimeout(function () { ctl.abort(); }, 45000);
+      const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 45000);
       let r;
       try {
         r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
@@ -385,7 +385,7 @@ export default {
         "انسخ النص العربي والإنجليزي والأرقام والرموز كما هي تماماً، وحافظ على ترتيب القراءة من الأعلى إلى الأسفل. " +
         "لا تذكر رقم الصفحة المطبوع ولا ترويسة الكتاب. إن كانت الصفحة غلافاً فاكتب عنوان الكتاب فقط h1. JSON فقط دون أي نص حوله.";
       try {
-        const out = await runGemini(env, prompt, "أنت محوّل صفحات كتب مدرسية إلى JSON منظم بدقة حرفية.", [], { json: true, maxTokens: 6000 }, image);
+        const out = await runGemini(env, prompt, "أنت محوّل صفحات كتب مدرسية إلى JSON منظم بدقة حرفية.", [], { json: true, maxTokens: 6000, models: ["gemini-3.5-flash-lite", "gemini-3.8-flash"], timeoutMs: 30000 }, image);
         let data;
         try { data = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim()); }
         catch (_) { return json({ error: "صيغة التحويل غير صالحة", detail: out.slice(0, 200) }, 502); }
