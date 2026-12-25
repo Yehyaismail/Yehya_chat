@@ -755,24 +755,24 @@
   }
 
   function celebrateReaction(emoji) {
-    if (!emoji) return;
+    if (emoji !== "❤️" && emoji !== "😂") return;
     const old = document.querySelector(".chat-react-rain");
     if (old) old.remove();
     const box = document.createElement("div");
     box.className = "chat-react-rain";
     box.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 14; i++) {
       const p = document.createElement("i");
       p.textContent = emoji;
       p.style.left = (Math.random() * 96) + "%";
-      p.style.fontSize = (20 + Math.random() * 22) + "px";
-      p.style.animationDelay = (Math.random() * 0.55) + "s";
-      p.style.animationDuration = (2.3 + Math.random() * 0.9) + "s";
-      p.style.setProperty("--sway", ((Math.random() * 70) - 35) + "px");
+      p.style.fontSize = (14 + Math.random() * 12) + "px";
+      p.style.animationDelay = (Math.random() * 0.35) + "s";
+      p.style.animationDuration = (1.6 + Math.random() * 0.6) + "s";
+      p.style.setProperty("--sway", ((Math.random() * 40) - 20) + "px");
       box.appendChild(p);
     }
     document.body.appendChild(box);
-    setTimeout(function () { box.remove(); }, 3800);
+    setTimeout(function () { box.remove(); }, 2600);
   }
 
   async function toggleReaction(msg, emoji) {
