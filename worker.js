@@ -80,7 +80,7 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (opts.json) body.generationConfig.responseMimeType = "application/json";
   let lastErr;
-  for (const model of (opts.models || ["gemini-3.8-flash", "gemini-3.5-flash-lite"])) {
+  for (const model of (opts.models || ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite"])) {
     try {
       const ctl = new AbortController();
       const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 45000);

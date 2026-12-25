@@ -5414,7 +5414,7 @@
       unit: pc.unit || "",
       page: pc.printed,
       imageUrl: bookPageCloudinaryUrl(pc.book, pc.pdfPage),
-      contextText: (l.body || []).join("\n").slice(0, 2500),
+      contextText: ((l.body || []).join("\n") + (l.example ? "\nمثال: " + l.example.q + "\n" + (l.example.steps||[]).join("\n") + "\nالإجابة: " + l.example.answer : "")).slice(0, 3500),
       exerciseText: l.example ? l.example.q : ""
     };
   }
@@ -9218,6 +9218,31 @@
       </div>
     </div>`;
   }
+  function localAiFallback(ctx, mode, question) {
+    const text = String(ctx.contextText || "").trim();
+    const head = "⏳ حصة الذكاء المجانية منتهية اليوم وتتجدد 3:00 فجراً بتوقيت الرياض، وهذا بديل من محتوى درسك المحفوظ حتى تعود:\n\n";
+    if (mode === "explain" || mode === "exercise") {
+      if (text) return head + "📖 " + (ctx.subject||"") + " • " + (ctx.lesson||"") + (ctx.page ? " • صفحة " + ctx.page : "") + "\n" + text;
+      return head + "افتح صفحة الكتاب أمامك واقرأ عناوينها، وجرّب تبويبَي «تمارين الدرس» و«أسئلة الدرس» ففيهما حلول وأسئلة هذا الدرس بتصحيح فوري، واسألني بعد تجدد الحصة فأشرح الصفحة نفسها.";
+    }
+    if (mode === "ask") {
+      const q = String(question || "");
+      if (/لخّص|لخص|تلخيص|خلاصة/.test(q) && text) {
+        const sents = text.split(/(?<=[.。؟!])\s+/).filter(function(x){return x.trim().length>20;}).slice(0,6);
+        return head + "📌 تلخيص " + (ctx.lesson||"الدرس") + ":\n• " + sents.join("\n• ");
+      }
+      if (text) {
+        const words = q.replace(/[^\u0600-\u06FFa-zA-Z0-9 ]/g," ").split(/\s+/).filter(function(x){return x.length>3;});
+        const sents = text.split(/(?<=[.。؟!])\s+/).filter(function(x){return x.trim().length>15;});
+        const scored = sents.map(function(sent){ let sc=0; words.forEach(function(w){ if(sent.indexOf(w)>=0) sc++; }); return {sent:sent,sc:sc}; })
+          .filter(function(x){return x.sc>0;}).sort(function(a,b){return b.sc-a.sc;}).slice(0,3);
+        if (scored.length) return head + scored.map(function(x){return x.sent.trim();}).join("\n");
+        return head + sents.slice(0,3).join("\n");
+      }
+      return head + "سؤالك محفوظ في سياق " + (ctx.subject||"") + " • " + (ctx.lesson||"") + "، وجرّب الآن أسئلة الدرس وتمارينه بتصحيح فوري، وبعد تجدد الحصة أجيبك عن سؤالك نفسه من صفحة الكتاب.";
+    }
+    return "";
+  }
   async function aiCall(ctx, mode, question, history) {
     // سؤال متابعة عادي لا يحتاج صورة الصفحة: إرسالها كان يبطئ الرد ويستهلك حصة الذكاء
     const wantsPage = mode !== "ask" || /الصفحة|الشكل|الجدول|في الصورة|المثال في الكتاب/.test(question || "");
@@ -9244,6 +9269,9 @@
       } catch (e) { lastErr = e; }
       if (attempt === 0) await new Promise(function (r) { setTimeout(r, 1200); });
     }
+    // بديل محلي عند نفاد الحصة: لا مادة تتعطل، الشرح والتلخيص والإجابة من محتوى الدرس المحفوظ
+    const local = localAiFallback(ctx, mode, question);
+    if (local) return local;
     throw lastErr || new Error("تعذّر الشرح الآن");
   }
   function bindAiPanels() {
@@ -9742,7 +9770,11 @@
   const _summaryCache = {};
   function lessonSummary(l) {
     if (l.id && _summaryCache[l.id]) return _summaryCache[l.id];
-    if (!l.body) return [];
+    if (!l.body) {
+      const out2 = [];
+      if (l.example) { out2.push("مثال الدرس: " + l.example.q); (l.example.steps||[]).forEach(function(t){ out2.push(t); }); out2.push("الإجابة: " + l.example.answer); }
+      return out2.slice(0,7);
+    }
     const out = [];
     l.body.forEach(function (para) {
       const first = String(para).split(/(?<=[.。؟!])\s+/)[0];
