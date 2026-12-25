@@ -43,6 +43,9 @@
   let currentUser = null;
   let pollTimer = null;
   let refreshTimer = null;
+  let sectionsLoaded = false;
+  let refreshInFlight = false;
+  let refreshQueued = false;
   let channels = [];
 
   const INFO_SECTIONS = ["calendar", "special_dates", "future", "memories", "story", "shared"];
@@ -82,6 +85,7 @@
         map[strings[s.title_key] || s.id] = s.id;
       });
       sectionsMap = map;
+      sectionsLoaded = true;
     } catch (_) {}
   }
 
@@ -100,7 +104,8 @@
       sb.from("daily_messages")
         .select("id, recipient_id, author_id, scheduled_for, created_at, daily_message_reads(user_id)")
         .order("scheduled_for", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(50),
       sb.from("time_capsules").select("id").eq("recipient_id", user.id).eq("is_opened", false).lte("unlock_at", nowIso),
       sb.from("surprises").select("id").eq("recipient_id", user.id).eq("is_opened", false).lte("reveal_at", nowIso),
       sb.rpc("get_my_conversations"),
@@ -209,11 +214,19 @@
   /* ===== Refresh flow ===== */
   async function refreshBadges() {
     if (!currentUser) return;
-    await loadSectionsMap();
-    const badges = await computeBadges(currentUser);
-    badgeCounts = badges;
-    applyBadges();
-    maybeToastSummary(badges);
+    if (document.visibilityState === "hidden") { refreshQueued = true; return; }
+    if (refreshInFlight) { refreshQueued = true; return; }
+    refreshInFlight = true;
+    try {
+      if (!sectionsLoaded) await loadSectionsMap();
+      const badges = await computeBadges(currentUser);
+      badgeCounts = badges;
+      applyBadges();
+      maybeToastSummary(badges);
+    } finally {
+      refreshInFlight = false;
+      if (refreshQueued) { refreshQueued = false; scheduleRefresh(); }
+    }
   }
 
   function maybeToastSummary(badges) {
@@ -244,7 +257,7 @@
 
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshBadges, 500);
+    refreshTimer = setTimeout(refreshBadges, 1200);
   }
 
   /* ===== Realtime ===== */
@@ -275,16 +288,16 @@
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
-      if (currentUser) applyBadges();
-    }, 1500);
+      if (currentUser && document.getElementById("sectionsGrid")) applyBadges();
+    }, 5000);
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
   async function startForUser(user) {
+    if (currentUser && currentUser.id === user.id && channels.length) return;
     currentUser = user;
-    await loadSectionsMap();
     await refreshBadges();
     setupRealtime();
     startPolling();

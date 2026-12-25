@@ -51,7 +51,10 @@
   }
   window.NotifyPro = { ping: ping };
 
+  let initDoneFor = null;
   async function initRoleAndEntry(userId) {
+    if (initDoneFor === userId) return;
+    initDoneFor = userId;
     try {
       const { data } = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
       myRole = data ? data.role : null;
@@ -66,6 +69,8 @@
 
   // ===== إشعار داخلي داخل الموقع عند وصول رسالة (للمدير والمستخدمين) =====
   let meId = null, msgChannel = null;
+  const memberCache = {};   // convId -> وقت التأكد من العضوية
+  const senderCache = {};   // senderId -> {name, blocked}
   const mutedConvs = function () {
     try { return JSON.parse(localStorage.getItem("chatpro_muted_convs") || "[]"); } catch (_) { return []; }
   };
@@ -110,22 +115,40 @@
       if (!row || !meId || row.sender_id === meId) return;               // رسائلي أنا
       if (window.__chatOpenConvId && window.__chatOpenConvId === row.conversation_id) return; // المحادثة المفتوحة
       if (mutedConvs().includes(row.conversation_id)) return;            // مكتومة
-      // تأكد أني عضو في المحادثة وأن المرسل غير محظور/محذوف
-      const mem = await sb.from("conversation_members").select("conversation_id")
-        .eq("conversation_id", row.conversation_id).eq("user_id", meId).maybeSingle();
-      if (mem.error || !mem.data) return;
+      // تأكد أني عضو في المحادثة وأن المرسل غير محظور/محذوف (بالتوازي ومع تخزين مؤقت)
+      const memberKnown = memberCache[row.conversation_id] && (Date.now() - memberCache[row.conversation_id] < 300000);
+      const senderKnown = senderCache[row.sender_id];
+      const jobs = [];
+      if (!memberKnown) jobs.push(sb.from("conversation_members").select("conversation_id")
+        .eq("conversation_id", row.conversation_id).eq("user_id", meId).maybeSingle());
+      if (!senderKnown) jobs.push(sb.from("profiles").select("display_name,is_banned,is_deleted")
+        .eq("id", row.sender_id).maybeSingle());
+      const res = await Promise.all(jobs);
+      let idx = 0;
+      if (!memberKnown) {
+        const mem = res[idx++];
+        if (mem.error || !mem.data) return;
+        memberCache[row.conversation_id] = Date.now();
+      }
       let senderName = "مستخدم";
-      const prof = await sb.from("profiles").select("display_name,is_banned,is_deleted")
-        .eq("id", row.sender_id).maybeSingle();
-      if (prof.data) {
-        if (prof.data.is_banned || prof.data.is_deleted) return;
-        senderName = prof.data.display_name || senderName;
+      if (senderKnown) {
+        if (senderKnown.blocked) return;
+        senderName = senderKnown.name;
+      } else {
+        const prof = res[idx];
+        if (prof && prof.data) {
+          const blocked = !!(prof.data.is_banned || prof.data.is_deleted);
+          senderCache[row.sender_id] = { name: prof.data.display_name || senderName, blocked: blocked };
+          if (blocked) return;
+          senderName = senderCache[row.sender_id].name;
+        }
       }
       const preview = row.body ? String(row.body).slice(0, 90) : "📎 مرفق";
       showToast("💬 رسالة جديدة من " + senderName, preview, row.conversation_id);
     } catch (_) {}
   }
   function startInternalNotifications(userId) {
+    if (meId === userId && msgChannel) return;
     meId = userId;
     if (msgChannel) { try { sb.removeChannel(msgChannel); } catch (_) {} }
     msgChannel = sb.channel("inapp_msg_notify_" + userId);
