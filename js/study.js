@@ -5411,20 +5411,131 @@
   const htmlBookCache = {};
   function loadHtmlBook(folder, cb) {
     if (htmlBookCache[folder]) return cb(htmlBookCache[folder]);
-    fetch("js/bookhtml/" + folder + ".json?v=2").then(function (r) {
+    fetch("js/bookhtml/" + folder + ".json?v=3").then(function (r) {
       if (!r.ok) throw new Error("nf"); return r.json();
     }).then(function (d) { htmlBookCache[folder] = d; cb(d); })
       .catch(function () { cb(null); });
   }
+
+  // عرض المعادلات: يحوّل LaTeX الخام (\frac \sqrt ^ _ \pi ...) إلى رموز مرسومة
+  // (كسور مكدّسة، جذر بخط علوي، أسس وأدلة) دون أي مكتبة خارجية، ويعزل اتجاه
+  // المعادلة حتى لا ينعكس ترتيب المتغيرات العربية والأرقام.
+  const MATH_SYMBOLS = {
+    times: "×", div: "÷", cdot: "·", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠",
+    leq: "≤", le: "≤", geq: "≥", ge: "≥", therefore: "∴", because: "∵", infty: "∞",
+    pi: "π", omega: "ω", Omega: "Ω", mu: "μ", Delta: "Δ", delta: "δ", theta: "θ",
+    Theta: "Θ", alpha: "α", beta: "β", gamma: "γ", Gamma: "Γ", lambda: "λ", Lambda: "Λ",
+    phi: "φ", Phi: "Φ", tau: "τ", rho: "ρ", sigma: "σ", Sigma: "Σ", epsilon: "ε",
+    varepsilon: "ε", eta: "η", nu: "ν", xi: "ξ", zeta: "ζ", kappa: "κ", psi: "ψ",
+    sum: "Σ", prod: "Π", int: "∫", partial: "∂", nabla: "∇", degree: "°", circ: "°",
+    rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", leftrightarrow: "↔",
+    to: "→", gets: "←", propto: "∝", sim: "∼", cong: "≅", equiv: "≡", perp: "⊥",
+    parallel: "∥", angle: "∠", triangle: "△", in: "∈", notin: "∉", subset: "⊂",
+    cup: "∪", cap: "∩", emptyset: "∅", forall: "∀", exists: "∃", prime: "′",
+    sin: "جا", cos: "جتا", tan: "ظا", cot: "ظتا", log: "لو", ln: "لو<sub>هـ</sub>", lim: "نهـا"
+  };
+  function mathArg(s, i) {
+    // يقرأ وسيطاً واحداً: {..} بتوازن الأقواس، أو أمراً، أو حرفاً واحداً
+    while (i < s.length && s[i] === " ") i++;
+    if (i >= s.length) return ["", i];
+    if (s[i] === "{") {
+      let depth = 0;
+      for (let j = i; j < s.length; j++) {
+        if (s[j] === "\\") { j++; continue; }
+        if (s[j] === "{") depth++;
+        else if (s[j] === "}" && --depth === 0) return [s.slice(i + 1, j), j + 1];
+      }
+      return [s.slice(i + 1), s.length];
+    }
+    if (s[i] === "\\") {
+      const m = /^\\[a-zA-Z]+/.exec(s.slice(i));
+      if (!m) return [s.slice(i, i + 2), i + 2];
+      let end = i + m[0].length;
+      // أمر بوسائط مثل \text{سع} أو \frac{١}{٢} يُقرأ كاملاً وسيطاً واحداً
+      if (s[end] === "[") { const c = s.indexOf("]", end); if (c > end) end = c + 1; }
+      while (s[end] === "{") { const a = mathArg(s, end); end = a[1]; }
+      return [s.slice(i, end), end];
+    }
+    return [s[i], i + 1];
+  }
+  function mathHtml(raw) {
+    const s = String(raw == null ? "" : raw);
+    if (!/[\\^_{}$]/.test(s)) return esc(s);
+    let out = "", i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === "$") { i++; continue; }
+      if (ch === "{" || ch === "}") { i++; continue; }
+      if (ch === "^" || ch === "_") {
+        const next = s[i + 1] || "";
+        const prev = s[i - 1] || "";
+        if (next === ch || !next || /\s/.test(next) || !/[\w\u0600-\u06FF}\)\]]/.test(prev)) {
+          out += esc(ch); i++; continue;
+        }
+        const a = mathArg(s, i + 1); i = a[1];
+        out += (ch === "^" ? "<sup>" : "<sub>") + mathHtml(a[0]) + (ch === "^" ? "</sup>" : "</sub>");
+        continue;
+      }
+      if (ch !== "\\") { out += esc(ch); i++; continue; }
+      const m = /^\\([a-zA-Z]+)/.exec(s.slice(i));
+      if (!m) { // \% \, \; \\ وأشباهها
+        const n = s[i + 1] || "";
+        if (n === "," || n === ";" || n === ":" || n === " ") out += " ";
+        else if (n && n !== "!" && n !== "\\") out += esc(n);
+        i += 2; continue;
+      }
+      const cmd = m[1]; i += m[0].length;
+      if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
+        const a = mathArg(s, i); i = a[1];
+        const b = mathArg(s, i); i = b[1];
+        out += '<bdi class="st-math"><span class="st-frac"><span class="st-frac-n">' +
+          mathHtml(a[0]) + '</span><span class="st-frac-d">' + mathHtml(b[0]) + "</span></span></bdi>";
+      } else if (cmd === "sqrt") {
+        let idx = "";
+        let j = i; while (j < s.length && s[j] === " ") j++;
+        if (s[j] === "[") {
+          const close = s.indexOf("]", j);
+          if (close > j) { idx = s.slice(j + 1, close); i = close + 1; }
+        }
+        const a = mathArg(s, i); i = a[1];
+        out += '<bdi class="st-math"><span class="st-sqrt">' +
+          (idx ? '<sup class="st-rootidx">' + mathHtml(idx) + "</sup>" : "") +
+          '√<span class="st-rad">' + mathHtml(a[0]) + "</span></span></bdi>";
+      } else if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf" || cmd === "textit" ||
+                 cmd === "operatorname" || cmd === "textbf" || cmd === "boxed") {
+        const a = mathArg(s, i); i = a[1];
+        out += mathHtml(a[0]);
+      } else if (cmd === "left" || cmd === "right" || cmd === "big" || cmd === "Big" ||
+                 cmd === "bigg" || cmd === "displaystyle" || cmd === "limits") {
+        // تُحذف، ويبقى القوس الذي بعدها كما هو
+      } else if (cmd === "quad" || cmd === "qquad" || cmd === "enspace") {
+        out += " ";
+      } else if (Object.prototype.hasOwnProperty.call(MATH_SYMBOLS, cmd)) {
+        out += MATH_SYMBOLS[cmd];
+      } else {
+        // أمر مجهول: لا يظهر خاماً أبداً؛ يُعرض وسيطه إن وجد
+        let j = i; while (j < s.length && s[j] === " ") j++;
+        if (s[j] === "{") { const a = mathArg(s, i); i = a[1]; out += mathHtml(a[0]); }
+      }
+    }
+    return out;
+  }
+  function eqDir(raw) {
+    // اتجاه المعادلة من أول حرف قوي فيها بعد حذف أوامر LaTeX:
+    // معادلة عربية المتغيرات تُقرأ يميناً لليسار كما في الكتاب، واللاتينية عكسها
+    const s = String(raw || "").replace(/\\[a-zA-Z]+/g, " ");
+    const m = /[\u0600-\u06FFA-Za-z]/.exec(s);
+    return m && /[A-Za-z]/.test(m[0]) ? "ltr" : "rtl";
+  }
   function htmlBlocksHtml(blocks) {
     return blocks.map(function (b) {
-      const x = esc(b.x || "");
+      const x = mathHtml(b.x || "");
       switch (b.t) {
         case "h1": return `<h2 class="st-hp-h1">${x}</h2>`;
         case "h2": return `<h3 class="st-hp-h2">${x}</h3>`;
         case "h3": return `<h4 class="st-hp-h3">${x}</h4>`;
         case "li": return `<p class="st-hp-li">${x}</p>`;
-        case "eq": return `<p class="st-hp-eq" dir="ltr">${x}</p>`;
+        case "eq": return `<p class="st-hp-eq" dir="${eqDir(b.x)}">${x}</p>`;
         case "note": return `<div class="st-hp-note">${x}</div>`;
         case "ex": return `<div class="st-hp-ex">${x}</div>`;
         case "fig": return `<button type="button" class="st-hp-fig" title="اضغط لعرض الشكل ثلاثي الأبعاد">🧊 ${x}<span>👆 اضغط لعرضه ثلاثي الأبعاد</span></button>`;
@@ -5434,7 +5545,7 @@
           if (!rows.length) return x ? `<p>${x}</p>` : "";
           return `<div class="st-hp-twrap"><table class="st-hp-table">` + rows.map(function (r, ri) {
             return "<tr>" + (Array.isArray(r) ? r : [r]).map(function (c) {
-              return (ri === 0 ? "<th>" : "<td>") + esc(c == null ? "" : c) + (ri === 0 ? "</th>" : "</td>");
+              return (ri === 0 ? "<th>" : "<td>") + mathHtml(c == null ? "" : c) + (ri === 0 ? "</th>" : "</td>");
             }).join("") + "</tr>";
           }).join("") + `</table></div>`;
         }
@@ -7466,6 +7577,15 @@
       .st-hp-h3{font-size:15.5px;margin:13px 0 6px;color:#33334d}
       .st-hp-li{padding-right:14px;position:relative}
       .st-hp-eq{text-align:center;font-weight:800;font-size:16px;background:rgba(124,58,237,.07);border-radius:10px;padding:8px 10px}
+      .st-hp-eq{unicode-bidi:isolate;line-height:2.3}
+      .st-math{unicode-bidi:isolate}
+      .st-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .14em;line-height:1.3;font-size:.94em}
+      .st-frac-n{padding:0 .38em}
+      .st-frac-d{padding:0 .38em;border-top:2px solid currentColor}
+      .st-sqrt{white-space:nowrap}
+      .st-rad{border-top:2px solid currentColor;padding:0 .16em}
+      .st-rootidx{font-size:.62em}
+      .st-htmlpage sup,.st-htmlpage sub{font-size:.68em;line-height:1}
       .st-hp-note{background:#fff7e0;border:1.5px solid #e8c766;border-radius:12px;padding:10px 13px;margin:0 0 12px;line-height:1.95}
       .st-hp-ex{background:rgba(124,58,237,.06);border-right:4px solid var(--color-brand-primary);border-radius:10px;padding:10px 13px;margin:0 0 12px;line-height:1.95;font-weight:600}
       .st-hp-fig{display:block;width:100%;text-align:center;background:rgba(124,58,237,.05);border:1.5px dashed var(--color-brand-primary);border-radius:14px;padding:16px 12px;margin:0 0 12px;font-family:inherit;font-size:14.5px;font-weight:700;color:var(--color-brand-primary);cursor:pointer;line-height:1.8}
