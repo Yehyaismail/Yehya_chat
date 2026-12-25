@@ -127,6 +127,7 @@
   let profilesMap = {};
   let conversations = [];
   let currentConvId = null;
+  let pendingConvId = null;
   let messages = [];
   let activeChannel = null;
   let replyTo = null;
@@ -264,6 +265,7 @@
   function renderListView(filterTab, searchQuery, showDirectPicker, showGroupPicker) {
     cleanupChatUI();
     currentConvId = null;
+    window.__chatOpenConvId = null;
     messages = [];
     replyTo = null;
     editingMsg = null;
@@ -889,6 +891,7 @@
 
   async function openConversation(convId) {
     currentConvId = convId;
+    window.__chatOpenConvId = convId;
     selectionMode = false;
     selectedMsgs.clear();
     await touchLastSeen();
@@ -979,7 +982,12 @@
   window.addEventListener("resize", fitChatHeight);
 
   window.ChatPro = {
-    cleanup() { cleanupChatUI(); },
+    cleanup() { cleanupChatUI(); window.__chatOpenConvId = null; },
+    openById(convId) {
+      if (rootRef && ctxRef && conversations.some(function (c) { return c.conversation_id === convId; })) {
+        openConversation(convId);
+      } else { pendingConvId = convId; }
+    },
     async render(container, ctx) {
       rootRef = container; ctxRef = ctx;
       rootRef.innerHTML = `<div class="panel"><p>جاري تحميل المحادثات...</p></div>`;
@@ -987,6 +995,7 @@
       await loadProfiles();
       await loadConversations();
       renderListView("all", "", false, false);
+      if (pendingConvId) { const pc = pendingConvId; pendingConvId = null; openConversation(pc); }
     }
   };
 })();

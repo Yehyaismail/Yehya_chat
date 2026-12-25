@@ -765,6 +765,10 @@
   // 14) كشف دالة التنقل للأزرار العائمة (back-button.js)
   // ==========================================================================
   window.__appSwitchView = switchView;
+  window.__appOpenChat = function (convId) {
+    if (window.ChatPro && window.ChatPro.openById) window.ChatPro.openById(convId);
+    openSection({ id: "chat" });
+  };
   window.addEventListener("app:navigate-home", function () {
     switchView("home");
   });

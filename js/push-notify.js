@@ -63,12 +63,83 @@
       ping("entry");
     }
   }
+
+  // ===== إشعار داخلي داخل الموقع عند وصول رسالة (للمدير والمستخدمين) =====
+  let meId = null, msgChannel = null;
+  const mutedConvs = function () {
+    try { return JSON.parse(localStorage.getItem("chatpro_muted_convs") || "[]"); } catch (_) { return []; }
+  };
+  function showToast(title, bodyText, convId) {
+    let box = document.getElementById("inAppToastBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "inAppToastBox";
+      box.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;left:10px;z-index:10000;display:flex;flex-direction:column;gap:8px;pointer-events:none";
+      document.body.appendChild(box);
+    }
+    const el = document.createElement("div");
+    el.style.cssText = "pointer-events:auto;background:var(--color-surface,#fff);color:var(--color-text,#222);border:1px solid var(--color-border,#ddd);border-inline-start:4px solid #7c3aed;border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;font-family:inherit;animation:none";
+    el.innerHTML = '<div style="font-weight:800;font-size:14px"></div>' +
+      '<div style="font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:6px">' +
+      '<button data-act="open" style="border:0;border-radius:8px;padding:4px 10px;background:#7c3aed;color:#fff;font-family:inherit;cursor:pointer">فتح المحادثة</button>' +
+      '<button data-act="mute" style="border:0;border-radius:8px;padding:4px 10px;background:rgba(127,127,127,.15);font-family:inherit;cursor:pointer">🔕 كتم هذه المحادثة</button>' +
+      '<button data-act="close" style="border:0;border-radius:8px;padding:4px 10px;background:none;font-family:inherit;cursor:pointer">✕</button></div>';
+    el.children[0].textContent = title;
+    el.children[1].textContent = bodyText;
+    const dismiss = function () { el.remove(); };
+    const timer = setTimeout(dismiss, 8000);
+    el.onclick = function (e) {
+      const act = e.target && e.target.dataset ? e.target.dataset.act : "";
+      clearTimeout(timer);
+      if (act === "mute") {
+        const list = mutedConvs();
+        if (!list.includes(convId)) list.push(convId);
+        try { localStorage.setItem("chatpro_muted_convs", JSON.stringify(list)); } catch (_) {}
+        dismiss(); return;
+      }
+      if (act === "close") { dismiss(); return; }
+      dismiss();
+      if (window.__appOpenChat) window.__appOpenChat(convId);
+    };
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
+  }
+  async function onNewMessage(row) {
+    try {
+      if (!row || !meId || row.sender_id === meId) return;               // رسائلي أنا
+      if (window.__chatOpenConvId && window.__chatOpenConvId === row.conversation_id) return; // المحادثة المفتوحة
+      if (mutedConvs().includes(row.conversation_id)) return;            // مكتومة
+      // تأكد أني عضو في المحادثة وأن المرسل غير محظور/محذوف
+      const mem = await sb.from("conversation_members").select("conversation_id")
+        .eq("conversation_id", row.conversation_id).eq("user_id", meId).maybeSingle();
+      if (mem.error || !mem.data) return;
+      let senderName = "مستخدم";
+      const prof = await sb.from("profiles").select("display_name,is_banned,is_deleted")
+        .eq("id", row.sender_id).maybeSingle();
+      if (prof.data) {
+        if (prof.data.is_banned || prof.data.is_deleted) return;
+        senderName = prof.data.display_name || senderName;
+      }
+      const preview = row.body ? String(row.body).slice(0, 90) : "📎 مرفق";
+      showToast("💬 رسالة جديدة من " + senderName, preview, row.conversation_id);
+    } catch (_) {}
+  }
+  function startInternalNotifications(userId) {
+    meId = userId;
+    if (msgChannel) { try { sb.removeChannel(msgChannel); } catch (_) {} }
+    msgChannel = sb.channel("inapp_msg_notify_" + userId);
+    msgChannel.on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "messages" },
+      function (payload) { onNewMessage(payload && payload.new); });
+    msgChannel.subscribe();
+  }
   sb.auth.onAuthStateChange(function (_event, session) {
-    if (session && session.user) initRoleAndEntry(session.user.id);
+    if (session && session.user) { initRoleAndEntry(session.user.id); startInternalNotifications(session.user.id); }
   });
   sb.auth.getSession().then(function (res) {
     const s = res && res.data ? res.data.session : null;
-    if (s && s.user) initRoleAndEntry(s.user.id);
+    if (s && s.user) { initRoleAndEntry(s.user.id); startInternalNotifications(s.user.id); }
   }).catch(function () {});
 
   // ===== واجهة الإعداد للمدير =====
