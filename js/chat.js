@@ -58,6 +58,15 @@
     .chat-reactions { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
     .chat-react-pill { background:var(--color-surface); border:1px solid var(--color-border); border-radius:999px; padding:2px 8px; font-size:12px; cursor:pointer; }
     .chat-msg-row.me .chat-react-pill { background:rgba(255,255,255,.9); color:#1e1b4b; }
+    .chat-react-rain { position:fixed; top:0; right:0; bottom:0; left:0; pointer-events:none; z-index:700; overflow:hidden; }
+    .chat-react-rain i { position:absolute; top:-48px; font-style:normal; line-height:1; opacity:0; animation:chatReactFall 2.8s ease-in forwards; will-change:transform,opacity; }
+    @keyframes chatReactFall {
+      0% { transform:translate3d(0,-20px,0) rotate(0deg) scale(.7); opacity:0; }
+      12% { opacity:1; }
+      55% { transform:translate3d(var(--sway,20px),55vh,0) rotate(200deg) scale(1.05); opacity:1; }
+      100% { transform:translate3d(calc(var(--sway,20px) * -1),108vh,0) rotate(420deg) scale(.95); opacity:0; }
+    }
+    @media (prefers-reduced-motion: reduce) { .chat-react-rain i { animation-duration:.01s; } }
 
     .chat-msg-row.selecting { padding-right:34px; }
     .chat-msg-row.me.selecting { padding-right:0; padding-left:34px; }
@@ -745,6 +754,27 @@
     document.body.appendChild(overlay);
   }
 
+  function celebrateReaction(emoji) {
+    if (!emoji) return;
+    const old = document.querySelector(".chat-react-rain");
+    if (old) old.remove();
+    const box = document.createElement("div");
+    box.className = "chat-react-rain";
+    box.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 36; i++) {
+      const p = document.createElement("i");
+      p.textContent = emoji;
+      p.style.left = (Math.random() * 96) + "%";
+      p.style.fontSize = (20 + Math.random() * 22) + "px";
+      p.style.animationDelay = (Math.random() * 0.55) + "s";
+      p.style.animationDuration = (2.3 + Math.random() * 0.9) + "s";
+      p.style.setProperty("--sway", ((Math.random() * 70) - 35) + "px");
+      box.appendChild(p);
+    }
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 3800);
+  }
+
   async function toggleReaction(msg, emoji) {
     const uid = currentUserId();
     const mine = (msg.message_reactions || []).find(function (r) { return r.user_id === uid && r.emoji === emoji; });
@@ -754,6 +784,7 @@
       renderFromMemory();
       await ctxRef.sb.from("message_reactions").delete().eq("message_id", msg.id).eq("user_id", uid).eq("emoji", emoji);
     } else {
+      celebrateReaction(emoji);
       msg.message_reactions.push({ message_id: msg.id, user_id: uid, emoji: emoji });
       renderFromMemory();
       await ctxRef.sb.from("message_reactions").insert({ message_id: msg.id, user_id: uid, emoji: emoji });
