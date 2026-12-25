@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v77";
+const CACHE = "chatpro-offline-v78";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 
 const PRECACHE = [
@@ -13,7 +13,7 @@ const PRECACHE = [
   "/index.html",
   "/manifest.webmanifest",
   "/icon.svg",
-  "/css/app.css?v=36",
+  "/css/app.css?v=37",
   "/js/config.js?v=51",
   "/js/cloudinary.js?v=57",
   "/js/chat.js?v=60",
@@ -26,14 +26,14 @@ const PRECACHE = [
   "/js/time_capsule.js?v=52",
   "/js/surprise_box.js?v=52",
   "/js/guide.js?v=51",
-  "/js/media.js?v=52",
+  "/js/media.js?v=53",
   "/js/admin.js?v=52",
   "/js/admin_users.js?v=56",
   "/js/admin_stats.js?v=57",
   "/js/db_usage.js?v=51",
   "/js/notify.js?v=52",
   "/js/profile.js?v=53",
-  "/js/study.js?v=70",
+  "/js/study.js?v=73",
   "/js/app.js?v=64",
   "/js/vendor/supabase.js?v=1",
   "/js/auth-guard.js?v=1",
@@ -41,8 +41,9 @@ const PRECACHE = [
   "/js/back-button.js?v=57",
   "/js/media-fallback.js?v=1",
   "/js/offline.js?v=2",
-  "/js/push-notify.js?v=3",
-  "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+  "/js/push-notify.js?v=4",
+  "/js/compat.js?v=1",
+  "/js/calendar.js?v=2"
 ];
 
 self.addEventListener("install", function (event) {

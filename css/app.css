@@ -173,6 +173,7 @@ body {
   top: 0;
   z-index: 20;
   background: rgba(250, 247, 255, 0.94);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   padding: 12px 14px;
   display: flex;
@@ -434,7 +435,9 @@ body {
 /* ===== Chat Layout Fix (صندوق الرسائل ثابت وواضح) ===== */
 #mainContent.chat-active {
   padding: 8px 10px 8px;
+  height: calc(100vh - 66px);
   height: calc(100dvh - 66px);
+  max-height: calc(100vh - 66px);
   max-height: calc(100dvh - 66px);
   overflow: hidden;
 }
@@ -475,4 +478,21 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+/* ===== توافق متصفحات قديمة: بدائل فقط، لا تغيير في التصميم الحديث ===== */
+@supports not (inset: 0) {
+  .au-modal-overlay,.cal-modal-overlay,.chat-overlay,.dl-modal-overlay,.ft-modal-overlay,.ft-lightbox,
+  .gd-modal-overlay,.m-lightbox,.mem-lightbox,.pr-modal-overlay,.ql-modal-overlay,.sh-modal-overlay,
+  .sd-modal-overlay,.st-modal-overlay,.st-lightbox,.sbx-modal-overlay,.sbx-confetti,.tc-modal-overlay,
+  .st-ai-backdrop,.pr-cover-ph { top:0; right:0; bottom:0; left:0; }
+}
+@supports not (aspect-ratio: 1 / 1) {
+  .ft-card-cover,.sd-card-media,.sbx-cover { min-height:150px; }
+  .tc-cover { min-height:170px; }
+  .ft-gallery-item,.m-thumb,.mem-card-media,.st-gallery-item,.sbx-gallery-item,.tc-gallery-item { min-height:110px; }
+}
+/* منع تكبير سفاري التلقائي عند الكتابة في الحقول الصغيرة */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; }
 }

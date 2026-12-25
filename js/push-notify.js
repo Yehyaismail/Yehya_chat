@@ -185,13 +185,13 @@
   }
 
   async function openPanel() {
-    document.getElementById("sideDrawer")?.classList.remove("open");
-    document.getElementById("drawerOverlay")?.classList.add("hidden");
+    var _sd=document.getElementById("sideDrawer"); if(_sd)_sd.classList.remove("open");
+    var _do=document.getElementById("drawerOverlay"); if(_do)_do.classList.add("hidden");
     let ov = document.getElementById("notifyPanelOverlay");
     if (ov) ov.remove();
     ov = document.createElement("div");
     ov.id = "notifyPanelOverlay";
-    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    ov.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
     ov.innerHTML =
       '<div style="background:var(--color-surface,#fff);color:var(--color-text,#222);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;font-family:inherit">' +
       '<div style="display:flex;justify-content:space-between;align-items:center">' +

@@ -11109,8 +11109,7 @@
     pop.querySelector("#stTransCopy").onclick = function () {
       const btn = this;
       const done = function () { btn.textContent = "✅ نُسخت"; };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(hit.word).then(done, done);
-      else done();
+      if (window.cpCopyText) window.cpCopyText(hit.word).then(done, done); else done();
     };
     pop.querySelector("#stTransSave").onclick = function () {
       const p = loadProgress();

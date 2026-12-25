@@ -29,7 +29,7 @@
     .m-thumb { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #f1effa; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .m-thumb img, .m-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .m-thumb-icon { font-size: 38px; opacity: .75; }
-    .m-type-badge { position: absolute; top: 8px; right: 8px; background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; backdrop-filter: blur(4px); }
+    .m-type-badge { position: absolute; top: 8px; right: 8px; background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
     .m-del-btn { position: absolute; top: 8px; left: 8px; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.92); color: #b91c1c; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm); }
 
     .m-info { padding: 9px 10px 10px; min-width: 0; }
