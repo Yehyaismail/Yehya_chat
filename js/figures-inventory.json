@@ -1,7 +1,7 @@
 {
  "generated": "2026-12-25",
- "batch": 1,
- "note": "جرد الأشكال المرقمة بعنوان «شكل» من فحص OCR لكل الصفحات؛ الرسومات غير المرقمة داخل التمارين/الصور لم تُحصر بعد وتحتاج فحصاً بصرياً صفحة صفحة",
+ "batch": 2,
+ "note": "آلية مصححة: فحص بصري صفحة صفحة، كل عنصر مستقل بمعرّفه، إعادة بناء مطابقة أو توثيق تعذّر؛ الصفحة مكتملة فقط بسجل مكتشف=معالَج. الدفعة ٢ أصلحت ٥ صفحات (٦ عناصر) في المواد الأربع؛ بقية الأشكال المرقمة قيد الفحص البصري ونماذجها تقريبية حتى تُستبدل.",
  "books": {
   "math": {
    "subject": "الرياضيات",
@@ -68,11 +68,13 @@
    "book": "كتاب الرياضيات",
    "folder": "math",
    "pdfPage": 8,
-   "title": "شكل صفحة ٧",
-   "model": "complex",
+   "title": "شكل (١-١) — مجموعات الأعداد المتداخلة",
+   "model": "nested-sets",
    "order": 1,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "2d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-math-p11-1",
@@ -80,11 +82,13 @@
    "book": "كتاب الرياضيات",
    "folder": "math",
    "pdfPage": 11,
-   "title": "شكل (١-٢)",
-   "model": "complex",
+   "title": "شكلا (١-٢) و(١-٣) — مستوى آرجاند",
+   "model": "argand-point+argand-vectors",
    "order": 1,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "2d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-math-p11-2",
@@ -92,11 +96,13 @@
    "book": "كتاب الرياضيات",
    "folder": "math",
    "pdfPage": 11,
-   "title": "شكل (١-٣)",
-   "model": "complex-multi",
+   "title": "شكلا (١-٢) و(١-٣) — مستوى آرجاند",
+   "model": "argand-point+argand-vectors",
    "order": 2,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "2d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-math-p25-1",
@@ -1244,11 +1250,13 @@
    "book": "كتاب الفيزياء",
    "folder": "physics",
    "pdfPage": 11,
-   "title": "شكل (١)",
-   "model": "collision",
+   "title": "شكل (١) — نماذج التصادم الأربعة",
+   "model": "collision-models",
    "order": 1,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "2d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-physics-p12-1",
@@ -2528,11 +2536,13 @@
    "book": "كتاب الكيمياء",
    "folder": "chemistry",
    "pdfPage": 22,
-   "title": "شكل صفحة ٢١",
-   "model": "molecule",
+   "title": "شكل (٢-١) — صور الطاقة وتحولاتها",
+   "model": "energy-diagram",
    "order": 1,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "2d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-chemistry-p23-1",
@@ -2768,11 +2778,13 @@
    "book": "كتاب الأحياء",
    "folder": "biology",
    "pdfPage": 12,
-   "title": "شكل (٣)",
-   "model": "cell",
+   "title": "شكل (٣) — الجهاز العصبي في دودة الأرض",
+   "model": "worm-nerve",
    "order": 1,
-   "status": "منشور-دفعة1",
-   "caption": ""
+   "status": "rebuilt-matched",
+   "caption": "",
+   "kind": "3d",
+   "verified": "visual-page-check 2026-12-25"
   },
   {
    "id": "FIG-biology-p13-1",
@@ -3806,5 +3818,62 @@
    "status": "منشور-دفعة1",
    "caption": ""
   }
- ]
+ ],
+ "pageLedger": {
+  "math:8": {
+   "printedPage": 7,
+   "discovered": 1,
+   "rebuilt": 1,
+   "threeD": 0,
+   "twoD": 1,
+   "failed": 0,
+   "status": "complete"
+  },
+  "math:11": {
+   "printedPage": 10,
+   "discovered": 2,
+   "rebuilt": 2,
+   "threeD": 0,
+   "twoD": 2,
+   "failed": 0,
+   "status": "complete"
+  },
+  "physics:11": {
+   "printedPage": 10,
+   "discovered": 1,
+   "rebuilt": 1,
+   "threeD": 0,
+   "twoD": 1,
+   "failed": 0,
+   "status": "complete"
+  },
+  "biology:12": {
+   "printedPage": 11,
+   "discovered": 1,
+   "rebuilt": 1,
+   "threeD": 1,
+   "twoD": 0,
+   "failed": 0,
+   "status": "complete"
+  },
+  "chemistry:22": {
+   "printedPage": 21,
+   "discovered": 1,
+   "rebuilt": 1,
+   "threeD": 0,
+   "twoD": 1,
+   "failed": 0,
+   "status": "complete"
+  }
+ },
+ "ledgerTotals": {
+  "pagesComplete": 5,
+  "discovered": 6,
+  "rebuilt": 6,
+  "threeD": 1,
+  "twoD": 5,
+  "failed": 0,
+  "captionedFiguresTotal": 312,
+  "pagesPendingVisualCheck": "بقية صفحات الأشكال المرقمة في 1158 صفحة بالمواد الأربع"
+ }
 }
