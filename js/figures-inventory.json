@@ -1,7 +1,7 @@
 {
  "generated": "2026-12-25",
- "batch": 8,
- "note": "المجموع المكتمل بصرياً ٤٥١ صفحة و٢٩٤ عنصر من ١١٥٨ صفحة. بقية الصفحات قيد الفحص دفعة بعد دفعة؛ لا يُدّعى الاكتمال.",
+ "batch": 10,
+ "note": "المجموع المكتمل بصرياً ٦١١ صفحة و٤٢١ عنصراً من ١١٥٨ صفحة. بقية الصفحات قيد الفحص؛ لا يُدّعى الاكتمال.",
  "books": {
   "math": {
    "subject": "الرياضيات",
@@ -4548,6 +4548,6 @@
   "captionedFiguresTotal": 312,
   "pagesPendingVisualCheck": "بقية صفحات الكتب الثمانية في المواد الأربع (1158 صفحة إجمالاً) قيد الفحص البصري دفعة بعد دفعة"
  },
- "visuallyCompletePages": 451,
- "visuallyRebuiltElements": 294
+ "visuallyCompletePages": 611,
+ "visuallyRebuiltElements": 421
 }
