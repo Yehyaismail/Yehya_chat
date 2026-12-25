@@ -5475,8 +5475,9 @@
         <div class="st-hint">👆 اسحب ${esc(f[0])} لتدويره • عجلة الفأرة أو نقرتان للتكبير</div></div>`;
     }).join("") + `</div>`;
   }
-  // صفحات محوّلة إلى نص HTML منسّق كالكتاب (كتاباً كتاباً)؛ صورة الأصل تبقى بزر تبديل
-  const HTML_BOOKS = { "physics-activities": 1, "physics": 1 };
+  // بطلب يحيى: صورة الصفحة الأصلية هي العرض الوحيد في كل الكتب والمواد؛
+  // وضع النص المنسق معطّل من واجهة المستخدم وملفات بياناته باقية دون حذف.
+  const HTML_BOOKS = {};
   const htmlBookCache = {};
   function loadHtmlBook(folder, cb) {
     if (htmlBookCache[folder]) return cb(htmlBookCache[folder]);
@@ -5652,6 +5653,7 @@
   }
   let pendingBookCtx = null;
   function bindBookReader(book, cur, goFn, modelKind) {
+    try { localStorage.removeItem("stPageMode"); } catch (e) {}
     bindAiPanels();
     const pc = pageContext(book, cur);
     rootEl.querySelectorAll("[data-tab]").forEach(function (b) {
