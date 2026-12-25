@@ -289,7 +289,7 @@
 
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshBadges, 1200);
+    refreshTimer = setTimeout(refreshBadges, window.ChatProNet && ChatProNet.slow() ? 6000 : 1200);
   }
 
   /* ===== Realtime ===== */
@@ -321,7 +321,7 @@
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
       if (currentUser && document.getElementById("sectionsGrid")) applyBadges();
-    }, 800);
+    }, 2000);
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }

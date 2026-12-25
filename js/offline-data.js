@@ -15,6 +15,32 @@
   var MAX_ENTRY = 400000;      // لا نحفظ رداً واحداً أكبر من ~400KB
   var MAX_TOTAL = 3500000;     // سقف مجموع المحفوظ على الجهاز
 
+  // ===== وضع النت الضعيف: كشف تلقائي + تخفيف =====
+  var slowUntil = 0, wasSlow = false;
+  function connSlow() {
+    try {
+      var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return false;
+      if (c.saveData) return true;
+      if (/^(slow-2g|2g|3g)$/.test(c.effectiveType || "")) return true;
+      if (c.downlink && c.downlink < 1.5) return true;
+      if (c.rtt && c.rtt > 400) return true;
+    } catch (_) {}
+    return false;
+  }
+  function isSlow() { return !navigator.onLine || connSlow() || Date.now() < slowUntil; }
+  function noteSlow(ms) { // طلب بطيء/فاشل: فعّل وضع التوفير دقيقتين
+    if (ms > 3500) slowUntil = Date.now() + 120000;
+    checkSlowBanner();
+  }
+  window.ChatProNet = { slow: isSlow, noteSlow: noteSlow };
+  function checkSlowBanner() { wasSlow = isSlow() && navigator.onLine; }
+  try {
+    var _c = navigator.connection;
+    if (_c && _c.addEventListener) _c.addEventListener("change", checkSlowBanner);
+  } catch (_) {}
+  setInterval(checkSlowBanner, 20000);
+
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
   function cacheAll() { return lsGet(CACHE_KEY, {}); }
@@ -106,7 +132,12 @@
     return null;
   }
 
-  var flushing = false;
+  var flushing = false, flushDelay = 5000, flushTimer = null;
+  function scheduleFlush() {
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(function () { flushQueue(); }, flushDelay);
+    flushDelay = Math.min(flushDelay * 2, 60000); // تراجع تدريجي: 5،10،20،40،60 ثانية
+  }
   function flushQueue() {
     if (flushing || !navigator.onLine) return Promise.resolve(0);
     var q = queueAll();
@@ -117,16 +148,19 @@
       var cur = queueAll();
       if (!cur.length) { flushing = false; updateBanner(); return Promise.resolve(sent); }
       var item = cur[0];
+      var _t0 = Date.now();
       return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
         .then(function (res) {
           if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
             // نجح، أو رفض نهائي من الخادم (لا فائدة من إعادة المحاولة للأبد)
             var rest = queueAll(); rest.shift(); lsSet(QUEUE_KEY, rest); sent++;
+            flushDelay = 5000;
             return next();
           }
-          flushing = false; updateBanner(); return sent;
+          noteSlow(9999);
+          flushing = false; updateBanner(); scheduleFlush(); return sent;
         })
-        .catch(function () { flushing = false; updateBanner(); return sent; });
+        .catch(function () { noteSlow(9999); flushing = false; updateBanner(); scheduleFlush(); return sent; });
     }
     return next();
   }
@@ -164,8 +198,9 @@
   window.addEventListener("offline", updateBanner);
   window.addEventListener("online", function () { updateBanner(); flushQueue(); });
   document.addEventListener("DOMContentLoaded", function () { updateBanner(); flushQueue(); });
-  setInterval(function () { if (navigator.onLine && queueAll().length) flushQueue(); }, 30000);
+  setInterval(function () { if (navigator.onLine && queueAll().length && !flushing) flushQueue(); }, 45000);
 
+  var bgRefresh = {};
   var READ_RPC = { get_accessible_profiles: 1, get_my_conversations: 1, get_my_permissions: 1, get_special_dates_summary: 1 };
   var QUEUE_RPC = { mark_conversation_read: 1 };
 
@@ -204,10 +239,30 @@
         var hit = cachedResponse(key);
         if (hit) return Promise.resolve(hit);
       }
+      // نت ضعيف: اعرض المحفوظة فوراً وحدّثها في الخلفية بهدوء
+      if (isSlow()) {
+        var hitS = cachedResponse(key);
+        if (hitS) {
+          var nowS = Date.now();
+          if (!bgRefresh[key] || nowS - bgRefresh[key] > 20000) {
+            bgRefresh[key] = nowS;
+            nativeFetch(input, init).then(function (res) {
+              if (res.ok) res.clone().text().then(function (t) { saveCache(key, t); }).catch(function () {});
+            }).catch(function () { noteSlow(9999); });
+          }
+          return Promise.resolve(hitS);
+        }
+      }
+      var _rt0 = Date.now();
       return nativeFetch(input, init).then(function (res) {
-        if (res.ok) res.clone().text().then(function (t) { saveCache(key, t); }).catch(function () {});
-        return res;
+        noteSlow(Date.now() - _rt0);
+        if (!res.ok) return res;
+        return res.text().then(function (t) {
+          saveCache(key, t);
+          return new Response(t, { status: res.status, headers: { "Content-Type": "application/json" } });
+        }).catch(function () { return res; });
       }).catch(function (err) {
+        noteSlow(9999);
         var hit2 = cachedResponse(key);
         if (hit2) { updateBanner(); return hit2; }
         throw err;
@@ -233,7 +288,8 @@
         } catch (_) {}
       }
       var q = queueAll();
-      q.push({ url: url.href, method: method, headers: headersObj(init && init.headers), body: sendBody, t: Date.now() });
+      var dup = sendBody && q.some(function (x) { return x.url === url.href && x.body === sendBody; });
+      if (!dup) q.push({ url: url.href, method: method, headers: headersObj(init && init.headers), body: sendBody, t: Date.now() });
       lsSet(QUEUE_KEY, q);
       updateBanner();
       var prefer = headersObj(init && init.headers)["prefer"] || "";
@@ -241,9 +297,36 @@
       return new Response(null, { status: 201 });
     }
     if (!navigator.onLine && queueable) return Promise.resolve(queueIt());
-    return nativeFetch(input, init).catch(function (err) {
-      if (queueable) return queueIt();
-      throw err;
+    // رسالة: ثبّت معرّفها قبل الإرسال حتى لا تتكرر عند إعادة المحاولة
+    var sendInit = init;
+    if (queueable && method === "POST" && body && !rpc &&
+        /\/rest\/v1\/messages$/.test(url.pathname)) {
+      try {
+        var rows0 = JSON.parse(body);
+        (Array.isArray(rows0) ? rows0 : [rows0]).forEach(function (r) {
+          if (r && !r.id) r.id = uuid();
+          if (r && !r.created_at) r.created_at = new Date().toISOString();
+        });
+        body = JSON.stringify(rows0);
+        sendInit = Object.assign({}, init, { body: body });
+      } catch (_) {}
+    }
+    var _wt0 = Date.now();
+    var req = nativeFetch(input, sendInit).then(function (res) {
+      noteSlow(Date.now() - _wt0); return res;
+    });
+    if (!queueable) return req;
+    // نت ضعيف: لا تنتظر طويلاً؛ علّقها في الطابور وتُرسل تلقائياً
+    var limit = isSlow() ? 9000 : 20000;
+    return Promise.race([
+      req,
+      new Promise(function (resolve) { setTimeout(function () { resolve("__timeout__"); }, limit); })
+    ]).then(function (res) {
+      if (res === "__timeout__") { noteSlow(9999); var qd = queueIt(); scheduleFlush(); return qd; }
+      return res;
+    }).catch(function (err) {
+      noteSlow(9999);
+      var qd2 = queueIt(); scheduleFlush(); return qd2;
     });
   };
 })();

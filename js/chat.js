@@ -220,8 +220,12 @@
       activeChannel = null;
     }
   }
+  let lastTouchAt = 0;
   async function touchLastSeen() {
     if (!ctxRef || !ctxRef.state.user) return;
+    var _now = Date.now();
+    if (_now - lastTouchAt < (window.ChatProNet && ChatProNet.slow() ? 120000 : 30000)) return;
+    lastTouchAt = _now;
     try {
       await ctxRef.sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", ctxRef.state.user.id);
     } catch (_) {}
@@ -504,11 +508,11 @@
         if (Array.isArray(msg.media) && msg.media.length) {
           msg.media.forEach(function (m) {
             if (m.resource_type === "image") {
-              mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener"><img src="${esc(safeUrl(m.url))}" class="chat-media-img" alt=""></a>`;
+              mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(safeUrl(m.url))}" class="chat-media-img" alt=""></a>`;
             } else if (m.resource_type === "video") {
               const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
               if (isAudio) mediaHtml += `<audio controls src="${esc(safeUrl(m.url))}" class="chat-media-audio"></audio>`;
-              else mediaHtml += `<video src="${esc(safeUrl(m.url))}" controls class="chat-media-video"></video>`;
+              else mediaHtml += `<video preload="none" src="${esc(safeUrl(m.url))}" controls class="chat-media-video"></video>`;
             } else {
               mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
             }
@@ -846,7 +850,7 @@
   }
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshMessages, 700);
+    refreshTimer = setTimeout(refreshMessages, window.ChatProNet && ChatProNet.slow() ? 2500 : 700);
   }
   // مزامنة تزايدية: نطبّق حدث Realtime نفسه دون إعادة تحميل كل الرسائل
   function applyRealtimeMessage(payload) {
@@ -1098,7 +1102,7 @@
     };
     textInput.oninput = function () {
       const now = Date.now();
-      if (activeChannel && now - lastTypingSent > 1200) {
+      if (activeChannel && now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 4000 : 1200)) {
         lastTypingSent = now;
         activeChannel.send({ type: "broadcast", event: "typing", payload: { user_id: currentUserId() } });
       }
