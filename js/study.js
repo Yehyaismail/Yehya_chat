@@ -5360,9 +5360,13 @@
     { folder: "iman", pages: 82, offset: 1, title: "كتاب الإيمان", icon: "🌙" },
     { folder: "adab", pages: 218, offset: 1, title: "كتاب الأدب والنصوص والنقد", icon: "📚" },
     { folder: "english-workbook", pages: 120, offset: 2, title: "كتاب تمارين الإنجليزية Workbook 6", icon: "✏️" },];
-  function bookPageUrl(book, pdfPage) {
+  function bookPageCloudinaryUrl(book, pdfPage) {
     return "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + book.folder +
       "/p" + String(pdfPage).padStart(3, "0") + ".jpg";
+  }
+  // الصفحة تصل عبر موقعنا نفسه حتى لو حُجب res.cloudinary.com في شبكة الطالب
+  function bookPageUrl(book, pdfPage) {
+    return "/api/bookpage?f=" + encodeURIComponent(book.folder) + "&p=" + pdfPage;
   }
 
   function figureModel(folder, lessonTitle) {
@@ -5406,12 +5410,12 @@
       key: "page:" + book.folder + ":" + cur,
       subject: book.title, lesson: "", unit: "",
       page: printed > 0 ? printed : cur,
-      imageUrl: bookPageUrl(book, cur), contextText: "", exerciseText: ""
+      imageUrl: bookPageCloudinaryUrl(book, cur), contextText: "", exerciseText: ""
     };
     return `<div class="st-book">
         <div class="st-book-head">${headHtml}
         <span class="st-badge">📕 ${esc(book.title)} — ثالث ثانوي علمي • ${label}</span></div>
-        <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
+        <div class="st-pageimg-wrap" id="stPageWrap"><img class="st-pageimg" id="stPageImg" src="${bookPageUrl(book, cur)}" data-fallback="${bookPageCloudinaryUrl(book, cur)}" alt="${esc(book.title)} — ${label}"></div>
         ${cur < book.pages ? `<img src="${bookPageUrl(book, cur + 1)}" alt="" style="display:none">` : ""}
         ${cur > 1 ? `<img src="${bookPageUrl(book, cur - 1)}" alt="" style="display:none">` : ""}
         ${figureBoxesHtml(book, cur)}
@@ -5430,6 +5434,23 @@
   }
   function bindBookReader(book, cur, goFn, modelKind) {
     bindAiPanels();
+    const pageImg = rootEl.querySelector("#stPageImg");
+    if (pageImg) pageImg.onerror = function () {
+      if (!pageImg.dataset.r && pageImg.dataset.fallback) {
+        pageImg.dataset.r = "1"; pageImg.src = pageImg.dataset.fallback;
+      } else if (!pageImg.dataset.r2) {
+        pageImg.dataset.r2 = "1";
+        setTimeout(function () { pageImg.src = bookPageUrl(book, cur) + "&r=" + Date.now(); }, 1500);
+      } else {
+        const w = rootEl.querySelector("#stPageWrap");
+        if (w && !w.querySelector(".st-pageerr")) {
+          const d = document.createElement("div");
+          d.className = "st-pageerr"; d.style.cssText = "padding:18px;text-align:center;font-weight:700";
+          d.textContent = "⚠️ تعذّر تحميل صورة الصفحة، تحقق من النت ثم أعد فتح الكتاب";
+          w.appendChild(d);
+        }
+      }
+    };
     const pp = rootEl.querySelector("#stPrevPage"), np = rootEl.querySelector("#stNextPage");
     if (pp) pp.onclick = function () { goFn(cur - 1); window.scrollTo(0, 0); };
     if (np) np.onclick = function () { goFn(cur + 1); window.scrollTo(0, 0); };
@@ -8453,7 +8474,7 @@
       key: "lesson:" + l.id,
       subject: subject.name, lesson: l.title, unit: l.unit || "",
       page: l.page || "",
-      imageUrl: book && l.page ? bookPageUrl(book, l.page + (book.offset || 0)) : "",
+      imageUrl: book && l.page ? bookPageCloudinaryUrl(book, l.page + (book.offset || 0)) : "",
       contextText: (l.body || []).join("\n").slice(0, 3500),
       exerciseText: l.example ? l.example.q : ""
     };
@@ -8833,7 +8854,7 @@
             key: "page:" + book.folder + ":" + cur,
             subject: subject.name, lesson: l.title, unit: l.unit || "",
             page: cur - (book.offset || 0) > 0 ? cur - (book.offset || 0) : cur,
-            imageUrl: bookPageUrl(book, cur),
+            imageUrl: bookPageCloudinaryUrl(book, cur),
             contextText: (l.body || []).join("\n").slice(0, 2000),
             exerciseText: l.example ? l.example.q : ""
           });
@@ -8900,7 +8921,7 @@
         exPages = `<div class="st-panel"><span class="st-badge">✏️ تمارين الدرس من الكتاب نفسه — صفحات ${l.page} إلى ${endP - (exBook.offset || 0)}</span>
           <p style="margin:6px 0">هذه صفحات درسك في الكتاب وفيها تمارينه كما هي، وحل تمرين نموذجي خطوة بخطوة أسفلها.</p>` +
           Array.from({length: Math.max(1, endP - startP + 1)}, function (_, k) {
-            return `<div class="st-pageimg-wrap" style="margin-bottom:10px"><img class="st-pageimg" loading="lazy" src="${bookPageUrl(exBook, startP + k)}" alt="صفحة الكتاب ${l.page + k}"></div>`;
+            return `<div class="st-pageimg-wrap" style="margin-bottom:10px"><img class="st-pageimg" loading="lazy" src="${bookPageUrl(exBook, startP + k)}" data-fallback="${bookPageCloudinaryUrl(exBook, startP + k)}" alt="صفحة الكتاب ${l.page + k}"></div>`;
           }).join("") + `</div>`;
       }
       content = exPages + (l.example ? `<div class="st-example"><h3 style="margin:0 0 6px;font-size:15px">✏️ تمارين الدرس — حل خطوة بخطوة</h3>
@@ -8932,6 +8953,9 @@
       <button class="btn-primary st-full-btn" id="stLessonTrain">🎯 تدرّب بأسئلة ${esc(subject.name)} كاملة</button>
     </div>`;
     bindBack(function () { renderSubject(subject.id); });
+    rootEl.querySelectorAll("img[data-fallback]").forEach(function (im) {
+      im.onerror = function () { if (!im.dataset.r) { im.dataset.r = "1"; im.src = im.dataset.fallback; } };
+    });
     rootEl.querySelector("#stLessonHomework").onclick = function () {
       // الواجب داخل لوحة الوكيل في نفس الصفحة، دون انتقال أو فقدان مكان القراءة
       if (!openAiSheetInPage(true)) {

@@ -5,8 +5,8 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v43";
-const BOOK_CACHE = "chatpro-book-pages-v1";
+const CACHE = "chatpro-offline-v44";
+const BOOK_CACHE = "chatpro-book-pages-v2";
 
 const PRECACHE = [
   "/",
@@ -33,12 +33,13 @@ const PRECACHE = [
   "/js/db_usage.js?v=51",
   "/js/notify.js?v=51",
   "/js/profile.js?v=53",
-  "/js/study.js?v=43",
+  "/js/study.js?v=44",
   "/js/app.js?v=62",
   "/js/vendor/supabase.js?v=1",
   "/js/auth-guard.js?v=1",
   "/js/quick_links.js?v=57",
   "/js/back-button.js?v=57",
+  "/js/media-fallback.js?v=1",
   "/js/offline.js?v=2",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
 ];
@@ -95,8 +96,10 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // صفحات الكتب من Cloudinary: كاش أولاً لتعمل بغير نت بعد أول فتح
-  if (url.hostname === "res.cloudinary.com" && url.pathname.indexOf("/chatpro-books/") >= 0) {
+  // صفحات الكتب: عبر موقعنا نفسه (/api/bookpage) أو Cloudinary مباشرة.
+  // كاش أولاً لتعمل بغير نت بعد أول فتح، وعند فشل الشبكة لا نرفض الطلب بصمت.
+  if ((url.origin === self.location.origin && url.pathname === "/api/bookpage") ||
+      (url.hostname === "res.cloudinary.com" && url.pathname.indexOf("/chatpro-books/") >= 0)) {
     event.respondWith(
       caches.open(BOOK_CACHE).then(function (c) {
         return c.match(req).then(function (cached) {
@@ -104,6 +107,9 @@ self.addEventListener("fetch", function (event) {
           return fetch(req).then(function (res) {
             if (res && res.ok) c.put(req, res.clone());
             return res;
+          }).catch(function () {
+            // محاولة أخيرة بتجاوز كاش المتصفح
+            return fetch(req.url, { cache: "reload" });
           });
         });
       })

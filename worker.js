@@ -324,6 +324,39 @@ function parseQuestions(text, avoidSet, count) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/bookpage" || url.pathname === "/api/media") {
+      // تمرير وسائط Cloudinary الخاصة بالموقع عبر نطاقنا نفسه،
+      // حتى تظهر حتى لو حُجب res.cloudinary.com في شبكة الزائر.
+      if (request.method !== "GET") return json({ error: "method" }, 405);
+      let target = "";
+      if (url.pathname === "/api/bookpage") {
+        const f = url.searchParams.get("f") || "";
+        const pg = parseInt(url.searchParams.get("p") || "0", 10);
+        const folders = ["quran","arabic","english","biology","chemistry","math","physics",
+          "biology-activities","chemistry-activities","physics-activities","math-exercises",
+          "hadith","sira","iman","adab","english-workbook"];
+        if (!folders.includes(f) || !(pg >= 1 && pg <= 400)) return json({ error: "bad_page" }, 400);
+        target = "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + f +
+          "/p" + String(pg).padStart(3, "0") + ".jpg";
+      } else {
+        const u = url.searchParams.get("u") || "";
+        let iu;
+        try { iu = new URL(u); } catch (_) { return json({ error: "bad_url" }, 400); }
+        if (iu.protocol !== "https:" || iu.hostname !== "res.cloudinary.com" ||
+            !iu.pathname.startsWith("/nvthoael/")) return json({ error: "bad_url" }, 400);
+        target = iu.toString();
+      }
+      try {
+        const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl: 2592000 } });
+        if (!upstream.ok) return json({ error: "media_not_found" }, upstream.status);
+        const headers = new Headers();
+        headers.set("Content-Type", upstream.headers.get("Content-Type") || "image/jpeg");
+        headers.set("Cache-Control", "public, max-age=2592000, immutable");
+        return new Response(upstream.body, { status: 200, headers });
+      } catch (_) {
+        return json({ error: "media_unreachable" }, 502);
+      }
+    }
     if (url.pathname === "/api/homework") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
