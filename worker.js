@@ -57,9 +57,18 @@ function pickText(r) {
 }
 
 
-/* ===== Gemini أولاً إن وُجد السر GEMINI_API_KEY في Cloudflare، وWorkers AI احتياط =====
-   المفتاح سرّ في إعدادات الـWorker فقط، لا يظهر في الكود ولا يصل المتصفح. */
+/* ===== Gemini أولاً إن وُجدت أسراره في Cloudflare، وWorkers AI احتياط =====
+   GEMINI_API_KEY الأساسي، وGEMINI_API_KEY_2 وGEMINI_API_KEY_3 احتياطيان
+   من حسابات Google الأخرى التي يملكها صاحب الموقع، يُجرَّبان عند نفاد حصة
+   السابق أو رفضه. المفاتيح أسرار في إعدادات الـWorker فقط، لا تظهر في
+   الكود ولا تصل المتصفح ولا تُسجَّل في التشخيص. */
 let GEMINI_DIAG = "";
+function geminiKeys(env) {
+  return [env.GEMINI_API_KEY, env.GEMINI_API_KEY_2, env.GEMINI_API_KEY_3]
+    .map(function (k) { return k ? String(k).trim() : ""; })
+    .filter(Boolean);
+}
+function hasGemini(env) { return geminiKeys(env).length > 0; }
 async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   opts = opts || {};
   const contents = (history || []).map(function (h) {
@@ -80,7 +89,10 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (opts.json) body.generationConfig.responseMimeType = "application/json";
   let lastErr;
-  for (const model of (opts.models || ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite"])) {
+  const keys = geminiKeys(env);
+  if (!keys.length) throw new Error("gemini not configured");
+  for (let ki = 0; ki < keys.length; ki++) {
+   for (const model of (opts.models || ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite"])) {
     try {
       const ctl = new AbortController();
       const timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 45000);
@@ -88,21 +100,25 @@ async function runGemini(env, prompt, system, history, opts, imageDataUrl) {
       try {
         r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY).trim() },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": keys[ki] },
           body: JSON.stringify(body),
           signal: ctl.signal
         });
       } finally { clearTimeout(timer); }
       if (!r.ok) { let eb = ""; try { eb = (await r.text()).slice(0, 300); } catch (_) {}
-        GEMINI_DIAG = model + " HTTP " + r.status + " " + eb.replace(/AIza[0-9A-Za-z_-]+|AQ\.[0-9A-Za-z_.-]+/g, "[key]");
-        lastErr = new Error("gemini " + r.status); continue; }
+        GEMINI_DIAG = "key" + (ki + 1) + " " + model + " HTTP " + r.status + " " + eb.replace(/AIza[0-9A-Za-z_-]+|AQ\.[0-9A-Za-z_.-]+/g, "[key]");
+        lastErr = new Error("gemini " + r.status);
+        // نفاد الحصة أو مفتاح مرفوض: انتقل للمفتاح الاحتياطي التالي مباشرة
+        if (r.status === 429 || r.status === 401 || r.status === 403) break;
+        continue; }
       const data = await r.json();
       const cand = data && data.candidates && data.candidates[0];
       const text = cand && cand.content && Array.isArray(cand.content.parts)
         ? cand.content.parts.map(function (x) { return x.text || ""; }).join("").trim() : "";
       if (text) return text;
-      GEMINI_DIAG = model + " empty finish=" + (cand && cand.finishReason || "?"); lastErr = new Error("gemini empty");
-    } catch (e) { GEMINI_DIAG = model + " fetch " + String(e && e.message || e).slice(0,200); lastErr = e; }
+      GEMINI_DIAG = "key" + (ki + 1) + " " + model + " empty finish=" + (cand && cand.finishReason || "?"); lastErr = new Error("gemini empty");
+    } catch (e) { GEMINI_DIAG = "key" + (ki + 1) + " " + model + " fetch " + String(e && e.message || e).slice(0,200); lastErr = e; }
+   }
   }
   throw lastErr || new Error("gemini failed");
 }
@@ -112,7 +128,7 @@ async function runText(env, prompt, system, history, opts) {
   const models = opts.cheap
     ? ["@cf/meta/llama-3.1-8b-instruct-fp8-fast", "@cf/mistralai/mistral-small-3.1-24b-instruct"]
     : ["@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct-fp8-fast"];
-  if (env.GEMINI_API_KEY) {
+  if (hasGemini(env)) {
     try { return await runGemini(env, prompt, system || SYSTEM, history, opts); } catch (_) {}
   }
   if (!env.AI) throw new Error("no ai provider");
@@ -137,7 +153,7 @@ async function runText(env, prompt, system, history, opts) {
 async function runVision(env, prompt, dataUrl, system, history, opts) {
   opts = opts || {};
   const sys = system || SYSTEM;
-  if (env.GEMINI_API_KEY) {
+  if (hasGemini(env)) {
     try { return await runGemini(env, prompt, sys, history, opts, dataUrl); } catch (_) {}
   }
   if (!env.AI) throw new Error("no ai provider");
@@ -196,7 +212,7 @@ const OCR_PROMPT = [
 ].join("\n");
 
 async function transcribeImage(env, dataUrl) {
-  if (env.GEMINI_API_KEY) {
+  if (hasGemini(env)) {
     try {
       const t = await runGemini(env, OCR_PROMPT, null, [], { maxTokens: 2000, temperature: 0.1 }, dataUrl);
       if ((t.match(/[\u0600-\u06FF]/g) || []).length > 40 || t.length > 200) return t;
@@ -544,7 +560,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.GEMINI_API_KEY) return json({ error: "Gemini غير مفعّل" }, 503);
+      if (!hasGemini(env)) return json({ error: "Gemini غير مفعّل" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const f = String(body.folder || "");
@@ -691,7 +707,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !hasGemini(env)) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const question = String(body.question || "").trim().slice(0, 2000);
@@ -724,7 +740,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !hasGemini(env)) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const mode = ["explain", "ask", "exercise"].includes(body.mode) ? body.mode : "explain";
@@ -810,7 +826,7 @@ export default {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";
       if (origin && new URL(origin).host !== url.host) return json({ error: "origin" }, 403);
-      if (!env.AI && !env.GEMINI_API_KEY) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
+      if (!env.AI && !hasGemini(env)) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const subject = String(body.subject || "").trim().slice(0, 80);
