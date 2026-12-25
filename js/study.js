@@ -7138,17 +7138,31 @@
     bindBookReader(book, cur, function (n) { renderBook(bookKey, n); }, figureModel(book.folder, ""));
   }
 
+  // نماذج الشهادة الثانوية — القسم العلمي فقط، من بوابة مكتب وزارة التربية والتعليم بحضرموت
+  // https://meoh.gov.ye/services/high-school-exam-forms/ — الاختبارات نفسها صور صفحات داخل الموقع
   const MINISTERIAL = [
-    ["📐 الرياضيات — الجبر والهندسة", "https://www.yemenbooks.com/2023/09/Exams-Forms-Mathematics-AlgebraAndGeometry-Scientific-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2020-2021، 2021-2022، 2023-2024، 2024-2025"],
-    ["📐 الرياضيات — التفاضل والتكامل", "https://www.yemenbooks.com/2023/09/Exams-Forms-Mathematics-Calculus-Scientific-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2021-2022، 2023-2024، 2024-2025"],
-    ["⚛️ الفيزياء", "https://www.yemenbooks.com/2023/09/Exams-Forms-Physics-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2021-2022، 2023-2024، 2024-2025"],
-    ["🧪 الكيمياء", "https://www.yemenbooks.com/2023/09/Exams-Forms-Chemistry-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2019-2020 إلى 2024-2025 • عدن 2020-2021 إلى 2024-2025"],
-    ["🧬 الأحياء", "https://www.yemenbooks.com/2023/09/Exams-Forms-Biology-Third-Secondary-Grade-Yemen.html", "صنعاء أتمتة 2020-2021 إلى 2024-2025 • عدن 2021-2022، 2023-2024، 2024-2025"],
-    ["🔤 اللغة الإنجليزية", "https://www.yemenbooks.com/2023/09/Exams-Forms-English-Language-Third-Secondary-Grade-Yemen.html", "صنعاء علمي أتمتة 2019-2020 إلى 2024-2025 • عدن علمي 2022-2023 إلى 2024-2025"],
-    ["🕌 القرآن الكريم", "https://www.yemenbooks.com/2023/09/Exams-Forms-Quran-Third-Secondary-Grade-Yemen.html", "صنعاء علمي أتمتة 2019-2020 إلى 2024-2025 • عدن علمي 2020-2021، 2021-2022، 2022-2023، 2024-2025"],
-    ["📖 اللغة العربية", "https://www.yemen-manhaj.com/exams/arabic/", "نماذج وزارية علمي 2020 إلى 2026"],
-    ["🌙 التربية الإسلامية", "https://www.yemen-manhaj.com/exams/islamic/", "نماذج وزارية علمي 2023 إلى 2026"]
+    ["2023-2024", [
+      ["stats23","📊 الإحصاء",24],["bio23","🧬 الأحياء",12],["islamic23","🌙 التربية الإسلامية",26],
+      ["quran23","🕌 القرآن الكريم",14],["chemistry23","🧪 الكيمياء",14],["english23","🔤 اللغة الإنجليزية علمي",12],
+      ["arabic23","📖 اللغة العربية",20],["calculus23","📐 التفاضل والتكامل",18],["algebra23","📐 الجبر والهندسة",18],
+      ["physics23","⚛️ الفيزياء",18]
+    ]],
+    ["نماذج إضافية من المصدر", [
+      ["stats-x","📊 الإحصاء الرياضي",15],["bio-x","🧬 الأحياء",15],["english-x","🔤 الإنجليزي علمي",15],
+      ["islamic-x","🌙 التربية الإسلامية",27],["physics-x","⚛️ الفيزياء",3],["quran-x","🕌 القرآن الكريم",27]
+    ]],
+    ["2018-2019 علمي", [
+      ["bio18","🧬 الأحياء",10],["islamic18","🌙 التربية الإسلامية",21],["calculus18","📐 التفاضل والتكامل",18],
+      ["algebra18","📐 الجبر والهندسة",18],["physics18","⚛️ الفيزياء",18],["quran18","🕌 القرآن الكريم",23],
+      ["chemistry18","🧪 الكيمياء",18],["english18","🔤 اللغة الإنجليزية",5],["arabic18","📖 اللغة العربية",22]
+    ]],
+    ["2017-2018 علمي", [
+      ["bio17","🧬 الأحياء",18],["islamic17","🌙 التربية الإسلامية",21],["calculus17","📐 التفاضل والتكامل",10],
+      ["algebra17","📐 الجبر والهندسة",15],["physics17","⚛️ الفيزياء",15],["quran17","🕌 القرآن الكريم",15],
+      ["chemistry17","🧪 الكيمياء",15],["english17","🔤 اللغة الإنجليزية",18],["arabic17","📖 اللغة العربية",15]
+    ]]
   ];
+  function examPageUrl(slug, pg) { return "/api/bookpage?f=exam-" + slug + "&p=" + pg; }
 
   const QUESTIONS = [
     {
@@ -10324,7 +10338,7 @@
         return `<button class="st-subject" data-book="${b.folder}"><span class="ic">${b.icon}</span><b>${esc(b.title)}</b><span>${b.pages} صفحة • قلّبها هنا</span></button>`;
       }).join("")}</div>
       <button class="st-item" id="stHomework"><b>🤖 وكيل حلول الواجب</b><span>صوّر سؤال الواجب أو اكتبه، ويشرحه لك خطوة بخطوة</span></button>
-      <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — صنعاء وعدن، بالسنوات</span></button>
+      <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — كل المواد بالسنوات</span></button>
       <button class="st-item" id="stMaterials"><b>☁️ موادّي المرفوعة</b><span>صور وملفات دروسك محفوظة في Cloudinary</span></button>
     </div>`;
     rootEl.querySelector("#stHome").onclick = function () { ctxRef.switchView("home"); };
@@ -11592,12 +11606,72 @@
     stNavSave({ screen: "ministerial" });
     rootEl.innerHTML = `<div class="st-wrap">${header("🏛️ الاختبارات الوزارية السابقة")}
       <div class="st-panel"><span class="st-badge">ثالث ثانوي علمي فقط</span>
-      <p style="margin:6px 0 0">نماذج اختبارات الوزارة للسنوات السابقة من مصادرها، تفتح في صفحة جديدة وتحتاج نت. تدرّب عليها كأنك في قاعة الامتحان ⏱️</p></div>
-      <div class="st-list">${MINISTERIAL.map(function (m) {
-        return `<a class="st-item" href="${m[1]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(m[0])}</b><span>${esc(m[2])}</span></a>`;
-      }).join("")}</div>
+      <p style="margin:6px 0 0">نماذج اختبارات الشهادة الثانوية للقسم العلمي من بوابة مكتب وزارة التربية والتعليم بحضرموت، داخل موقعك صفحة صفحة. تدرّب عليها كأنك في قاعة الامتحان ⏱️</p></div>
+      ${MINISTERIAL.map(function (g) {
+        return `<h3 style="margin:14px 4px 8px">${esc(g[0])}</h3><div class="st-list">${g[1].map(function (m) {
+          return `<button class="st-item" data-exam="${m[0]}" data-title="${esc(m[1])} — ${esc(g[0])}" data-pages="${m[2]}"><b>${esc(m[1])}</b><span>${m[2]} صفحة • افتح الاختبار داخل الموقع</span></button>`;
+        }).join("")}</div>`;
+      }).join("")}
     </div>`;
     bindBack(renderHome);
+    rootEl.querySelectorAll("[data-exam]").forEach(function (b) {
+      b.onclick = function () { renderExam(b.getAttribute("data-exam"), b.getAttribute("data-title"), parseInt(b.getAttribute("data-pages"), 10), 1); };
+    });
+  }
+
+  function renderExam(slug, title, pages, cur) {
+    cleanup();
+    cur = Math.max(1, Math.min(cur || 1, pages));
+    rootEl.innerHTML = `<div class="st-wrap">${header("🏛️ " + title)}
+      <div class="st-book"><div class="st-book-head"><span class="st-badge">${esc(title)} • صفحة ${cur} من ${pages}</span></div>
+      <div class="st-pageimg-wrap"><img class="st-pageimg" id="stExamImg" src="${examPageUrl(slug, cur)}" alt="${esc(title)} — صفحة ${cur}"></div>
+      ${cur < pages ? `<img src="${examPageUrl(slug, cur + 1)}" alt="" style="display:none">` : ""}
+      <div class="st-book-foot">— صفحة ${cur} من ${pages} —</div></div>
+      <div class="st-toolbar">
+        <button id="stExamPrev" ${cur <= 1 ? "disabled" : ""}>➡️ السابقة</button>
+        <span class="st-badge">${cur} / ${pages}</span>
+        <button class="next" id="stExamNext" ${cur >= pages ? "disabled" : ""}>التالية ⬅️</button>
+        <input id="stExamGo" type="number" min="1" max="${pages}" placeholder="صفحة">
+        <button id="stExamGoBtn">اذهب</button>
+      </div>
+      <div class="st-hint">👆 اسحب الصفحة بإصبعك: يميناً للصفحة التالية، ويساراً للسابقة</div>
+      <div class="st-row" style="margin-top:10px"><button class="btn-secondary" id="stExamSolutions">✅ الحلول النموذجية</button></div>
+      <div id="stExamSolBox"></div>
+    </div>`;
+    bindBack(renderMinisterial);
+    const go = function (n) { renderExam(slug, title, pages, n); window.scrollTo(0, 0); };
+    const prev = rootEl.querySelector("#stExamPrev"), next = rootEl.querySelector("#stExamNext");
+    if (prev) prev.onclick = function () { go(cur - 1); };
+    if (next) next.onclick = function () { go(cur + 1); };
+    rootEl.querySelector("#stExamGoBtn").onclick = function () {
+      const v = parseInt(rootEl.querySelector("#stExamGo").value, 10);
+      if (v >= 1) go(Math.min(pages, v));
+    };
+    let tx = null;
+    const img = rootEl.querySelector("#stExamImg");
+    img.addEventListener("touchstart", function (e) { tx = e.touches[0].clientX; }, { passive: true });
+    img.addEventListener("touchend", function (e) {
+      if (tx === null) return;
+      const dx = e.changedTouches[0].clientX - tx; tx = null;
+      if (dx > 60 && cur < pages) go(cur + 1);
+      else if (dx < -60 && cur > 1) go(cur - 1);
+    }, { passive: true });
+    rootEl.querySelector("#stExamSolutions").onclick = async function () {
+      const box = rootEl.querySelector("#stExamSolBox");
+      box.innerHTML = `<div class="st-panel">⏳ تُحمَّل الحلول النموذجية…</div>`;
+      try {
+        const r = await fetch("js/exam-solutions/" + slug + ".json");
+        if (!r.ok) throw new Error("not_ready");
+        const data = await r.json();
+        box.innerHTML = `<div class="st-panel"><h3>✅ الحلول النموذجية — ${esc(title)}</h3>` +
+          (data.items || []).map(function (it) {
+            return `<div style="margin:10px 0"><b>${esc(it.q)}</b><p style="margin:4px 0">${esc(it.a)}</p></div>`;
+          }).join("") + `</div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="st-panel">⏳ حلول هذا الاختبار قيد الإعداد وتُضاف دفعة بعد دفعة بالسنوات.</div>`;
+      }
+      box.scrollIntoView({ behavior: "smooth" });
+    };
   }
 
   function renderQuiz(mode, subjectId) {

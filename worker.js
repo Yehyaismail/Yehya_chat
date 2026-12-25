@@ -582,9 +582,14 @@ export default {
         const folders = ["quran","arabic","english","biology","chemistry","math","physics",
           "biology-activities","chemistry-activities","physics-activities","math-exercises",
           "hadith","sira","iman","adab","english-workbook"];
-        if (!folders.includes(f) || !(pg >= 1 && pg <= 400)) return json({ error: "bad_page" }, 400);
-        target = "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + f +
-          "/p" + String(pg).padStart(3, "0") + ".jpg";
+        if (!(pg >= 1 && pg <= 400)) return json({ error: "bad_page" }, 400);
+        if (f.startsWith("exam-") && /^[a-z0-9-]+$/.test(f.slice(5))) {
+          target = "https://res.cloudinary.com/nvthoael/image/upload/chatpro-exams/" + f.slice(5) +
+            "/p" + String(pg).padStart(3, "0") + ".jpg";
+        } else if (folders.includes(f)) {
+          target = "https://res.cloudinary.com/nvthoael/image/upload/chatpro-books/" + f +
+            "/p" + String(pg).padStart(3, "0") + ".jpg";
+        } else return json({ error: "bad_page" }, 400);
       } else {
         const u = url.searchParams.get("u") || "";
         let iu;
