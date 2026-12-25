@@ -5408,7 +5408,7 @@
   const htmlBookCache = {};
   function loadHtmlBook(folder, cb) {
     if (htmlBookCache[folder]) return cb(htmlBookCache[folder]);
-    fetch("js/bookhtml/" + folder + ".json?v=1").then(function (r) {
+    fetch("js/bookhtml/" + folder + ".json?v=2").then(function (r) {
       if (!r.ok) throw new Error("nf"); return r.json();
     }).then(function (d) { htmlBookCache[folder] = d; cb(d); })
       .catch(function () { cb(null); });
