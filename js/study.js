@@ -8120,6 +8120,7 @@
       body: JSON.stringify({
         subject: ctx.subject || "", unit: ctx.unit || "", lesson: ctx.lesson || "",
         page: ctx.page || "", imageUrl: ctx.imageUrl || undefined,
+        pageText: pageTextGet(ctx.imageUrl) || undefined,
         contextText: (ctx.contextText || "").slice(0, 3500),
         count: count || 6,
         avoid: (avoidTexts || []).slice(0, 30),
@@ -8129,6 +8130,7 @@
     });
     const data = await res.json().catch(function () { return {}; });
     if (!res.ok || !Array.isArray(data.questions)) throw new Error(data.error || "تعذّر توليد أسئلة جديدة الآن");
+    if (data.pageText) pageTextSave(ctx.imageUrl, data.pageText);
     const avoid = new Set((avoidTexts || []).map(qNorm));
     return data.questions.filter(function (q) { return validQuestion(q) && !avoid.has(qNorm(q.q)); })
       .map(function (q) { return withQid(q, { src: "ai" }); });
@@ -9141,6 +9143,26 @@
   /* ===================== وكيل الشرح والأسئلة (كل مادة وصفحة ودرس) ===================== */
   let aiPanelSeq = 0;
   const aiPanelCtx = {};
+
+  /* نص الصفحة المستخرج مرة واحدة: يُحفظ على الجهاز لكل كتاب/صفحة،
+     ثم الشرح والتلخيص والأسئلة والمتابعات تعمل منه دون إعادة قراءة الصورة */
+  const PAGE_TEXT_KEY = "chatpro-page-text-v1";
+  function pageTextLoad() { try { return JSON.parse(localStorage.getItem(PAGE_TEXT_KEY) || "{}"); } catch (_) { return {}; } }
+  function pageTextGet(imageUrl) {
+    if (!imageUrl) return "";
+    const t = pageTextLoad()[imageUrl];
+    return t && t.length >= 80 ? t : "";
+  }
+  function pageTextSave(imageUrl, text) {
+    if (!imageUrl || !text || text.length < 80) return;
+    try {
+      const all = pageTextLoad();
+      all[imageUrl] = String(text).slice(0, 9000);
+      const keys = Object.keys(all);
+      if (keys.length > 250) keys.slice(0, keys.length - 250).forEach(function (k) { delete all[k]; });
+      localStorage.setItem(PAGE_TEXT_KEY, JSON.stringify(all));
+    } catch (_) {}
+  }
   function aiStoreLoad() {
     try { return JSON.parse(localStorage.getItem(storeKey() + "_ai") || "{}"); } catch (_) { return {}; }
   }
@@ -9190,6 +9212,7 @@
         <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
         <button class="btn-secondary" data-ai-exercise style="flex:1;min-width:150px">✏️ اشرح حل التمارين</button>
       </div>
+      ${ctx.imageUrl ? `<div style="margin-top:8px"><button type="button" class="btn-secondary" data-ai-pagetext>📄 نص الصفحة المستخرج</button><div data-ai-pagetext-out style="display:none;margin-top:8px;white-space:pre-wrap;line-height:1.9;background:rgba(124,58,237,.05);padding:12px;border-radius:12px;font-size:14px"></div></div>` : ""}
       <div data-ai-out style="margin-top:10px">${saved.explain
         ? `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(saved.explain)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`
         : ""}</div>
@@ -9250,6 +9273,7 @@
       mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
       unit: ctx.unit || "", page: ctx.page || "", question: question || "",
       imageUrl: wantsPage ? (ctx.imageUrl || undefined) : undefined,
+      pageText: pageTextGet(ctx.imageUrl) || undefined,
       contextText: ctx.contextText || undefined,
       history: history || undefined,
       addressForm: addressForm()
@@ -9262,7 +9286,7 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
-        if (res.ok && data.answer) return data.answer;
+        if (res.ok && data.answer) { if (data.pageText) pageTextSave(ctx.imageUrl, data.pageText); return data.answer; }
         lastErr = new Error(data.error || "تعذّر الشرح الآن");
         // نفاد الحصة أو خطأ طلب لا يفيد معه التكرار
         if (res.status === 400 || res.status === 403 || /حصة الذكاء/.test(data.error || "")) break;
@@ -9294,6 +9318,13 @@
         paint();
       })();
       if (!ctx) return;
+      const ptBtn = panel.querySelector("[data-ai-pagetext]");
+      if (ptBtn) ptBtn.onclick = function () {
+        const box = panel.querySelector("[data-ai-pagetext-out]");
+        const t = pageTextGet(ctx.imageUrl);
+        box.textContent = t || "لم يُستخرج نص هذه الصفحة بعد. اضغط «اشرح لي» مرة واحدة، فيُقرأ نص الصفحة ويُحفظ هنا، ثم يعمل الشرح والتلخيص والأسئلة منه دون إعادة قراءة الصورة.";
+        box.style.display = box.style.display === "none" ? "block" : "none";
+      };
       const out = panel.querySelector("[data-ai-out]");
       const chatBox = panel.querySelector("[data-ai-chat]");
       const errBox = panel.querySelector("[data-ai-err]");

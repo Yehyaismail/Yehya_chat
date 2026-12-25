@@ -255,9 +255,40 @@ async function transcribeImage(env, dataUrl) {
   return best;
 }
 
-async function runPageVision(env, prompt, dataUrls, system, history, opts) {
-  opts = opts || {};
-  // الصفحة كاملة أولاً (طلب واحد بدل طلبين): النصفان احتياط إن ضعفت القراءة
+
+/* ===== نص الصفحة المستخرج مرة واحدة ثم يُعاد استخدامه =====
+   اقتراح صاحب الموقع: صورة الصفحة تُقرأ OCR مرة واحدة، يُحفظ نصها
+   في كاش Cloudflare لكل كتاب/صفحة، ثم الشرح والتلخيص والأسئلة
+   والمتابعات تعمل من النص المحفوظ دون إعادة قراءة الصورة كل مرة،
+   توفيراً لحصة الذكاء. ويُعاد النص للمتصفح ليحفظه على الجهاز أيضاً. */
+let LAST_PAGE_TEXT = "";
+let LAST_OCR_CACHED = false;
+function ocrCacheRequest(imageUrl) {
+  try {
+    const iu = new URL(imageUrl);
+    return new Request("https://chatpro-ocr-cache.invalid" + iu.pathname);
+  } catch (_) { return null; }
+}
+async function getCachedPageText(imageUrl) {
+  const req = ocrCacheRequest(imageUrl);
+  if (!req || typeof caches === "undefined") return "";
+  try {
+    const hit = await caches.default.match(req);
+    if (hit) { const t = await hit.text(); if (t && t.length >= 80) return t; }
+  } catch (_) {}
+  return "";
+}
+async function putCachedPageText(imageUrl, text) {
+  const req = ocrCacheRequest(imageUrl);
+  if (!req || !text || text.length < 80 || typeof caches === "undefined") return;
+  try {
+    await caches.default.put(req, new Response(text, {
+      headers: { "Content-Type": "text/plain; charset=utf-8",
+                 "Cache-Control": "public, max-age=31536000, immutable" }
+    }));
+  } catch (_) {}
+}
+async function ocrDataUrls(env, dataUrls) {
   let texts = [await transcribeImage(env, dataUrls[0])];
   const firstArabic = (texts[0].match(/[\u0600-\u06FF]/g) || []).length;
   if (dataUrls.length > 1 && firstArabic < 160) {
@@ -267,16 +298,34 @@ async function runPageVision(env, prompt, dataUrls, system, history, opts) {
   texts.forEach(function (t, i) {
     if (t) parts.push((texts.length > 1 ? (i === 0 ? "— النصف العلوي من الصفحة —\n" : "— النصف السفلي من الصفحة —\n") : "") + t);
   });
-  const seen = parts.join("\n").trim();
+  return parts.join("\n").trim();
+}
+function groundedPrompt(prompt, seen) {
+  return prompt +
+    "\n\nنص الصفحة كما قُرئ من صورتها حرفياً (هذا مصدرك الوحيد عن محتوى الصفحة):\n" + seen.slice(0, 7000) +
+    "\n\nتعليمات إلزامية: اشرح هذه الصفحة بعينها لا الدرس عموماً. اذكر عناوينها وأمثلتها وتمارينها وأشكالها وأرقامها كما في النص المقروء، " +
+    "ولا تضف موضوعات أو أمثلة من خارج الصفحة، ولا تخترع معادلات أو أرقاماً: انقلها كما في النسخ، وإن غمضت معادلة فقل إنها غير واضحة في الصورة بدل تأليفها.";
+}
+
+async function runPageVision(env, prompt, dataUrls, system, history, opts, imageUrl) {
+  opts = opts || {};
+  LAST_PAGE_TEXT = ""; LAST_OCR_CACHED = false;
+  // نص محفوظ من قراءة سابقة؟ لا إعادة OCR أبداً
+  if (imageUrl) {
+    const cached = await getCachedPageText(imageUrl);
+    if (cached) {
+      LAST_PAGE_TEXT = cached; LAST_OCR_CACHED = true;
+      return runText(env, groundedPrompt(prompt, cached), system, history, opts);
+    }
+  }
+  const seen = await ocrDataUrls(env, dataUrls);
   if (seen.length < 80) {
     // فشلت القراءة: رجوع للرؤية المباشرة بدل اختراع محتوى
     return runVision(env, prompt, dataUrls[0], system, history, opts);
   }
-  const grounded = prompt +
-    "\n\nنص الصفحة كما قُرئ من صورتها حرفياً (هذا مصدرك الوحيد عن محتوى الصفحة):\n" + seen.slice(0, 7000) +
-    "\n\nتعليمات إلزامية: اشرح هذه الصفحة بعينها لا الدرس عموماً. اذكر عناوينها وأمثلتها وتمارينها وأشكالها وأرقامها كما في النص المقروء، " +
-    "ولا تضف موضوعات أو أمثلة من خارج الصفحة، ولا تخترع معادلات أو أرقاماً: انقلها كما في النسخ، وإن غمضت معادلة فقل إنها غير واضحة في الصورة بدل تأليفها.";
-  return runText(env, grounded, system, history, opts);
+  LAST_PAGE_TEXT = seen;
+  if (imageUrl) await putCachedPageText(imageUrl, seen);
+  return runText(env, groundedPrompt(prompt, seen), system, history, opts);
 }
 
 async function fetchAsDataUrl(u) {
@@ -754,6 +803,7 @@ export default {
         .filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string")
         .map(h => ({ role: h.role, content: h.content.slice(0, 2500) })) : [];
       let image = typeof body.image === "string" ? body.image : "";
+      const clientPageText = String(body.pageText || "").trim().slice(0, 9000);
       let pageHalves = [];
       const imageUrl = String(body.imageUrl || "").trim();
       const needsPageReadEarly = mode === "explain" ||
@@ -762,7 +812,7 @@ export default {
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
         return json({ error: "الصورة كبيرة أو غير مدعومة، جرّب صورة أصغر" }, 400);
       }
-      if (!image && imageUrl && needsPageReadEarly) {
+      if (!image && imageUrl && needsPageReadEarly && clientPageText.length < 80) {
         // صورة صفحة الكتاب من Cloudinary فقط (قائمة سماح صارمة)
         let iu;
         try { iu = new URL(imageUrl); } catch (_) { return json({ error: "رابط صورة غير صالح" }, 400); }
@@ -814,10 +864,20 @@ export default {
       try {
         const o = notUnderstood ? { maxTokens: 400, cheap: true } : (mode === "ask" ? { maxTokens: 600, cheap: true } : {});
         const needsPageRead = needsPageReadEarly;
-        const answer = image && needsPageRead
-          ? await runPageVision(env, prompt, [image].concat(pageHalves), TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o)
-          : await runText(env, prompt, TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o);
-        return json({ answer });
+        let answer;
+        LAST_PAGE_TEXT = ""; LAST_OCR_CACHED = false;
+        if (clientPageText.length >= 80 && (needsPageRead || mode === "ask")) {
+          // نص الصفحة محفوظ على جهاز الطالب: شرح/تلخيص/متابعة من النص، بلا صورة ولا OCR
+          LAST_PAGE_TEXT = clientPageText; LAST_OCR_CACHED = true;
+          answer = await runText(env, groundedPrompt(prompt, clientPageText),
+            TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o);
+        } else if (image && needsPageRead) {
+          answer = await runPageVision(env, prompt, [image].concat(pageHalves),
+            TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o, imageUrl || "");
+        } else {
+          answer = await runText(env, prompt, TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, o);
+        }
+        return json({ answer, pageText: LAST_PAGE_TEXT || undefined, ocrCached: LAST_OCR_CACHED || undefined });
       } catch (e) {
         return json({ error: aiErrorMessage(e) || "تعذّر الشرح الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
@@ -843,15 +903,18 @@ export default {
         : [];
       if (!subject && !lesson) return json({ error: "حدّد المادة أو الدرس" }, 400);
       // أسئلة مرتبطة برقم الصفحة وشرحها تحديداً: تُقرأ صورة الصفحة أولاً
-      let pageText = "";
-      if (imageUrl) {
+      let pageText = String(body.pageText || "").trim().slice(0, 9000);
+      let ocrCached = pageText.length >= 80;
+      if (pageText.length < 80 && imageUrl) pageText = await getCachedPageText(imageUrl), ocrCached = pageText.length >= 80;
+      if (pageText.length < 80 && imageUrl) {
         let iu;
         try { iu = new URL(imageUrl); } catch (_) { return json({ error: "رابط صورة غير صالح" }, 400); }
         if (iu.protocol !== "https:" || iu.hostname !== "res.cloudinary.com" ||
             !/^\/nvthoael\/image\/upload\/chatpro-books\/[a-z0-9-]+\/p\d{3}\.jpg$/.test(iu.pathname)) {
           return json({ error: "رابط صورة غير مسموح" }, 400);
         }
-        try { pageText = await transcribeImage(env, await fetchAsDataUrl(iu.toString())); }
+        try { pageText = await transcribeImage(env, await fetchAsDataUrl(iu.toString()));
+              if (pageText.length >= 80) await putCachedPageText(imageUrl, pageText); }
         catch (_) { pageText = ""; }
       }
       const avoidSet = new Set(avoid.map(qNormW));
@@ -882,7 +945,7 @@ export default {
           questions = questions.slice(0, count);
         }
         if (!questions.length) return json({ error: "لم تصل أسئلة صالحة، جرّب مرة أخرى" }, 502);
-        return json({ questions });
+        return json({ questions, pageText: pageText || undefined, ocrCached: ocrCached || undefined });
       } catch (e) {
         return json({ error: aiErrorMessage(e) || "تعذّر توليد أسئلة جديدة الآن، جرّب مرة أخرى بعد قليل", detail: (String(e && e.message || e).slice(0, 200) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
