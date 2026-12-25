@@ -326,6 +326,183 @@ function parseQuestions(text, avoidSet, count) {
   return out;
 }
 
+/* ===== إشعارات مجانية: تيليجرام + إشعارات الموقع (Web Push) =====
+   الأسرار في Cloudflare فقط: TELEGRAM_BOT_TOKEN و VAPID_PRIVATE_KEY.
+   الاشتراكات ومعرّف محادثة تيليجرام محفوظة مشفّرة في app_settings
+   (مفتاح التشفير مشتق من السر نفسه، فلا تُقرأ من قاعدة البيانات). */
+const SB_URL = "https://zyhpnzexntvtaltwxxnv.supabase.co";
+const SB_KEY = "sb_publishable_8ViCn7uSIIiHReVbXALxGw_M11RLI2Q";
+const NOTIFY_MEM = new Map();
+
+function b64uEncode(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64uDecode(str) {
+  str = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (str.length % 4) str += "=";
+  const bin = atob(str);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function aesKeyFromSecret(secret) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("chatpro-notify:" + secret));
+  return crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function encryptJSON(secret, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await aesKeyFromSecret(secret);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key,
+    new TextEncoder().encode(JSON.stringify(obj)));
+  return { iv: b64uEncode(iv), ct: b64uEncode(ct) };
+}
+async function decryptJSON(secret, box) {
+  if (!secret || !box || !box.iv || !box.ct) return null;
+  try {
+    const key = await aesKeyFromSecret(secret);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64uDecode(box.iv) }, key, b64uDecode(box.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch (_) { return null; }
+}
+async function sbGetSetting(keyName) {
+  try {
+    const r = await fetch(SB_URL + "/rest/v1/app_settings?select=value&key=eq." + encodeURIComponent(keyName),
+      { headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY } });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return rows && rows[0] ? rows[0].value : null;
+  } catch (_) { return null; }
+}
+async function sbUpsertSetting(jwt, keyName, value) {
+  const r = await fetch(SB_URL + "/rest/v1/app_settings", {
+    method: "POST",
+    headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt,
+      "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ key: keyName, value })
+  });
+  return r.ok;
+}
+async function verifyUser(jwt) {
+  if (!jwt || typeof jwt !== "string" || jwt.length < 20) return null;
+  try {
+    const r = await fetch(SB_URL + "/auth/v1/user",
+      { headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt } });
+    if (!r.ok) return null;
+    const user = await r.json();
+    if (!user || !user.id) return null;
+    let profile = null;
+    const pr = await fetch(SB_URL + "/rest/v1/profiles?select=id,display_name,role&id=eq." + user.id,
+      { headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt } });
+    if (pr.ok) { const rows = await pr.json(); profile = rows && rows[0] ? rows[0] : null; }
+    return { user, profile };
+  } catch (_) { return null; }
+}
+function riyadhTime() {
+  try {
+    return new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit" }).format(new Date());
+  } catch (_) { return ""; }
+}
+async function sendTelegram(env, text) {
+  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, why: "no_token" };
+  const row = await sbGetSetting("notify_telegram");
+  const data = row ? await decryptJSON(env.TELEGRAM_BOT_TOKEN, row.box) : null;
+  const chatId = data && data.chat_id;
+  if (!chatId) return { ok: false, why: "no_chat_id" };
+  try {
+    const r = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text })
+    });
+    return { ok: r.ok, why: r.ok ? "" : "telegram_" + r.status };
+  } catch (_) { return { ok: false, why: "telegram_unreachable" }; }
+}
+async function hkdf(salt, ikm, info, length) {
+  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8);
+  return new Uint8Array(bits);
+}
+async function sendWebPush(env, title, bodyText) {
+  if (!env.VAPID_PRIVATE_KEY) return { ok: false, why: "no_vapid" };
+  const row = await sbGetSetting("notify_push");
+  if (!row || !row.vapid_public) return { ok: false, why: "no_subscription" };
+  const subs = await decryptJSON(env.VAPID_PRIVATE_KEY, row.box);
+  if (!Array.isArray(subs) || !subs.length) return { ok: false, why: "no_subscription" };
+  const pub = b64uDecode(row.vapid_public);
+  if (pub.length !== 65) return { ok: false, why: "bad_vapid_public" };
+  const vapidKey = await crypto.subtle.importKey("jwk", {
+    kty: "EC", crv: "P-256",
+    x: b64uEncode(pub.slice(1, 33)), y: b64uEncode(pub.slice(33, 65)),
+    d: env.VAPID_PRIVATE_KEY
+  }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const payload = new TextEncoder().encode(JSON.stringify(
+    { title, body: bodyText, url: "https://yehya-chat.vercel.app/" }));
+  let sent = 0, lastWhy = "";
+  for (const sub of subs.slice(0, 5)) {
+    try {
+      const endpoint = new URL(sub.endpoint);
+      const header = b64uEncode(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+      const claims = b64uEncode(new TextEncoder().encode(JSON.stringify({
+        aud: endpoint.origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+        sub: "mailto:admin@yehya-chat.vercel.app"
+      })));
+      const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, vapidKey,
+        new TextEncoder().encode(header + "." + claims));
+      const jwt = header + "." + claims + "." + b64uEncode(sig);
+      // تشفير الحمولة aes128gcm (RFC 8291)
+      const uaPub = b64uDecode(sub.keys.p256dh);
+      const auth = b64uDecode(sub.keys.auth);
+      const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+      const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+      const uaKey = await crypto.subtle.importKey("raw", uaPub,
+        { name: "ECDH", namedCurve: "P-256" }, false, []);
+      const ecdh = new Uint8Array(await crypto.subtle.deriveBits(
+        { name: "ECDH", public: uaKey }, eph.privateKey, 256));
+      const info = new Uint8Array(14 + 65 + 65);
+      info.set(new TextEncoder().encode("WebPush: info\0"), 0);
+      info.set(uaPub, 14); info.set(asPub, 14 + 65);
+      const ikm = await hkdf(auth, ecdh, info, 32);
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const cek = await hkdf(salt, ikm, new TextEncoder().encode("Content-Encoding: aes128gcm\0"), 16);
+      const nonce = await hkdf(salt, ikm, new TextEncoder().encode("Content-Encoding: nonce\0"), 12);
+      const plain = new Uint8Array(payload.length + 1);
+      plain.set(payload, 0); plain[payload.length] = 2;
+      const aesKey = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+      const ct = new Uint8Array(await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: nonce }, aesKey, plain));
+      const head = new Uint8Array(16 + 4 + 1 + 65);
+      head.set(salt, 0);
+      new DataView(head.buffer).setUint32(16, 4096);
+      head[20] = 65; head.set(asPub, 21);
+      const record = new Uint8Array(head.length + ct.length);
+      record.set(head, 0); record.set(ct, head.length);
+      const r = await fetch(sub.endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Encoding": "aes128gcm",
+          "TTL": "86400", "Urgency": "high",
+          "Authorization": "vapid t=" + jwt + ", k=" + row.vapid_public
+        },
+        body: record
+      });
+      if (r.ok || r.status === 201) sent++;
+      else lastWhy = "push_" + r.status;
+    } catch (e) { lastWhy = "push_error"; }
+  }
+  return { ok: sent > 0, sent, why: lastWhy };
+}
+async function notifyAdmin(env, title, bodyText) {
+  const [tg, push] = await Promise.all([
+    sendTelegram(env, title + "\n" + bodyText),
+    sendWebPush(env, title, bodyText)
+  ]);
+  return { telegram: tg, push };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -400,6 +577,115 @@ export default {
       } catch (e) {
         return json({ error: "تعذّر التحويل الآن", detail: (String(e && e.message || e).slice(0, 160) + (GEMINI_DIAG ? " | gemini: " + GEMINI_DIAG : "")) }, 502);
       }
+    }
+    if (url.pathname === "/api/notify" || url.pathname === "/api/notify-admin") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host &&
+          !/\.vercel\.app$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
+      let body;
+      try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
+      const auth = await verifyUser(String(body.token || ""));
+      if (!auth) return json({ error: "غير مصرّح" }, 401);
+      const name = (auth.profile && auth.profile.display_name) ||
+        String(auth.user.email || "مستخدم").split("@")[0];
+      const isAdmin = !!(auth.profile && auth.profile.role === "admin");
+
+      if (url.pathname === "/api/notify") {
+        const type = body.type === "message" ? "message" : "entry";
+        if (isAdmin) return json({ ok: true, skipped: "admin" });
+        // منع التكرار والإزعاج: الدخول مرة كل 30 دقيقة، والرسالة مرة كل 20 ثانية لكل مستخدم
+        const memKey = auth.user.id + ":" + type;
+        const now = Date.now();
+        const windowMs = type === "entry" ? 30 * 60 * 1000 : 20 * 1000;
+        if (now - (NOTIFY_MEM.get(memKey) || 0) < windowMs)
+          return json({ ok: true, skipped: "recent" });
+        NOTIFY_MEM.set(memKey, now);
+        const title = type === "entry" ? "🔔 دخل موقعك" : "💬 رسالة جديدة في موقعك";
+        const text = type === "entry"
+          ? "دخل " + name + " موقع ChatPro الساعة " + riyadhTime() + " بتوقيت الرياض."
+          : "أرسل " + name + " رسالة جديدة في ChatPro الساعة " + riyadhTime() + " بتوقيت الرياض.";
+        const result = await notifyAdmin(env, title, text);
+        return json({ ok: true, telegram: result.telegram.ok, push: result.push.ok });
+      }
+
+      // /api/notify-admin — للمدير فقط
+      if (!isAdmin) return json({ error: "للمدير فقط" }, 403);
+      const action = String(body.action || "status");
+      if (action === "status") {
+        const pushRow = await sbGetSetting("notify_push");
+        const tgRow = await sbGetSetting("notify_telegram");
+        let subCount = 0;
+        if (pushRow && env.VAPID_PRIVATE_KEY) {
+          const subs = await decryptJSON(env.VAPID_PRIVATE_KEY, pushRow.box);
+          if (Array.isArray(subs)) subCount = subs.length;
+        }
+        let hasChat = false;
+        if (tgRow && env.TELEGRAM_BOT_TOKEN) {
+          const d = await decryptJSON(env.TELEGRAM_BOT_TOKEN, tgRow.box);
+          hasChat = !!(d && d.chat_id);
+        }
+        return json({ ok: true,
+          telegram_token: !!env.TELEGRAM_BOT_TOKEN, telegram_chat: hasChat,
+          vapid_secret: !!env.VAPID_PRIVATE_KEY,
+          vapid_public: (pushRow && pushRow.vapid_public) || "",
+          push_subscriptions: subCount });
+      }
+      if (action === "save-vapid-public") {
+        const pub = String(body.vapid_public || "");
+        if (b64uDecode(pub).length !== 65) return json({ error: "مفتاح غير صالح" }, 400);
+        const ok = await sbUpsertSetting(String(body.token), "notify_push",
+          { vapid_public: pub, box: null });
+        return json({ ok }, ok ? 200 : 502);
+      }
+      if (action === "save-subscription") {
+        if (!env.VAPID_PRIVATE_KEY)
+          return json({ error: "أضف سر VAPID_PRIVATE_KEY في Cloudflare أولاً" }, 503);
+        const sub = body.subscription;
+        if (!sub || typeof sub.endpoint !== "string" || !/^https:\/\//.test(sub.endpoint) ||
+            !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+          return json({ error: "اشتراك غير صالح" }, 400);
+        const row = await sbGetSetting("notify_push");
+        if (!row || !row.vapid_public) return json({ error: "ولّد المفتاح أولاً" }, 409);
+        let subs = await decryptJSON(env.VAPID_PRIVATE_KEY, row.box);
+        if (!Array.isArray(subs)) subs = [];
+        subs = subs.filter(function (s) { return s.endpoint !== sub.endpoint; });
+        subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+        const box = await encryptJSON(env.VAPID_PRIVATE_KEY, subs.slice(-5));
+        const ok = await sbUpsertSetting(String(body.token), "notify_push",
+          { vapid_public: row.vapid_public, box });
+        return json({ ok, subscriptions: subs.length }, ok ? 200 : 502);
+      }
+      if (action === "discover-telegram") {
+        if (!env.TELEGRAM_BOT_TOKEN)
+          return json({ error: "أضف سر TELEGRAM_BOT_TOKEN في Cloudflare أولاً" }, 503);
+        try {
+          const r = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getUpdates");
+          const data = await r.json();
+          const chats = [];
+          for (const u of (data.result || [])) {
+            const chat = u.message && u.message.chat;
+            if (chat && !chats.some(function (c) { return c.id === chat.id; }))
+              chats.push({ id: chat.id, name: chat.first_name || chat.title || chat.username || "" });
+          }
+          return json({ ok: true, chats });
+        } catch (_) { return json({ error: "تعذّر الوصول إلى تيليجرام" }, 502); }
+      }
+      if (action === "save-chat-id") {
+        if (!env.TELEGRAM_BOT_TOKEN)
+          return json({ error: "أضف سر TELEGRAM_BOT_TOKEN في Cloudflare أولاً" }, 503);
+        const chatId = body.chat_id;
+        if (!chatId || !/^-?\d+$/.test(String(chatId))) return json({ error: "معرّف غير صالح" }, 400);
+        const box = await encryptJSON(env.TELEGRAM_BOT_TOKEN, { chat_id: String(chatId) });
+        const ok = await sbUpsertSetting(String(body.token), "notify_telegram", { box });
+        return json({ ok }, ok ? 200 : 502);
+      }
+      if (action === "test") {
+        const result = await notifyAdmin(env, "🔔 تجربة إشعارات ChatPro",
+          "هذه رسالة تجريبية يا يحيى، إشعارات موقعك تعمل ✅ " + riyadhTime() + " بتوقيت الرياض.");
+        return json({ ok: true, telegram: result.telegram, push: result.push });
+      }
+      return json({ error: "إجراء غير معروف" }, 400);
     }
     if (url.pathname === "/api/homework") {
       if (request.method !== "POST") return json({ error: "method" }, 405);

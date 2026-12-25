@@ -868,6 +868,7 @@
         renderComposerBanner();
         await refreshMessages();
         ctxRef.toast("تم إرسال المرفق ✅");
+        if (window.NotifyPro) window.NotifyPro.ping("message");
         return;
       }
       const { error } = await ctxRef.sb.from("messages").insert({
@@ -878,6 +879,7 @@
       replyTo = null;
       const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
       renderComposerBanner();
+      if (window.NotifyPro) window.NotifyPro.ping("message");
       await refreshMessages();
     } catch (err) {
       console.error(err);

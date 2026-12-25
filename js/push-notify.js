@@ -1,0 +1,201 @@
+// ============================================================================
+// js/push-notify.js — إشعارات مجانية للمدير: تيليجرام + إشعارات الموقع نفسه
+// عند دخول أي مستخدم (غير المدير) أو إرساله رسالة يصل المدير إشعار فوري.
+// الإعداد من زر «🔔 الإشعارات» في القائمة الجانبية (للمدير فقط).
+// ============================================================================
+(function () {
+  "use strict";
+  if (window.__PUSH_NOTIFY_LOADED__) return;
+  window.__PUSH_NOTIFY_LOADED__ = true;
+  if (!window.APP_CONFIG || !window.supabase) return;
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  let myRole = null, entryPinged = false;
+
+  function b64u(buf) {
+    const bytes = new Uint8Array(buf); let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64uBytes(str) {
+    str = String(str).replace(/-/g, "+").replace(/_/g, "/");
+    while (str.length % 4) str += "=";
+    const bin = atob(str), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function token() {
+    try {
+      const { data } = await sb.auth.getSession();
+      return data && data.session ? data.session.access_token : "";
+    } catch (_) { return ""; }
+  }
+  async function api(path, body) {
+    const t = await token();
+    if (!t) throw new Error("سجّل الدخول أولاً");
+    const r = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ token: t }, body || {}))
+    });
+    const data = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(data.error || ("خطأ " + r.status));
+    return data;
+  }
+
+  // إشعار المدير عند دخولي / إرسالي رسالة (الخادم يتحقق ويمنع التكرار)
+  async function ping(type) {
+    try {
+      if (myRole === "admin") return;
+      await api("/api/notify", { type: type });
+    } catch (_) { /* صامت: الإشعار لا يعطّل الموقع أبداً */ }
+  }
+  window.NotifyPro = { ping: ping };
+
+  async function initRoleAndEntry(userId) {
+    try {
+      const { data } = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
+      myRole = data ? data.role : null;
+    } catch (_) {}
+    if (myRole === "admin") { showAdminButton(); return; }
+    if (!entryPinged && !sessionStorage.getItem("chatpro_entry_pinged")) {
+      entryPinged = true;
+      try { sessionStorage.setItem("chatpro_entry_pinged", "1"); } catch (_) {}
+      ping("entry");
+    }
+  }
+  sb.auth.onAuthStateChange(function (_event, session) {
+    if (session && session.user) initRoleAndEntry(session.user.id);
+  });
+  sb.auth.getSession().then(function (res) {
+    const s = res && res.data ? res.data.session : null;
+    if (s && s.user) initRoleAndEntry(s.user.id);
+  }).catch(function () {});
+
+  // ===== واجهة الإعداد للمدير =====
+  function showAdminButton() {
+    if (document.getElementById("notifyAdminBtn")) return;
+    const nav = document.querySelector(".drawer-nav");
+    if (!nav) return;
+    const btn = document.createElement("button");
+    btn.className = "drawer-item";
+    btn.id = "notifyAdminBtn";
+    btn.innerHTML = "🔔 الإشعارات";
+    btn.onclick = openPanel;
+    const logout = nav.querySelector('[data-nav="logout"]');
+    if (logout) nav.insertBefore(btn, logout); else nav.appendChild(btn);
+  }
+
+  function line(ok, text) {
+    return '<div style="display:flex;gap:8px;align-items:center;margin:6px 0">' +
+      '<span>' + (ok ? "✅" : "⬜") + '</span><span>' + text + "</span></div>";
+  }
+
+  async function openPanel() {
+    document.getElementById("sideDrawer")?.classList.remove("open");
+    document.getElementById("drawerOverlay")?.classList.add("hidden");
+    let ov = document.getElementById("notifyPanelOverlay");
+    if (ov) ov.remove();
+    ov = document.createElement("div");
+    ov.id = "notifyPanelOverlay";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    ov.innerHTML =
+      '<div style="background:var(--color-surface,#fff);color:var(--color-text,#222);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center">' +
+      '<h3 style="margin:0">🔔 إشعارات دخول ورسائل موقعك</h3>' +
+      '<button id="npClose" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>' +
+      '<div id="npBody" style="margin-top:10px;line-height:1.9">جارٍ فحص الحالة…</div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("#npClose").onclick = function () { ov.remove(); };
+    ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+    await renderPanel(ov);
+  }
+
+  async function renderPanel(ov) {
+    const body = ov.querySelector("#npBody");
+    let st;
+    try { st = await api("/api/notify-admin", { action: "status" }); }
+    catch (e) { body.textContent = "تعذّر فحص الحالة: " + e.message; return; }
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    body.innerHTML =
+      "<h4 style='margin:8px 0 2px'>📱 إشعارات الموقع نفسه</h4>" +
+      line(!!st.vapid_public, "مفتاح الإشعارات مولّد") +
+      line(st.vapid_secret, "السر VAPID_PRIVATE_KEY مضاف في Cloudflare") +
+      line(standalone, "الموقع مثبّت على الشاشة الرئيسية" + (standalone ? "" : " (على آيفون: شارك ← إضافة إلى الشاشة الرئيسية، ثم افتحه من الأيقونة)")) +
+      line(st.push_subscriptions > 0, "هذا الجهاز/أجهزة مشتركة: " + st.push_subscriptions) +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' +
+      (st.vapid_public ? "" : '<button class="btn-primary" id="npGenKey">1️⃣ توليد مفتاح الإشعارات</button>') +
+      '<button class="btn-primary" id="npSubscribe" ' + (pushSupported ? "" : "disabled") + '>تفعيل إشعارات هذا الجهاز</button>' +
+      "</div><div id='npKeyBox'></div>" +
+      (pushSupported ? "" : "<div>⚠️ هذا المتصفح لا يدعم إشعارات الويب هنا؛ ثبّت الموقع على الشاشة الرئيسية وافتحه من الأيقونة.</div>") +
+      "<h4 style='margin:14px 0 2px'>✈️ إشعارات تيليجرام</h4>" +
+      line(st.telegram_token, "السر TELEGRAM_BOT_TOKEN مضاف في Cloudflare") +
+      line(st.telegram_chat, "محادثتك مع البوت مربوطة") +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' +
+      '<button class="btn-primary" id="npDiscover">ربط محادثتي مع البوت</button></div>' +
+      "<div id='npChats'></div>" +
+      "<div style='font-size:13px;opacity:.85'>إنشاء البوت: افتح تيليجرام وابحث عن <b>@BotFather</b> ← أرسل <b>/newbot</b> ← اختر اسماً واسم مستخدم ينتهي بـ bot ← انسخ التوكن والصقه سراً في Cloudflare باسم <b>TELEGRAM_BOT_TOKEN</b> (لا ترسله في المحادثة). ثم افتح بوتك وأرسل له أي رسالة، وارجع هنا واضغط «ربط محادثتي».</div>" +
+      '<div style="margin-top:14px"><button class="btn-primary" id="npTest">🔔 إرسال إشعار تجريبي</button> <span id="npMsg"></span></div>';
+
+    const msg = function (t) { const m = ov.querySelector("#npMsg"); if (m) m.textContent = t; };
+    const genBtn = ov.querySelector("#npGenKey");
+    if (genBtn) genBtn.onclick = async function () {
+      try {
+        const pair = await crypto.subtle.generateKey(
+          { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+        const pub = await crypto.subtle.exportKey("raw", pair.publicKey);
+        const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+        await api("/api/notify-admin", { action: "save-vapid-public", vapid_public: b64u(pub) });
+        ov.querySelector("#npKeyBox").innerHTML =
+          "<div style='background:rgba(124,58,237,.08);border-radius:12px;padding:10px'>" +
+          "انسخ هذا السر الآن والصقه في Cloudflare ← Workers ← yehya-chat ← Settings ← Variables and Secrets ← Add ← Secret، الاسم <b>VAPID_PRIVATE_KEY</b>، ثم Deploy. لا ترسله في المحادثة:" +
+          "<textarea readonly rows='2' style='width:100%;margin-top:6px;direction:ltr'>" + jwk.d + "</textarea></div>";
+      } catch (e) { msg("خطأ: " + e.message); }
+    };
+    ov.querySelector("#npSubscribe").onclick = async function () {
+      try {
+        if (!st.vapid_public) { msg("ولّد المفتاح أولاً"); return; }
+        if (!st.vapid_secret) { msg("أضف السر في Cloudflare أولاً ثم أعد فتح هذه اللوحة"); return; }
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { msg("لم تسمح بالإشعارات"); return; }
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true, applicationServerKey: b64uBytes(st.vapid_public)
+        });
+        const res = await api("/api/notify-admin",
+          { action: "save-subscription", subscription: sub.toJSON() });
+        msg("تم تفعيل إشعارات هذا الجهاز ✅ (" + res.subscriptions + ")");
+        renderPanel(ov);
+      } catch (e) { msg("خطأ: " + e.message); }
+    };
+    ov.querySelector("#npDiscover").onclick = async function () {
+      try {
+        const res = await api("/api/notify-admin", { action: "discover-telegram" });
+        const box = ov.querySelector("#npChats");
+        if (!res.chats.length) {
+          box.textContent = "لا محادثات بعد: افتح بوتك في تيليجرام وأرسل له أي رسالة ثم أعد المحاولة.";
+          return;
+        }
+        box.innerHTML = res.chats.map(function (c) {
+          return '<button class="btn-primary" data-chat="' + c.id + '" style="margin:4px">' +
+            "ربط محادثة " + (c.name || c.id) + "</button>";
+        }).join("");
+        box.querySelectorAll("[data-chat]").forEach(function (b) {
+          b.onclick = async function () {
+            await api("/api/notify-admin", { action: "save-chat-id", chat_id: b.dataset.chat });
+            msg("تم ربط تيليجرام ✅");
+            renderPanel(ov);
+          };
+        });
+      } catch (e) { msg("خطأ: " + e.message); }
+    };
+    ov.querySelector("#npTest").onclick = async function () {
+      try {
+        msg("جارٍ الإرسال…");
+        const res = await api("/api/notify-admin", { action: "test" });
+        msg("تيليجرام: " + (res.telegram.ok ? "✅" : "⬜ " + (res.telegram.why || "")) +
+            " | إشعارات الموقع: " + (res.push.ok ? "✅" : "⬜ " + (res.push.why || "")));
+      } catch (e) { msg("خطأ: " + e.message); }
+    };
+  }
+})();

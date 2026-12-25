@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v51";
+const CACHE = "chatpro-offline-v52";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 
 const PRECACHE = [
@@ -16,7 +16,7 @@ const PRECACHE = [
   "/css/app.css?v=36",
   "/js/config.js?v=51",
   "/js/cloudinary.js?v=57",
-  "/js/chat.js?v=57",
+  "/js/chat.js?v=58",
   "/js/memories.js?v=52",
   "/js/special_dates.js?v=51",
   "/js/story.js?v=52",
@@ -41,6 +41,7 @@ const PRECACHE = [
   "/js/back-button.js?v=57",
   "/js/media-fallback.js?v=1",
   "/js/offline.js?v=2",
+  "/js/push-notify.js?v=1",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
 ];
 
@@ -142,4 +143,22 @@ self.addEventListener("fetch", function (event) {
   event.respondWith(
     fetch(req).catch(function () { return caches.match(req); })
   );
+});
+
+/* ===== إشعارات الموقع (Web Push): دخول مستخدم / رسالة جديدة ===== */
+self.addEventListener("push", function (event) {
+  let data = { title: "🔔 ChatPro", body: "حدث جديد في موقعك", url: "/" };
+  try { if (event.data) data = Object.assign(data, event.data.json()); } catch (_) {}
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body: data.body, icon: "/icon.svg", badge: "/icon.svg",
+    dir: "rtl", lang: "ar", data: { url: data.url || "/" }
+  }));
+});
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (const c of list) { if ("focus" in c) return c.focus(); }
+    return clients.openWindow(url);
+  }));
 });
