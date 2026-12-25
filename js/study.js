@@ -8114,13 +8114,14 @@
     return (pool || []).filter(function (q) { return validQuestion(q) && !seenSet.has(withQid(q).qid); }).length;
   }
   async function fetchAiQuestions(ctx, count, avoidTexts) {
+    const preText = ctx.imageUrl ? await bestPageText(ctx) : "";
     const res = await fetch("/api/questions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         subject: ctx.subject || "", unit: ctx.unit || "", lesson: ctx.lesson || "",
-        page: ctx.page || "", imageUrl: ctx.imageUrl || undefined,
-        pageText: pageTextGet(ctx.imageUrl) || undefined,
+        page: ctx.page || "", imageUrl: preText ? undefined : (ctx.imageUrl || undefined),
+        pageText: preText || undefined,
         contextText: (ctx.contextText || "").slice(0, 3500),
         count: count || 6,
         avoid: (avoidTexts || []).slice(0, 30),
@@ -9163,6 +9164,33 @@
       localStorage.setItem(PAGE_TEXT_KEY, JSON.stringify(all));
     } catch (_) {}
   }
+
+  /* نصوص مستخرجة مسبقاً بـOCR محلي (Tesseract عربي) قبل وصولها إلى Gemini:
+     ملف لكل كتاب js/page-text/<folder>.json يُحمَّل عند الحاجة فقط،
+     فيصل المساعدَ نصٌّ فقط دون صورة ودون استهلاك حصة الرؤية.
+     إن غاب النص أو ضعف، يرجع المساعد لقراءة الصورة احتياطاً. */
+  const preTextCache = {};
+  async function preExtractedText(imageUrl) {
+    const m = /chatpro-books\/([a-z0-9-]+)\/p(\d{3})\.jpg/.exec(imageUrl || "");
+    if (!m) return "";
+    const folder = m[1], page = String(parseInt(m[2], 10));
+    if (!(folder in preTextCache)) {
+      try {
+        const r = await fetch("/js/page-text/" + folder + ".json");
+        preTextCache[folder] = r.ok ? await r.json() : {};
+      } catch (_) { preTextCache[folder] = {}; }
+    }
+    const t = String((preTextCache[folder] || {})[page] || "").trim();
+    const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
+    return (t.length >= 300 && arabic >= 150) ? t : "";
+  }
+  async function bestPageText(ctx) {
+    const local = pageTextGet(ctx.imageUrl);
+    if (local) return local;
+    const pre = await preExtractedText(ctx.imageUrl);
+    if (pre) pageTextSave(ctx.imageUrl, pre);
+    return pre;
+  }
   function aiStoreLoad() {
     try { return JSON.parse(localStorage.getItem(storeKey() + "_ai") || "{}"); } catch (_) { return {}; }
   }
@@ -9269,11 +9297,12 @@
   async function aiCall(ctx, mode, question, history) {
     // سؤال متابعة عادي لا يحتاج صورة الصفحة: إرسالها كان يبطئ الرد ويستهلك حصة الذكاء
     const wantsPage = mode !== "ask" || /الصفحة|الشكل|الجدول|في الصورة|المثال في الكتاب/.test(question || "");
+    const preText = ctx.imageUrl ? await bestPageText(ctx) : "";
     const payload = {
       mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
       unit: ctx.unit || "", page: ctx.page || "", question: question || "",
-      imageUrl: wantsPage ? (ctx.imageUrl || undefined) : undefined,
-      pageText: pageTextGet(ctx.imageUrl) || undefined,
+      imageUrl: (wantsPage && !preText) ? (ctx.imageUrl || undefined) : undefined,
+      pageText: preText || undefined,
       contextText: ctx.contextText || undefined,
       history: history || undefined,
       addressForm: addressForm()
@@ -9319,9 +9348,9 @@
       })();
       if (!ctx) return;
       const ptBtn = panel.querySelector("[data-ai-pagetext]");
-      if (ptBtn) ptBtn.onclick = function () {
+      if (ptBtn) ptBtn.onclick = async function () {
         const box = panel.querySelector("[data-ai-pagetext-out]");
-        const t = pageTextGet(ctx.imageUrl);
+        const t = await bestPageText(ctx);
         box.textContent = t || "لم يُستخرج نص هذه الصفحة بعد. اضغط «اشرح لي» مرة واحدة، فيُقرأ نص الصفحة ويُحفظ هنا، ثم يعمل الشرح والتلخيص والأسئلة منه دون إعادة قراءة الصورة.";
         box.style.display = box.style.display === "none" ? "block" : "none";
       };
