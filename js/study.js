@@ -5405,9 +5405,20 @@
       exact: !!main
     };
   }
+  function lessonRange(subject, lesson) {
+    if (!subject || !lesson || !lesson.page) return null;
+    const book = BOOK_PAGES[subject.id]; if (!book) return null;
+    const idx = subject.lessons.indexOf(lesson);
+    const next = idx >= 0 ? subject.lessons[idx + 1] : null;
+    const start = lesson.page;
+    let end = next && next.page ? next.page - 1 : book.pages - (book.offset || 0);
+    if (end < start) end = start;
+    return { folder: book.folder, offset: book.offset || 0, start: start, end: end };
+  }
   function pageAiCtx(pc) {
     const l = pc.lesson || {};
     return {
+      lessonRange: pc.exact ? lessonRange(pc.subject, pc.lesson) : null,
       key: "page:" + pc.book.folder + ":" + pc.pdfPage,
       subject: pc.subject ? pc.subject.name : pc.book.title,
       lesson: pc.exact ? (l.title || pc.book.title) : pc.book.title + " — صفحة " + pc.printed,
@@ -9303,7 +9314,10 @@
       body: JSON.stringify({
         subject: ctx.subject || "", unit: ctx.unit || "", lesson: ctx.lesson || "",
         page: ctx.page || "", imageUrl: preText ? undefined : (ctx.imageUrl || undefined),
-        pageText: preText || undefined,
+        pageText: scope === "lesson" ? undefined : (preText || undefined),
+      scope: scope,
+      lessonText: lessonText || undefined,
+      lessonPages: ctx.lessonRange ? (ctx.lessonRange.start + "–" + ctx.lessonRange.end) : undefined,
         contextText: (ctx.contextText || "").slice(0, 3500),
         count: count || 6,
         avoid: (avoidTexts || []).slice(0, 30),
@@ -10433,9 +10447,15 @@
         <button type="button" class="btn-secondary" data-addr-form="f" style="padding:4px 12px">👧 يا بطلة</button>
         <span data-addr-note style="opacity:.8"></span></div>
       <p style="margin:6px 0;font-size:14px;line-height:1.8">اشرح لك ${where} شرحاً مبسطاً مرتباً، وأحل تمارينه خطوة بخطوة، واسألني عن أي نقطة فيه. الشرح والمحادثة محفوظان على جهازك ويعملان بغير نت بعد أول مرة.</p>
+      ${ctx.lessonRange ? `<div style="margin:6px 0"><span class="st-badge">🎯 النطاق: أنت في صفحة ${ctx.page} — ودرس «${esc(ctx.lesson)}» كاملاً صفحاته ${ctx.lessonRange.start}–${ctx.lessonRange.end}</span></div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-primary" data-ai-explain style="flex:1;min-width:150px">🤖 اشرح لي ${where}</button>
         <button class="btn-secondary" data-ai-exercise style="flex:1;min-width:150px">✏️ اشرح حل التمارين</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn-secondary" data-ai-summary-page style="flex:1;min-width:140px">📌 لخّص هذه الصفحة فقط</button>
+        ${ctx.lessonRange ? `<button class="btn-primary" data-ai-summary-lesson style="flex:1;min-width:140px">📚 لخّص الدرس كاملاً (صفحات ${ctx.lessonRange.start}–${ctx.lessonRange.end})</button>
+        <button class="btn-secondary" data-ai-explain-lesson style="flex:1;min-width:140px">📖 اشرح الدرس كاملاً</button>` : ""}
       </div>
       <div data-ai-out style="margin-top:10px">${saved.explain
         ? `<div style="white-space:pre-wrap;line-height:1.95;background:rgba(124,58,237,.07);padding:12px;border-radius:12px">${aiFmt(saved.explain)}</div><button class="btn-secondary" data-ai-again style="margin-top:8px">🔁 شرح جديد</button>`
@@ -10465,18 +10485,34 @@
       </div>
     </div>`;
   }
-  function localAiFallback(ctx, mode, question) {
-    const text = String(ctx.contextText || "").trim();
+  function localAiFallback(ctx, mode, question, scope, lessonText) {
+    const text = String(scope === "lesson" && lessonText ? lessonText : (ctx.contextText || "")).trim();
     const head = "⏳ حصة الذكاء المجانية منتهية اليوم وتتجدد 3:00 فجراً بتوقيت الرياض، وهذا بديل من محتوى درسك المحفوظ حتى تعود:\n\n";
-    if (mode === "explain" || mode === "exercise") {
+    if (mode === "summary-page" || mode === "summary-lesson") {
+      const clean = text.replace(/【صفحة \d+】/g, "");
+      const all = clean.split(/(?<=[.。؟!])\s+/).filter(function(x){return x.trim().length>20;});
+      const step = Math.max(1, Math.floor(all.length / 10));
+      const sents = scope === "lesson" ? all.filter(function(_,i){return i % step === 0;}).slice(0,10) : all.slice(0,6);
+      const title = scope === "lesson"
+        ? "📚 تلخيص الدرس كاملاً: " + (ctx.lesson||"") + " (صفحات " + (ctx.lessonRange ? ctx.lessonRange.start + "–" + ctx.lessonRange.end : "") + ")"
+        : "📌 تلخيص هذه الصفحة فقط (صفحة " + (ctx.page||"") + ")";
+      return head + title + ":\n• " + (sents.length ? sents.join("\n• ") : clean.slice(0, 1200));
+    }
+    if (mode === "explain" || mode === "exercise" || mode === "explain-lesson") {
       if (text) return head + "📖 " + (ctx.subject||"") + " • " + (ctx.lesson||"") + (ctx.page ? " • صفحة " + ctx.page : "") + "\n" + text;
       return head + "افتح صفحة الكتاب أمامك واقرأ عناوينها، وجرّب تبويبَي «تمارين الدرس» و«أسئلة الدرس» ففيهما حلول وأسئلة هذا الدرس بتصحيح فوري، واسألني بعد تجدد الحصة فأشرح الصفحة نفسها.";
     }
     if (mode === "ask") {
       const q = String(question || "");
-      if (/لخّص|لخص|تلخيص|خلاصة/.test(q) && text) {
-        const sents = text.split(/(?<=[.。؟!])\s+/).filter(function(x){return x.trim().length>20;}).slice(0,6);
-        return head + "📌 تلخيص " + (ctx.lesson||"الدرس") + ":\n• " + sents.join("\n• ");
+      if ((/لخّص|لخص|تلخيص|خلاصة/.test(q) || mode.indexOf("summary") === 0) && text) {
+        const clean = text.replace(/【صفحة \d+】/g, "");
+        const all = clean.split(/(?<=[.。؟!])\s+/).filter(function(x){return x.trim().length>20;});
+        const step = Math.max(1, Math.floor(all.length / 10));
+        const sents = scope === "lesson" ? all.filter(function(_,i){return i % step === 0;}).slice(0,10) : all.slice(0,6);
+        const title = scope === "lesson"
+          ? "📚 تلخيص الدرس كاملاً: " + (ctx.lesson||"") + " (صفحات " + (ctx.lessonRange ? ctx.lessonRange.start + "–" + ctx.lessonRange.end : "") + ")"
+          : "📌 تلخيص هذه الصفحة فقط (صفحة " + (ctx.page||"") + ")";
+        return head + title + ":\n• " + sents.join("\n• ");
       }
       if (text) {
         const words = q.replace(/[^\u0600-\u06FFa-zA-Z0-9 ]/g," ").split(/\s+/).filter(function(x){return x.length>3;});
@@ -10490,15 +10526,45 @@
     }
     return "";
   }
+  async function lessonFullText(ctx) {
+    const r = ctx.lessonRange; if (!r) return "";
+    if (!(r.folder in preTextCache)) {
+      try { const res = await fetch("/js/page-text/" + r.folder + ".json");
+        preTextCache[r.folder] = res.ok ? await res.json() : {}; }
+      catch (_) { preTextCache[r.folder] = {}; }
+    }
+    const book = preTextCache[r.folder] || {};
+    const parts = [];
+    for (let printed = r.start; printed <= r.end; printed++) {
+      const t = String(book[String(printed + r.offset)] || "").trim();
+      if (t.length >= 80) parts.push("【صفحة " + printed + "】\n" + t.slice(0, 4500));
+    }
+    return parts.join("\n\n").slice(0, 28000);
+  }
+  function detectScope(ctx, mode, question) {
+    if (mode === "summary-page") return "page";
+    if (mode === "summary-lesson" || mode === "explain-lesson") return "lesson";
+    const q = String(question || "");
+    if (!ctx.lessonRange) return "page";
+    if (/(لخّص|لخص|تلخيص|خلاصة|اشرح|شرح)/.test(q) &&
+        /(الدرس كامل|الدرس كله|الدرس بالكامل|كل الدرس|جميع صفحات الدرس|الدرس في نقاط|لخّص لي الدرس|لخص لي الدرس|تلخيص الدرس|اشرح لي الدرس|شرح الدرس)/.test(q) &&
+        !/الصفحة/.test(q)) return "lesson";
+    return "page";
+  }
   async function aiCall(ctx, mode, question, history) {
+    const scope = detectScope(ctx, mode, question);
+    const lessonText = scope === "lesson" ? await lessonFullText(ctx) : "";
     // سؤال متابعة عادي لا يحتاج صورة الصفحة: إرسالها كان يبطئ الرد ويستهلك حصة الذكاء
     const wantsPage = mode !== "ask" || /الصفحة|الشكل|الجدول|في الصورة|المثال في الكتاب/.test(question || "");
     const preText = ctx.imageUrl ? await bestPageText(ctx) : "";
     const payload = {
       mode: mode, subject: ctx.subject || "", lesson: ctx.lesson || "",
       unit: ctx.unit || "", page: ctx.page || "", question: question || "",
-      imageUrl: (wantsPage && !preText) ? (ctx.imageUrl || undefined) : undefined,
-      pageText: preText || undefined,
+      imageUrl: (scope !== "lesson" && wantsPage && !preText) ? (ctx.imageUrl || undefined) : undefined,
+      pageText: scope === "lesson" ? undefined : (preText || undefined),
+      scope: scope,
+      lessonText: lessonText || undefined,
+      lessonPages: ctx.lessonRange ? (ctx.lessonRange.start + "–" + ctx.lessonRange.end) : undefined,
       contextText: ctx.contextText || undefined,
       history: history || undefined,
       addressForm: addressForm()
@@ -10519,7 +10585,7 @@
       if (attempt === 0) await new Promise(function (r) { setTimeout(r, 1200); });
     }
     // بديل محلي عند نفاد الحصة: لا مادة تتعطل، الشرح والتلخيص والإجابة من محتوى الدرس المحفوظ
-    const local = localAiFallback(ctx, mode, question);
+    const local = localAiFallback(ctx, mode, question, scope, lessonText);
     if (local) return local;
     throw lastErr || new Error("تعذّر الشرح الآن");
   }
@@ -10644,6 +10710,22 @@
           errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
         } finally { unbusy(btn); }
       };
+      [["[data-ai-summary-page]", "summary-page", "لخّص هذه الصفحة فقط"],
+       ["[data-ai-summary-lesson]", "summary-lesson", "لخّص الدرس كاملاً"],
+       ["[data-ai-explain-lesson]", "explain-lesson", "اشرح الدرس كاملاً"]].forEach(function (cfg) {
+        const b = panel.querySelector(cfg[0]); if (!b) return;
+        b.onclick = async function () {
+          busy(b, "⏳ يحيى يجهّز…"); errBox.innerHTML = "";
+          try {
+            const answer = await aiCall(ctx, cfg[1], cfg[2]);
+            pushChat(cfg[2], answer);
+            chatBox.innerHTML += bubble("assistant", answer);
+            sheetToBottom();
+          } catch (e) {
+            errBox.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
+          } finally { unbusy(b); }
+        };
+      });
       panel.querySelector("[data-ai-ask]").onclick = async function () {
         const qEl = panel.querySelector("[data-ai-q]");
         const q = qEl.value.trim();
@@ -10734,6 +10816,7 @@
   function lessonAiCtx(subject, l) {
     const book = BOOK_PAGES[subject.id];
     return {
+      lessonRange: lessonRange(subject, l),
       key: "lesson:" + l.id,
       subject: subject.name, lesson: l.title, unit: l.unit || "",
       page: l.page || "",
@@ -11219,7 +11302,7 @@
         + aiPanelHtml(pageAiCtx(pc));
     } else {
       const sum = lessonSummary(l);
-      content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص صفحة ${pc.printed} ودرسها: ${esc(l.title)}</span>
+      content = sum.length ? `<div class="st-panel"><span class="st-badge">📌 تلخيص الدرس المكتوب:  ${esc(l.title)}</span>
           <ul class="st-sum">${sum.map(function (t) { return `<li>${esc(t)}</li>`; }).join("")}</ul>
           ${l.example ? `<p style="margin-top:10px"><b>مثال الدرس:</b> ${esc(l.example.q)}<br><b style="color:var(--color-brand-primary)">الإجابة: ${esc(l.example.answer)}</b></p>` : ""}
         </div>` + aiPanelHtml(pageAiCtx(pc))

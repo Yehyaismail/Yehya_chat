@@ -792,7 +792,10 @@ export default {
       if (!env.AI && !hasGemini(env)) return json({ error: "الذكاء الاصطناعي غير مفعّل بعد في Cloudflare" }, 503);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
-      const mode = ["explain", "ask", "exercise"].includes(body.mode) ? body.mode : "explain";
+      const mode = ["explain", "ask", "exercise", "summary-page", "summary-lesson", "explain-lesson"].includes(body.mode) ? body.mode : "explain";
+      const scope = body.scope === "lesson" || mode === "summary-lesson" || mode === "explain-lesson" ? "lesson" : "page";
+      const lessonText = String(body.lessonText || "").trim().slice(0, 30000);
+      const lessonPages = String(body.lessonPages || "").trim().slice(0, 20);
       const subject = String(body.subject || "").trim().slice(0, 80);
       const lesson = String(body.lesson || "").trim().slice(0, 140);
       const unit = String(body.unit || "").trim().slice(0, 140);
@@ -806,7 +809,7 @@ export default {
       const clientPageText = String(body.pageText || "").trim().slice(0, 9000);
       let pageHalves = [];
       const imageUrl = String(body.imageUrl || "").trim();
-      const needsPageReadEarly = mode === "explain" ||
+      const needsPageReadEarly = mode === "explain" || mode === "summary-page" ||
         (mode === "exercise" && !question) ||
         (mode === "ask" && /الصفحة|الشكل|الجدول|المثال|التدريب|في الصورة/.test(question));
       if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 3500000)) {
@@ -843,6 +846,15 @@ export default {
       const notUnderstood = mode === "ask" && saysNotUnderstood(question);
       if (notUnderstood) {
         prompt = where + SIMPLIFY_INSTRUCTION + "\nكلام الطالب: " + question;
+      } else if (scope === "lesson" && lessonText) {
+        const wantSummary = mode === "summary-lesson" || /لخّص|لخص|تلخيص|خلاصة/.test(question);
+        prompt = where + "النطاق المطلوب: الدرس كاملاً بجميع صفحاته (" + (lessonPages || "") + ")، لا الصفحة الحالية وحدها.\n" +
+          (wantSummary
+            ? "لخّص الدرس كاملاً تلخيصاً منظماً يغطي جميع صفحاته: ابدأ بسطر «📚 تلخيص الدرس كاملاً: " + lesson + " (صفحات " + lessonPages + ")»، ثم عناوين فرعية لكل محور في الدرس بترتيب الكتاب، ونقاط موجزة تحت كل محور، والقوانين والتعريفات المهمة، وخلاصة أخيرة. لا تقتصر على صفحة واحدة ولا تذكر أنك لخصت صفحة."
+            : "اشرح الدرس كاملاً بجميع صفحاته شرحاً منظماً: ابدأ بسطر «📖 شرح الدرس كاملاً: " + lesson + " (صفحات " + lessonPages + ")»، ثم عناصره بترتيب الكتاب محوراً محوراً مع التعريفات والقوانين والأمثلة، وخلاصة وسؤال تأكد. لا تقتصر على صفحة واحدة.") +
+          "\nنص صفحات الدرس كاملة كما استُخرج من الكتاب (مصدرك الوحيد):\n" + lessonText;
+      } else if (mode === "summary-page") {
+        prompt = where + "النطاق المطلوب: هذه الصفحة فقط (صفحة " + page + ")، لا الدرس كله. لخّص ما في هذه الصفحة وحدها في نقاط موجزة بعناوينها، وابدأ بسطر «📌 تلخيص صفحة " + page + " فقط».";
       } else if (mode === "ask") {
         prompt = where + "سؤال الطالب المحدد: " + question +
           "\nأجب مباشرة في بضعة أسطر عن هذا السؤال فقط، دون إعادة شرح الدرس أو الصفحة، " +
@@ -866,7 +878,9 @@ export default {
         const needsPageRead = needsPageReadEarly;
         let answer;
         LAST_PAGE_TEXT = ""; LAST_OCR_CACHED = false;
-        if (clientPageText.length >= 80 && (needsPageRead || mode === "ask")) {
+        if (scope === "lesson" && lessonText) {
+          answer = await runText(env, prompt, TUTOR_SYSTEM + "\n" + addressInstruction(body.addressForm), history, { maxTokens: 1800 });
+        } else if (clientPageText.length >= 80 && (needsPageRead || mode === "ask")) {
           // نص الصفحة محفوظ على جهاز الطالب: شرح/تلخيص/متابعة من النص، بلا صورة ولا OCR
           LAST_PAGE_TEXT = clientPageText; LAST_OCR_CACHED = true;
           answer = await runText(env, groundedPrompt(prompt, clientPageText),
