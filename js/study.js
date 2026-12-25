@@ -10345,6 +10345,7 @@
       }).join("")}</div>
       <button class="st-item" id="stHomework"><b>🤖 وكيل حلول الواجب</b><span>صوّر سؤال الواجب أو اكتبه، ويشرحه لك خطوة بخطوة</span></button>
       <button class="st-item" id="stMinisterial"><b>🏛️ الاختبارات الوزارية السابقة</b><span>نماذج الوزارة لثالث ثانوي علمي — كل المواد بالسنوات</span></button>
+      <button class="st-item" id="stTrial"><b>📝 الامتحانات التجريبية</b><span>امتحان تجريبي لكل مادة بصيغة الوزاري — وقت محدد ودرجة وتصحيح</span></button>
       <button class="st-item" id="stMaterials"><b>☁️ موادّي المرفوعة</b><span>صور وملفات دروسك محفوظة في Cloudinary</span></button>
     </div>`;
     rootEl.querySelector("#stHome").onclick = function () { ctxRef.switchView("home"); };
@@ -10354,6 +10355,7 @@
     rootEl.querySelector("#stTimer").onclick = renderTimer;
     rootEl.querySelector("#stMaterials").onclick = renderMaterials;
     rootEl.querySelector("#stMinisterial").onclick = renderMinisterial;
+    rootEl.querySelector("#stTrial").onclick = renderTrialExams;
     rootEl.querySelector("#stHomework").onclick = renderHomework;
     rootEl.querySelectorAll("[data-subject]").forEach(function (b) {
       b.onclick = function () { renderSubject(b.getAttribute("data-subject")); };
@@ -11680,6 +11682,130 @@
     };
   }
 
+  /* ===================== الامتحانات التجريبية ===================== */
+  function trialHistory() { const p = loadProgress(); return p.trialHistory || []; }
+  function renderTrialExams() {
+    cleanup();
+    stNavSave({ screen: "trial" });
+    const hist = trialHistory();
+    rootEl.innerHTML = `<div class="st-wrap">${header("📝 الامتحانات التجريبية")}
+      <div class="st-panel"><span class="st-badge">بصيغة الامتحان الوزاري</span>
+      <p style="margin:6px 0 0">امتحان تجريبي لكل مادة: 50 سؤالاً اختيار من متعدد من منهج المادة كله، في 120 دقيقة، والدرجة من 100. كل محاولة بأسئلة مختلفة، والتصحيح والشرح بعد التسليم مباشرة ⏱️</p></div>
+      <div class="st-list">${SUBJECTS.map(function (s) {
+        const last = hist.filter(function (h) { return h.subjectId === s.id; })[0];
+        return `<button class="st-item" data-trial="${s.id}"><b>${s.icon} امتحان ${esc(s.name)} التجريبي</b><span>50 سؤالاً • 120 دقيقة • الدرجة من 100${last ? " • آخر درجة: " + last.grade + "/100" : ""}</span></button>`;
+      }).join("")}</div>
+      ${hist.length ? `<h3 style="margin:14px 4px 8px">📊 سجل نتائجي</h3><div class="st-list">${hist.slice(0, 15).map(function (h) {
+        return `<div class="st-panel"><b>${esc(h.subjectName)}</b> — درجتك <b>${h.grade}/100</b> (${h.score}/${h.total})<br><span style="font-size:12px">${esc(h.at)} • استغرقت ${h.minutes} دقيقة</span></div>`;
+      }).join("")}</div>` : ""}
+    </div>`;
+    bindBack(renderHome);
+    rootEl.querySelectorAll("[data-trial]").forEach(function (b) {
+      b.onclick = function () { renderTrialExam(b.getAttribute("data-trial")); };
+    });
+  }
+
+  function renderTrialExam(subjectId) {
+    cleanup();
+    const subj = SUBJECTS.find(function (x) { return x.id === subjectId; });
+    if (!subj) return renderTrialExams();
+    const bank = subjectBank(subj);
+    const total = Math.min(50, bank.length);
+    const pool = pickFresh(bank, total, "trial:" + subjectId);
+    const answers = new Array(pool.length).fill(-1);
+    let idx = 0, seconds = 120 * 60, finished = false;
+    const startedAt = Date.now();
+
+    function finish(auto) {
+      if (finished) return;
+      finished = true; cleanup();
+      let score = 0;
+      pool.forEach(function (q, i) { if (answers[i] === q.answer) score++; });
+      const grade = pool.length ? Math.round((score / pool.length) * 100) : 0;
+      const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
+      const p = touchStreak(loadProgress());
+      p.answered = (p.answered || 0) + answers.filter(function (a) { return a >= 0; }).length;
+      p.correct = (p.correct || 0) + score;
+      p.trialHistory = p.trialHistory || [];
+      p.trialHistory.unshift({ subjectId: subj.id, subjectName: subj.name, grade: grade,
+        score: score, total: pool.length, minutes: minutes,
+        at: new Date().toLocaleString("ar-YE", { timeZone: "Asia/Riyadh" }) });
+      p.trialHistory = p.trialHistory.slice(0, 50);
+      p.mistakes = p.mistakes || [];
+      pool.forEach(function (q, i) {
+        if (answers[i] !== q.answer && !p.mistakes.some(function (m) { return m.q === q.q; })) {
+          p.mistakes.push({ q: q.q, options: q.options, answer: q.answer, why: q.why, s: q.s, picked: answers[i] });
+        }
+      });
+      saveProgress(p);
+      rootEl.innerHTML = `<div class="st-wrap">${header("📝 نتيجة امتحان " + subj.name + " التجريبي")}
+        <div class="st-panel" style="text-align:center">
+          <div style="font-size:44px">${grade >= 90 ? "🏆" : grade >= 70 ? "👏" : grade >= 50 ? "💪" : "📚"}</div>
+          <h3>درجتك: ${grade} / 100</h3>
+          <p>أجبت صواباً عن ${score} من ${pool.length} سؤالاً${auto ? " (انتهى الوقت وسُلّم تلقائياً)" : ""}، في ${minutes} دقيقة. أخطاؤك محفوظة في «مراجعة أخطائي».</p>
+          <div class="st-row"><button class="btn-primary" id="stTrialAgain">🔁 امتحان جديد بأسئلة مختلفة</button>
+          <button class="btn-secondary" id="stTrialList">📝 الامتحانات التجريبية</button></div>
+        </div>
+        <h3 style="margin:14px 4px 8px">✅ التصحيح والشرح</h3>
+        <div class="st-list">${pool.map(function (q, i) {
+          const right = answers[i] === q.answer;
+          return `<div class="st-panel"><span class="st-badge">${right ? "✅" : "❌"} سؤال ${i + 1}</span>
+            <div class="st-q" style="margin-top:8px">${esc(q.q)}</div>
+            <p>إجابتك: <b style="color:${right ? "#065f46" : "#991b1b"}">${answers[i] >= 0 ? esc(q.options[answers[i]]) : "لم تُجب"}</b></p>
+            ${right ? "" : `<p>الصواب: <b style="color:#065f46">${esc(q.options[q.answer])}</b></p>`}
+            <div class="st-why">💡 ${esc(q.why || "")}</div></div>`;
+        }).join("")}</div>
+      </div>`;
+      bindBack(renderTrialExams);
+      rootEl.querySelector("#stTrialAgain").onclick = function () { renderTrialExam(subjectId); };
+      rootEl.querySelector("#stTrialList").onclick = renderTrialExams;
+      window.scrollTo(0, 0);
+    }
+
+    function show() {
+      const q = pool[idx];
+      const done = answers.filter(function (a) { return a >= 0; }).length;
+      rootEl.innerHTML = `<div class="st-wrap">${header("📝 امتحان " + subj.name + " التجريبي")}
+        <div class="st-row" style="justify-content:space-between;align-items:center">
+          <span class="st-badge">سؤال ${idx + 1} / ${pool.length}</span>
+          <span class="st-badge">أجبت ${done}</span>
+          <span class="st-badge" id="stClock">⏱️ ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}</span>
+        </div>
+        <div class="st-panel"><div class="st-q">${esc(q.q)}</div>
+          ${q.options.map(function (o, i) { return `<button class="st-opt${answers[idx] === i ? " correct" : ""}" data-opt="${i}">${"أبجد"[i] || (i + 1)}) ${esc(o)}</button>`; }).join("")}
+          <div class="st-row" style="margin-top:12px;justify-content:space-between">
+            <button class="btn-secondary" id="stTrialPrev" ${idx <= 0 ? "disabled" : ""}>➡️ السابق</button>
+            <button class="btn-secondary" id="stTrialNext" ${idx >= pool.length - 1 ? "disabled" : ""}>التالي ⬅️</button>
+          </div>
+          <button class="btn-primary" id="stTrialSubmit" style="margin-top:12px;width:100%">🏁 تسليم الامتحان</button>
+        </div></div>`;
+      bindBack(renderTrialExams);
+      rootEl.querySelectorAll("[data-opt]").forEach(function (b) {
+        b.onclick = function () {
+          answers[idx] = Number(b.getAttribute("data-opt"));
+          if (idx < pool.length - 1) idx++;
+          show();
+        };
+      });
+      const prev = rootEl.querySelector("#stTrialPrev"), next = rootEl.querySelector("#stTrialNext");
+      if (prev) prev.onclick = function () { idx--; show(); };
+      if (next) next.onclick = function () { idx++; show(); };
+      rootEl.querySelector("#stTrialSubmit").onclick = function () {
+        const left = answers.filter(function (a) { return a < 0; }).length;
+        if (left && !confirm("بقي " + left + " سؤالاً دون إجابة. تسليم الامتحان الآن؟")) return;
+        finish(false);
+      };
+    }
+    later(function () {
+      seconds--;
+      const clock = rootEl.querySelector("#stClock");
+      if (clock) clock.textContent = "⏱️ " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      if (seconds <= 0) finish(true);
+    }, 1000);
+    show();
+  }
+
+
   function renderQuiz(mode, subjectId) {
     cleanup();
     stNavSave({ screen: "quiz", quizMode: mode, subjectId: subjectId || null });
@@ -11953,6 +12079,7 @@
       if (saved.screen === "book" && saved.bookKey) { renderBook(saved.bookKey, saved.page || 1); stRestoreScroll(); return; }
       if (saved.screen === "subject" && saved.subjectId) { renderSubject(saved.subjectId); stRestoreScroll(); return; }
       if (saved.screen === "ministerial") { renderMinisterial(); stRestoreScroll(); return; }
+      if (saved.screen === "trial") { renderTrialExams(); stRestoreScroll(); return; }
       if (saved.screen === "mistakes") { renderMistakes(); stRestoreScroll(); return; }
       if (saved.screen === "timer") { renderTimer(); stRestoreScroll(); return; }
       if (saved.screen === "materials") { renderMaterials(); stRestoreScroll(); return; }
