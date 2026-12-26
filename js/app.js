@@ -752,28 +752,12 @@
   }
 
 
-  // المتابعة باستخدام حساب Google (دخول وإنشاء حساب معاً عبر Supabase OAuth)
+  // المتابعة باستخدام حساب Google: رابط مباشر لصفحة Google
+  // لا يعتمد على أي مكتبة أو كاش، فيعمل حتى لو تأخر تحديث التطبيق على الهاتف
   $$(".google-login-btn").forEach(function (btn) {
-    btn.onclick = async function () {
-      showAuthMessage("");
-      const done = setBtnLoading(btn, "جارٍ الانتقال إلى Google… ⏳");
-      try {
-        const res = await sb.auth.signInWithOAuth({
-          provider: "google",
-          options: {
-            redirectTo: window.location.origin + "/",
-            queryParams: { prompt: "select_account" }
-          }
-        });
-        if (res.error) throw res.error;
-      } catch (err) {
-        const m = String((err && err.message) || err || "");
-        if (/provider|not enabled|unsupported/i.test(m))
-          showAuthMessage("دخول Google لم يُفعَّل بعد من الإدارة. سجّل بالبريد الآن، وفعّله من Supabase ← Authentication ← Providers ← Google.");
-        else showAuthMessage("تعذّر الدخول بـGoogle: " + authErrorAr(err));
-        done();
-      }
-    };
+    btn.href = cfg.supabase.url + "/auth/v1/authorize?provider=google&redirect_to=" +
+      encodeURIComponent(window.location.origin + "/");
+    btn.onclick = function () { btn.textContent = "جارٍ الانتقال إلى Google… ⏳"; };
   });
 
   if (oauthError) {
