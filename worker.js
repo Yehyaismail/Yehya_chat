@@ -597,15 +597,25 @@ function mergeInviteEvents(items){
   }
   return items;
 }
+async function inviteNotified(id,kind){
+  // علامة دائمة في كاش Cloudflare حتى لا يتكرر الإشعار بين نسخ الـWorker
+  try{
+    const key=new Request("https://invite-notified.invalid/"+id+"/"+kind);
+    if(await caches.default.match(key)) return true;
+    await caches.default.put(key,new Response("1",{headers:{"Cache-Control":"public, max-age=31536000"}}));
+    return false;
+  }catch(_){ return false; }
+}
 async function recordInviteEvent(env,id,kind){
-  const e=inviteEvent(id), now=new Date().toISOString();
   const items=await inviteLogItems().catch(()=>[]);
   const it=items.find(x=>x.id===id);
-  const already = kind==="open" ? (e.opened_at||(it&&it.opened_at)) : (e.clicked_at||(it&&it.clicked_at));
+  if(!it) return; // معرّف غير مسجل (تجريبي/عام): يُتجاهل تماماً بلا إشعار
+  const e=inviteEvent(id), now=new Date().toISOString();
+  const already = kind==="open" ? (e.opened_at||it.opened_at||it.clicked_at) : (e.clicked_at||it.clicked_at);
   if(kind==="open"){ if(!e.opened_at)e.opened_at=now; e.opens++; }
   else { if(!e.clicked_at)e.clicked_at=now; e.clicks++; if(!e.opened_at)e.opened_at=now; }
-  if(!already){
-    const who=it?((it.name?it.name+" ":"")+"<"+it.to+">"):"أحد المدعوين";
+  if(!already && !(await inviteNotified(id,kind))){
+    const who=(it.name?it.name+" ":"")+"<"+it.to+">";
     const title=kind==="open"?"👀 قُرئت دعوة ChatPro":"🌐 دخل المدعو من رابط الدعوة";
     const body=(kind==="open"?"فتح ":"ضغط رابط الدعوة ودخل ")+who+" — "+riyadhTime()+" بتوقيت الرياض.";
     try{ await notifyAdmin(env,title,body); }catch(_){}

@@ -6,17 +6,40 @@
   if (!window.APP_CONFIG || !window.supabase) return;
   var cfg = window.APP_CONFIG;
   var sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
-  async function token() {
-    try { var r = await sb.auth.getSession(); return r.data && r.data.session ? r.data.session.access_token : ""; }
-    catch (_) { return ""; }
+  function storedToken() {
+    // أحدث جلسة محفوظة في الجهاز (كل وحدات الموقع تحدّثها، فنقرأ الطازجة دائماً)
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf("auth-token") < 0) continue;
+        var v = JSON.parse(localStorage.getItem(k) || "null");
+        var s = v && (v.access_token ? v : (v.currentSession || v.session));
+        if (s && s.access_token) return s;
+      }
+    } catch (_) {}
+    return null;
+  }
+  async function token(forceRefresh) {
+    try {
+      var s = storedToken();
+      var exp = s && s.expires_at ? s.expires_at * 1000 : 0;
+      if (!forceRefresh && s && exp > Date.now() + 60000) return s.access_token;
+      var r = forceRefresh ? await sb.auth.refreshSession() : await sb.auth.getSession();
+      var sess = r.data && r.data.session;
+      if (sess && sess.access_token) return sess.access_token;
+      s = storedToken();
+      return s ? s.access_token : "";
+    } catch (_) { var s2 = storedToken(); return s2 ? s2.access_token : ""; }
   }
   async function api(body) {
-    var t = await token(); if (!t) throw new Error("سجّل الدخول أولاً");
-    var r = await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ token: t }, body || {})) });
-    var d = await r.json().catch(function () { return {}; });
-    if (!r.ok) throw new Error(d.error || ("خطأ " + r.status));
-    return d;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var t = await token(attempt > 0); if (!t) throw new Error("سجّل الدخول أولاً");
+      var r = await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ token: t }, body || {})) });
+      var d = await r.json().catch(function () { return {}; });
+      if (r.ok) return d;
+      if (r.status !== 401 || attempt === 1) throw new Error(d.error || ("خطأ " + r.status));
+    }
   }
   function showButton() {
     if (document.getElementById("inviteBtn")) return;
