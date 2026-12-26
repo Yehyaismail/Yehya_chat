@@ -185,8 +185,22 @@
     } catch (_) {}
   }
 
+  function myId() {
+    return ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : null;
+  }
+  // المستلم المقصود وحده تُحسب قراءته؛ فتح الكاتب/المدير للقسم لا يعني أن المستلم قرأ
+  function isRecipient(m) {
+    const uid = myId();
+    if (!uid || m.author_id === uid) return false;
+    return m.recipient_id ? m.recipient_id === uid : true;
+  }
+  function recipientHasRead(m) {
+    const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
+    if (m.recipient_id) return reads.some(function (r) { return r.user_id === m.recipient_id; });
+    return reads.some(function (r) { return r.user_id !== m.author_id; });
+  }
   function hasReadByMe(m) {
-    const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : null;
+    const uid = myId();
     if (!uid) return false;
     const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
     return reads.some(function (r) { return r.user_id === uid; });
@@ -251,7 +265,8 @@
     const author = profilesMap[msg.author_id];
     const authorName = (author && author.display_name) || "الإدارة";
     const dateLabel = msg.scheduled_for ? fmtDateAr(msg.scheduled_for.slice(0, 10)) : fmtDateAr(msg.created_at.slice(0, 10));
-    const read = hasReadByMe(msg);
+    const mine = msg.author_id === myId();
+    const read = mine ? recipientHasRead(msg) : hasReadByMe(msg);
 
     area.innerHTML = `
       <div class="dl-today-card">
@@ -260,7 +275,7 @@
         <div class="dl-today-content">${esc(msg.content)}</div>
         <div class="dl-today-footer">
           <span>✍️ من: ${esc(authorName)}</span>
-          <span>${read ? "✅ تمت القراءة" : "🕒 جديدة"}</span>
+          <span>${read ? "✅ تمت القراءة" : (mine ? "🕒 لم تُقرأ بعد" : "🕒 جديدة")}</span>
         </div>
         <div class="dl-today-actions">
           <button class="dl-mini-btn" id="dlTodayFav">${msg.is_favorite ? "⭐ مفضلة" : "☆ للمفضلة"}</button>
@@ -270,10 +285,13 @@
       </div>
     `;
 
-    // تسجيل القراءة تلقائياً
-    if (!read) {
+    // تسجيل القراءة فقط عندما يفتح المستلم المقصود الرسالة، لا عند فتح كاتبها
+    if (!read && isRecipient(msg)) {
       markAsRead(msg.id).then(function () {
-        // لا نعيد الرسم فوراً لتجنب الوميض، بل نحدث عند إعادة الجلب لاحقاً
+        if (!Array.isArray(msg.daily_message_reads)) msg.daily_message_reads = [];
+        if (!msg.daily_message_reads.some(function (r) { return r.user_id === myId(); })) {
+          msg.daily_message_reads.push({ user_id: myId(), read_at: new Date().toISOString() });
+        }
       });
     }
 
@@ -308,7 +326,7 @@
       const dateStr = m.scheduled_for ? m.scheduled_for.slice(0, 10) : (m.created_at ? m.created_at.slice(0, 10) : "");
       const canEdit = can("daily.update") || m.author_id === (ctxRef.state.user && ctxRef.state.user.id);
       const canDel = can("daily.delete");
-      const read = hasReadByMe(m);
+      const read = m.author_id === myId() ? recipientHasRead(m) : hasReadByMe(m);
 
       const item = document.createElement("div");
       item.className = "dl-item";

@@ -155,7 +155,8 @@
       for (let i = 0; i < todays.length; i++) {
         const m = todays[i];
         const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
-        if (!reads.some(function (r) { return r.user_id === user.id; })) {
+        const forMe = m.author_id !== user.id && (!m.recipient_id || m.recipient_id === user.id);
+        if (forMe && !reads.some(function (r) { return r.user_id === user.id; })) {
           badges.daily = 1; ids.daily = [String(m.id)];
           break;
         }
