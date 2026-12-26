@@ -10439,17 +10439,27 @@
       .replace(/^#{1,3}\s*(.+)$/gm, "<b style=\"color:var(--color-brand-primary,#7c3aed)\">$1</b>");
   }
   // صيغة مخاطبة المستخدم بحسب حسابه: مذكر (يا بطل) أو مؤنث (يا بطلة)، محفوظة لكل حساب
+  // حساب فاطمة (فطومة) مخصص لها وحدها بمخاطبة لطيفة: يا حبيبتي، يا قلبي، يا بطلة، يا شطورة
+  const SWEET_USER_ID = "1108ac93-f04b-4807-ba51-959534866709";
+  function currentUid() {
+    return ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
+  }
   function addressForm() {
+    if (currentUid() === SWEET_USER_ID) return "sweet";
     try {
-      const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
-      return localStorage.getItem("stAddressForm:" + uid) === "f" ? "f" : "m";
+      return localStorage.getItem("stAddressForm:" + currentUid()) === "f" ? "f" : "m";
     } catch (e) { return "m"; }
   }
   function setAddressForm(v) {
+    if (currentUid() === SWEET_USER_ID) return;
     try {
-      const uid = ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : "guest";
-      localStorage.setItem("stAddressForm:" + uid, v === "f" ? "f" : "m");
+      localStorage.setItem("stAddressForm:" + currentUid(), v === "f" ? "f" : "m");
     } catch (e) {}
+  }
+  function praiseText() {
+    const v = addressForm();
+    if (v === "sweet") return "أحسنتِ يا فطومة يا حبيبتي";
+    return v === "f" ? "أحسنتِ يا بطلة" : "أحسنت";
   }
   function aiPanelHtml(ctx) {
     const id = "ai" + (++aiPanelSeq);
@@ -10643,9 +10653,9 @@
         function paint() {
           const v = addressForm();
           panel.querySelectorAll("[data-addr-form]").forEach(function (b) {
-            b.style.outline = b.getAttribute("data-addr-form") === v ? "2px solid var(--color-brand-primary,#7c3aed)" : "";
+            b.style.outline = b.getAttribute("data-addr-form") === (v === "sweet" ? "f" : v) ? "2px solid var(--color-brand-primary,#7c3aed)" : "";
           });
-          if (note) note.textContent = v === "f" ? "سيخاطبك يحيى: يا بطلة، يا شطورة 🌸" : "سيخاطبك يحيى: يا بطل 💪";
+          if (note) note.textContent = v === "sweet" ? "سيخاطبك يحيى: يا فطومة، يا حبيبتي، يا قلبي، يا بطلة، يا شطورة 💗" : (v === "f" ? "سيخاطبك يحيى: يا بطلة، يا شطورة 🌸" : "سيخاطبك يحيى: يا بطل 💪");
         }
         panel.querySelectorAll("[data-addr-form]").forEach(function (b) {
           b.onclick = function () { setAddressForm(b.getAttribute("data-addr-form")); paint(); };
@@ -11439,7 +11449,7 @@
           });
           const why = box.querySelector(".st-why");
           why.classList.remove("hidden");
-          why.innerHTML = (right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. ") + esc(q.why || "") +
+          why.innerHTML = (right ? "✅ " + praiseText() + "! " : "❌ ليست الإجابة الصحيحة. ") + esc(q.why || "") +
             `<div style="margin-top:8px"><button class="btn-primary" data-lq-next="${qi}">🔄 سؤال مختلف جديد من صفحة ${pc.printed}</button></div>`;
           const pr = loadProgress();
           pr.answered = (pr.answered || 0) + 1;
@@ -11593,7 +11603,7 @@
             else if (i === choice) x.classList.add("wrong");
           });
           rootEl.querySelector("#stTestFeedback").innerHTML =
-            `<div class="st-why">${right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. الصواب: <b>" + esc(q.options[q.answer]) + "</b>. "}${esc(q.why || "")}</div>
+            `<div class="st-why">${right ? "✅ " + praiseText() + "! " : "❌ ليست الإجابة الصحيحة. الصواب: <b>" + esc(q.options[q.answer]) + "</b>. "}${esc(q.why || "")}</div>
              <button class="btn-primary" id="stTestNext" style="margin-top:10px">${idx + 1 >= pool.length ? "🏁 النتيجة" : "السؤال التالي ←"}</button>`;
           rootEl.querySelector("#stTestNext").onclick = function () { idx++; show(); };
         };
@@ -11898,7 +11908,7 @@
             else if (i === choice) x.classList.add("wrong");
           });
           rootEl.querySelector("#stFeedback").innerHTML =
-            `<div class="st-why">${right ? "✅ أحسنت! " : "❌ ليست الإجابة الصحيحة. "}${esc(q.why)}</div>
+            `<div class="st-why">${right ? "✅ " + praiseText() + "! " : "❌ ليست الإجابة الصحيحة. "}${esc(q.why)}</div>
              <button class="btn-primary" id="stNext" style="margin-top:10px">${idx + 1 >= pool.length ? "🏁 النتيجة" : "التالي ←"}</button>`;
           rootEl.querySelector("#stNext").onclick = function () { idx++; show(); };
         };
@@ -11973,7 +11983,7 @@
             const p = touchStreak(loadProgress());
             p.focusSessions = (p.focusSessions || 0) + 1;
             saveProgress(p);
-            if (ctxRef && ctxRef.toast) ctxRef.toast("🎉 انتهت جلسة المذاكرة، أحسنت!");
+            if (ctxRef && ctxRef.toast) ctxRef.toast("🎉 انتهت جلسة المذاكرة، " + praiseText() + "!");
             left = total; paint();
           }
         }, 1000);

@@ -21,6 +21,8 @@ const SYSTEM = [
 ].join("\n");
 
 function addressInstruction(form) {
+  if (form === "sweet")
+    return "خاطب الطالبة فاطمة (دلعها فطومة) بصيغة المؤنث دائماً وبكلمات لطيفة مخصصة لها وحدها: يا فطومة، يا حبيبتي، يا قلبي، يا بطلة، يا شطورة، أحسنتِ يا فطومة، انتبهي، جرّبي، هل فهمتِ يا قلبي؟ نوّع بين هذه المصطلحات اللطيفة باعتدال دون مبالغة أو تكرار في كل سطر، ولا تخاطبها بصيغة المذكر أبداً.";
   return form === "f"
     ? "خاطب الطالبة بصيغة المؤنث دائماً: يا بطلة، يا شطورة، أحسنتِ، انتبهي، جرّبي، هل فهمتِ؟ ولا تخاطبها بصيغة المذكر أبداً."
     : "خاطب الطالب بصيغة المذكر: يا بطل، أحسنت، انتبه، جرّب، هل فهمت؟";
@@ -1391,7 +1393,7 @@ export default {
       // شرح/تلخيص الدرس كاملاً محفوظان مشتركاً بعد أول توليد: جاهزان فوراً لكل طالب
       let lessonCacheReq = null;
       if ((mode === "summary-lesson" || mode === "explain-lesson") && lessonText && typeof caches !== "undefined") {
-        const rawKey = [mode, subject, lesson, lessonPages, body.addressForm === "f" ? "f" : "m"].join("|");
+        const rawKey = [mode, subject, lesson, lessonPages, ["f","sweet"].includes(body.addressForm) ? body.addressForm : "m"].join("|");
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawKey));
         const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
         lessonCacheReq = new Request("https://chatpro-lesson-cache.invalid/" + hex);
@@ -1474,13 +1476,13 @@ export default {
         "أعد JSON فقط بالشكل المطلوب في التعليمات.";
       try {
         let questions = parseQuestions(
-          await runText(env, prompt, QUESTIONS_SYSTEM, [], { temperature: 0.9, maxTokens: 2400, json: true }),
+          await runText(env, prompt, QUESTIONS_SYSTEM + "\n" + addressInstruction(body.addressForm) + " طبّق صيغة المخاطبة هذه في حقل why فقط، لا في نص السؤال أو الخيارات.", [], { temperature: 0.9, maxTokens: 2400, json: true }),
           avoidSet, count);
         if (questions.length < Math.min(3, count)) {
           // محاولة ثانية ببذرة مختلفة إن جاءت الصيغة ناقصة
           const retry = parseQuestions(
             await runText(env, prompt + "\nتنبيه: التزم بصيغة JSON حرفياً واكتب " + count + " أسئلة كاملة.",
-              QUESTIONS_SYSTEM, [], { temperature: 0.7, maxTokens: 2400, json: true }),
+              QUESTIONS_SYSTEM + "\n" + addressInstruction(body.addressForm) + " طبّق صيغة المخاطبة هذه في حقل why فقط، لا في نص السؤال أو الخيارات.", [], { temperature: 0.7, maxTokens: 2400, json: true }),
             avoidSet, count);
           const have = new Set(questions.map(function (q) { return qNormW(q.q); }));
           retry.forEach(function (q) { if (!have.has(qNormW(q.q))) questions.push(q); });
