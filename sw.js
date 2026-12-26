@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v84";
+const CACHE = "chatpro-offline-v85";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
@@ -35,13 +35,13 @@ const PRECACHE = [
   "/js/notify.js?v=54",
   "/js/profile.js?v=53",
   "/js/study.js?v=73",
-  "/js/app.js?v=64",
+  "/js/app.js?v=65",
   "/js/vendor/supabase.js?v=1",
   "/js/auth-guard.js?v=1",
   "/js/quick_links.js?v=57",
   "/js/back-button.js?v=57",
   "/js/media-fallback.js?v=1",
-  "/js/offline.js?v=2",
+  "/js/offline.js?v=3",
   "/js/push-notify.js?v=5",
   "/js/compat.js?v=1",
   "/js/offline-data.js?v=2",
@@ -84,17 +84,29 @@ self.addEventListener("fetch", function (event) {
   const url = new URL(req.url);
   if (isApiRequest(url)) return; // بيانات حية: لا كاش أبداً
 
-  // التنقّل بين الصفحات: شبكة أولاً ثم النسخة المحفوظة بغير نت
+  // التنقّل: النسخة المحفوظة فوراً (إقلاع التطبيق المثبّت بلا انتظار الشبكة)
+  // مع تحديث بالخلفية؛ وإن تغيّرت الصفحة يُبلَّغ التطبيق فيظهر شريط التحديث
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).then(function (res) {
-        const copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put("/index.html", copy); });
-        return res;
-      }).catch(function () {
-        return caches.match("/index.html").then(function (r) {
-          return r || caches.match("/");
-        });
+      caches.match("/index.html").then(function (cached) {
+        const network = fetch(req).then(function (res) {
+          if (res && res.ok) {
+            const copy = res.clone();
+            const check = res.clone();
+            caches.open(CACHE).then(function (c) { c.put("/index.html", copy); });
+            if (cached) {
+              Promise.all([cached.clone().text(), check.text()]).then(function (t) {
+                if (t[0] !== t[1]) {
+                  clients.matchAll({ type: "window" }).then(function (list) {
+                    list.forEach(function (c) { c.postMessage("UPDATE_AVAILABLE"); });
+                  });
+                }
+              }).catch(function () {});
+            }
+          }
+          return res;
+        }).catch(function () { return cached || caches.match("/"); });
+        return cached || network;
       })
     );
     return;

@@ -145,6 +145,17 @@
   // 4) تحميل البيانات الديناميكية
   // ==========================================================================
   async function loadDynamicData() {
+    // آخر نسخة محفوظة تظهر فوراً، ثم تُحدَّث من الشبكة بالخلفية
+    try {
+      const cached0 = JSON.parse(localStorage.getItem("chatpro_dyn_cache") || "null");
+      if (cached0 && cached0.sections && cached0.sections.length) {
+        state.settings = cached0.settings || {};
+        state.strings = cached0.strings || {};
+        state.tokens = cached0.tokens || {};
+        state.sections = cached0.sections || [];
+        applyTokens(); applyStrings();
+      }
+    } catch (_) {}
     try {
       const results = await Promise.all([
         sb.from("app_settings").select("key,value"),
@@ -243,6 +254,7 @@
   async function loadProfile() {
     if (!state.user) return false;
     try {
+      const permPromise = sb.rpc("get_my_permissions").then(function (r) { return r; }, function () { return null; });
       let res = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
       if (res.error && !navigator.onLine) throw res.error;
       let data = res.data;
@@ -270,8 +282,8 @@
       try { localStorage.setItem("chatpro_profile_cache", JSON.stringify(data)); } catch (_) {}
 
       try {
-        const permRes = await sb.rpc("get_my_permissions");
-        state.permissions = Array.isArray(permRes.data) ? permRes.data : [];
+        const permRes = await permPromise;
+        state.permissions = permRes && Array.isArray(permRes.data) ? permRes.data : [];
       } catch (_) {
         state.permissions = [];
       }
@@ -474,6 +486,33 @@
   // ==========================================================================
   // 9) توجيه الأقسام
   // ==========================================================================
+  // دراستي (أكبر ملف) تُحمَّل عند الحاجة فقط، لا عند كل إقلاع
+  let studyPromise = null;
+  function loadStudy() {
+    if (window.StudyPro) return Promise.resolve();
+    if (!studyPromise) {
+      studyPromise = new Promise(function (resolve, reject) {
+        const sc = document.createElement("script");
+        sc.src = "js/study.js?v=73";
+        sc.onload = function () { resolve(); };
+        sc.onerror = function () { studyPromise = null; reject(new Error("study load")); };
+        document.head.appendChild(sc);
+      });
+    }
+    return studyPromise;
+  }
+  // تجهيز دراستي بهدوء بعد استقرار الواجهة حتى يفتح فوراً عند الضغط
+  function prefetchStudy() {
+    const run = function () {
+      if (window.StudyPro) return;
+      const l = document.createElement("link");
+      l.rel = "prefetch"; l.as = "script"; l.href = "js/study.js?v=73";
+      document.head.appendChild(l);
+    };
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 });
+    else setTimeout(run, 2500);
+  }
+
   async function openSection(sec, opts) {
     cleanupModules();
     state.currentSection = sec.id;
@@ -495,7 +534,16 @@
     if (sec.id === "guide" && window.GuidePro) { window.GuidePro.render($("#mainContent"), getCtx()); return; }
     // ↓↓ قسم حساباتي وروابطي المضاف الآن ↓↓
     if (sec.id === "quick_links" && window.QuickLinksPro) { window.QuickLinksPro.render($("#mainContent"), getCtx()); return; }
-    if (sec.id === "study" && window.StudyPro) { window.StudyPro.render($("#mainContent"), getCtx()); return; }
+    if (sec.id === "study") {
+      if (window.StudyPro) { window.StudyPro.render($("#mainContent"), getCtx()); return; }
+      $("#mainContent").innerHTML = '<div class="panel" style="text-align:center;padding:28px;">📚 جارٍ فتح دراستي…</div>';
+      loadStudy().then(function () {
+        if (state.currentSection === "study" && window.StudyPro) window.StudyPro.render($("#mainContent"), getCtx());
+      }).catch(function () {
+        if (state.currentSection === "study") $("#mainContent").innerHTML = '<div class="panel" style="text-align:center;padding:28px;">تعذّر فتح دراستي، تحقق من النت ثم أعد المحاولة.</div>';
+      });
+      return;
+    }
 
     $("#mainContent").innerHTML = `
       <button class="btn-secondary" id="backHomeBtn">← رجوع</button>
@@ -863,7 +911,7 @@
       const ok = await loadProfile();
       if (!ok) return false;
       await enterApp();
-      if (window.StudyPro && state.currentView === "home" && !navRead().section) {
+      if (state.currentView === "home" && !navRead().section) {
         const studySec = state.sections.find(function (x) { return x.id === "study"; });
         if (studySec) openSection(studySec);
       }
@@ -872,7 +920,7 @@
   }
 
   (async function boot() {
-    await loadDynamicData();
+    const dynPromise = loadDynamicData();
     if (recoveryError && !state.recoveryMode) {
       showAuth();
       showAuthPanel("forgot");
@@ -888,10 +936,12 @@
       } else if (sess && sess.user) {
         state.user = sess.user;
         const ok = await loadProfile();
-        if (ok) { await enterApp(); registerDevice(); }
+        await dynPromise;
+        if (ok) { await enterApp(); registerDevice(); prefetchStudy(); }
       } else if (await tryOfflineEnter()) {
         // دخل بغير نت من الجلسة المحفوظة
       } else {
+        await dynPromise;
         showAuth();
       }
     } catch (_) {

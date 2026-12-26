@@ -19,13 +19,24 @@
     // لا يختفي بسرعة: يبقى حتى يضغطه الطالب أو يعيد فتح الموقع
     setTimeout(function () { bar.remove(); }, 120000);
   }
-  window.addEventListener("load", function () {
+  // تسجيل فوري وفحص تحديث عند كل دخول/عودة، دون انتظار اكتمال تحميل الصفحة
+  if (navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      if (e.data === "UPDATE_AVAILABLE") {
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg) showUpdateBar(reg);
+        }).catch(function () {});
+      }
+    });
+  }
+  (function registerNow() {
     navigator.serviceWorker.register("/sw.js").then(function (reg) {
       // فحص تحديث الآن وكلما عاد الطالب للموقع
       reg.update().catch(function () {});
       document.addEventListener("visibilitychange", function () {
         if (document.visibilityState === "visible") reg.update().catch(function () {});
       });
+      window.addEventListener("pageshow", function () { reg.update().catch(function () {}); });
       if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar(reg);
       reg.addEventListener("updatefound", function () {
         const sw = reg.installing;
@@ -35,5 +46,5 @@
         });
       });
     }).catch(function () { /* المتصفح لا يدعم أو حُظر: يعمل الموقع طبيعياً بالنت */ });
-  });
+  })();
 })();
