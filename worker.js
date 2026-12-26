@@ -687,18 +687,23 @@ async function recordInviteEvent(env,id,kind,ua){
     const firstPixel=e.pixel_at||it.pixel_at||null;
     if(!firstPixel){ e.pixel_at=nowIso; }
     e.pixels=Math.max(e.pixels||0,it.pixels||0)+1;
+    const who0=(it.name?it.name+" ":"")+"<"+it.to+">";
+    if(!firstPixel && !(await inviteNotified(id,"delivered"))){
+      try{ await notifyAdmin(env,"📩 وصلت الرسالة",
+        "وصلت دعوة ChatPro إلى بريد "+who0+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
+    }
     const confirmed=!!(e.opened_at||it.opened_at||it.clicked_at)
       || (firstPixel&&now-Date.parse(firstPixel)>=45000)
       || (sentMs&&now-sentMs>=180000);
-    if(!confirmed) return; // بانتظار التأكيد: لا حالة قراءة ولا إشعار
+    if(!confirmed) return; // بانتظار التأكيد: لا حالة قراءة ولا إشعار فتح
     const already=!!(e.opened_at||it.opened_at||it.clicked_at);
     if(!e.opened_at)e.opened_at=firstPixel||nowIso;
     e.opens=Math.max(e.opens||0,it.opens||0)+1;
     if(already) return;
     if(await inviteNotified(id,"open")) return;
     const who=(it.name?it.name+" ":"")+"<"+it.to+">";
-    try{ await notifyAdmin(env,"👀 قُرئت دعوة ChatPro",
-      "فتح "+who+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
+    try{ await notifyAdmin(env,"👀 تم فتح الرسالة",
+      "فتح "+who+" دعوة ChatPro — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
     return;
   }
   // الضغط على الرابط تأكيد أقوى: يُشعر مرة واحدة فقط
@@ -708,6 +713,12 @@ async function recordInviteEvent(env,id,kind,ua){
   if(!e.opened_at)e.opened_at=nowIso;
   if(already||await inviteNotified(id,"click")) return;
   const who=(it.name?it.name+" ":"")+"<"+it.to+">";
+  if(!(await inviteNotified(id,"delivered"))){
+    try{ await notifyAdmin(env,"📩 وصلت الرسالة","وصلت دعوة ChatPro إلى بريد "+who+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
+  }
+  if(!(await inviteNotified(id,"open"))){
+    try{ await notifyAdmin(env,"👀 تم فتح الرسالة","فتح "+who+" دعوة ChatPro — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
+  }
   try{ await notifyAdmin(env,"🌐 دخل المدعو من رابط الدعوة",
     "ضغط رابط الدعوة ودخل "+who+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
 }
@@ -730,6 +741,9 @@ function decodeMimeWords(x){
 }
 function cleanReplyText(raw){
   let t=String(raw||"");
+  const lit=t.match(/BODY\[TEXT\][^\r\n]*\{(\d+)\}\r\n/);
+  if(lit) t=t.slice(lit.index+lit[0].length, lit.index+lit[0].length+Number(lit[1]));
+  t=t.split(/\r?\n/).filter(x=>!/^\* |^f\d+ |ENVELOPE|BODY\[|FLAGS|INTERNALDATE|RFC822|UID \d/.test(x)).join("\n");
   // فك ترميز quoted-printable / base64 إن وجد
   if(/Content-Transfer-Encoding:\s*quoted-printable/i.test(t) || /=[0-9A-F]{2}/.test(t)){
     t=t.replace(/=\r?\n/g,"").replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));

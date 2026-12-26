@@ -398,8 +398,11 @@ async function importInviteReplies() {
       const fm = raw.match(/\(\("([^"]*)" NIL "([^"]*)" "([^"]*)"\)\)/);
       const from = fm ? `${fm[1]} <${fm[2]}@${fm[3]}>` : '';
       if (from.toLowerCase().includes(GMAIL_USER.toLowerCase())) continue;
-      const text = raw.replace(/<[^>]+>/g, ' ').split(/\r?\n/).map(x => x.trim())
-        .filter(x => x && !x.startsWith('>') && !/^(On .+ wrote:|From:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا)/.test(x))
+      let bodyRaw = raw;
+      const lit = bodyRaw.match(/BODY\[TEXT\][^\r\n]*\{(\d+)\}\r\n/);
+      if (lit) bodyRaw = bodyRaw.slice(lit.index + lit[0].length, lit.index + lit[0].length + Number(lit[1]));
+      const text = bodyRaw.replace(/<[^>]+>/g, ' ').split(/\r?\n/).map(x => x.trim())
+        .filter(x => x && !x.startsWith('>') && !/^\* |^f\d+ |ENVELOPE|BODY\[|FLAGS|INTERNALDATE|RFC822|UID \d/.test(x) && !/^(On .+ wrote:|From:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا)/.test(x))
         .join('\n').slice(0, 1000);
       items.push({ id: 'uid' + uid, from: from.slice(0, 120), subject: 'رد على الدعوة', date: '', text });
     }
