@@ -260,7 +260,7 @@
       let data = res.data;
 
       if (!data) {
-        const metaName = (state.user.user_metadata && state.user.user_metadata.display_name) || (state.user.email || "U").split("@")[0];
+        const _md = state.user.user_metadata || {}; const metaName = _md.display_name || _md.full_name || _md.name || (state.user.email || "U").split("@")[0];
         const inserted = await sb.from("profiles")
           .insert({ id: state.user.id, display_name: metaName, role: "member" })
           .select()
@@ -722,6 +722,32 @@
     ]);
   }
 
+
+  // المتابعة باستخدام حساب Google (دخول وإنشاء حساب معاً عبر Supabase OAuth)
+  $$(".google-login-btn").forEach(function (btn) {
+    btn.onclick = async function () {
+      showAuthMessage("");
+      const done = setBtnLoading(btn, "جارٍ الانتقال إلى Google… ⏳");
+      try {
+        const res = await sb.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo: window.location.origin + window.location.pathname }
+        });
+        if (res.error) throw res.error;
+      } catch (err) {
+        const m = String((err && err.message) || err || "");
+        if (/provider|not enabled|unsupported/i.test(m))
+          showAuthMessage("دخول Google لم يُفعَّل بعد من الإدارة. سجّل بالبريد الآن، وفعّله من Supabase ← Authentication ← Providers ← Google.");
+        else showAuthMessage("تعذّر الدخول بـGoogle: " + authErrorAr(err));
+        done();
+      }
+    };
+  });
+
+  if (/error=|error_code=/.test(window.location.hash || "")) {
+    showAuthMessage("دخول Google لم يُفعَّل بعد من الإدارة، أو أُلغي. سجّل بالبريد الآن.");
+    try { window.history.replaceState(null, "", window.location.origin + window.location.pathname); } catch (_) {}
+  }
   const loginForm = $("#loginForm");
   if (loginForm) {
     loginForm.onsubmit = async function (e) {
