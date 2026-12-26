@@ -313,7 +313,7 @@
         ` : `
           <div class="panel" style="padding:12px;">
             <p style="font-size:12px;color:var(--color-text-muted);margin:0;">
-              المحادثات تظهر هنا عندما تبدأ الإدارة محادثة معك أو تضيفك لمجموعة.
+              محادثتك مع يحيى جاهزة هنا، راسله مباشرة 💬
             </p>
           </div>
         `}

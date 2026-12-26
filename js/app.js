@@ -588,6 +588,28 @@
   // ==========================================================================
   // 11) إظهار/إخفاء التطبيق
   // ==========================================================================
+
+  // حساب جديد: محادثة مباشرة جاهزة مع يحيى (المدير) وحده عند أول دخول
+  let welcomeConvDoneFor = null;
+  async function ensureWelcomeConversation() {
+    try {
+      if (!state.user || !state.profile || state.profile.role === "admin") return;
+      if (welcomeConvDoneFor === state.user.id) return;
+      welcomeConvDoneFor = state.user.id;
+      const convs = await sb.rpc("get_my_conversations");
+      const list = (!convs.error && Array.isArray(convs.data)) ? convs.data : [];
+      const profs = await sb.rpc("get_accessible_profiles");
+      const people = (!profs.error && Array.isArray(profs.data)) ? profs.data : [];
+      const admin = people.find(function (x) { return x.role === "admin"; }) ||
+                    people.find(function (x) { return /yehya|يحيى/i.test(x.display_name || ""); });
+      if (!admin || admin.id === state.user.id) return;
+      const has = list.some(function (c) {
+        return c.type === "direct" && c.other_user && c.other_user.id === admin.id;
+      });
+      if (!has) await sb.rpc("create_or_get_direct_conversation", { p_other_user: admin.id });
+    } catch (_) { /* لا تعطّل الدخول أبداً */ }
+  }
+
   async function enterApp() {
     const uid = state.user ? state.user.id : null;
     // تحديث الجلسة عند العودة من تطبيق آخر لا يعيد المستخدم للرئيسية
@@ -595,6 +617,7 @@
     if (state.entering) return;
     state.entering = true;
     state.enteredUserId = uid;
+    ensureWelcomeConversation();
     $("#authView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
     // الاستعادة: رابط #/section/... أو #/study/... أولاً، ثم آخر مكان محفوظ
