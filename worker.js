@@ -1091,14 +1091,14 @@ export default {
         { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
       const today = riyadhDay(new Date());
       const dayKey = auth.user.id + ":" + today, toKey = "to:" + to + ":" + today;
-      let sentToday = INVITE_MEM.get(dayKey) || 0;
-      let sentToToday = INVITE_MEM.get(toKey) || 0;
+      // العدّ من السجل المحفوظ فقط، حتى يعمل تنظيف السجل وتصفير عدّاد
+      // اليوم فعلياً ولا تبقى أعداد قديمة في ذاكرة نسخة الخادم.
+      let sentToday = 0, sentToToday = 0;
       try {
         const log = await inviteLogItems();
         const todays = log.filter(x => x && x.sent_at && riyadhDay(new Date(x.sent_at)) === today);
-        sentToday = Math.max(sentToday, todays.length);
-        sentToToday = Math.max(sentToToday,
-          todays.filter(x => String(x.to || "").toLowerCase() === to).length);
+        sentToday = todays.length;
+        sentToToday = todays.filter(x => String(x.to || "").toLowerCase() === to).length;
       } catch (_) {}
       if (sentToToday >= 5)
         return json({ error: "وصلت حد الدعوات لهذا البريد اليوم (5)، جرّب غداً" }, 429);
