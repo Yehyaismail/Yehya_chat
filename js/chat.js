@@ -43,7 +43,7 @@
     .chat-select-btn { background:transparent; border:1px solid var(--color-border); border-radius:10px; padding:6px 10px; font-family:inherit; font-size:11px; font-weight:700; color:var(--color-text); cursor:pointer; }
     .chat-select-btn.active { background:var(--color-brand-primary); color:#fff; border-color:transparent; }
     .chat-messages { flex:1; min-height:0; overflow-y:auto; padding:10px 4px; display:flex; flex-direction:column; gap:10px; -webkit-overflow-scrolling:touch; }
-    .chat-msg-row { display:flex; flex-direction:column; align-self:flex-start; max-width:86%; position:relative; }
+    .chat-msg-row { content-visibility:auto; contain-intrinsic-size:auto 64px; display:flex; flex-direction:column; align-self:flex-start; max-width:86%; position:relative; }
     .chat-msg-row.me { align-self:flex-end; align-items:flex-end; }
     .chat-sender-name { font-size:10px; color:var(--color-text-muted); margin-bottom:3px; padding:0 4px; }
     .chat-bubble { padding:10px 13px; border-radius:18px 18px 18px 4px; background:var(--color-surface); border:1px solid var(--color-border); box-shadow:var(--shadow-sm); font-size:14px; word-break:break-word; position:relative; cursor:pointer; }
@@ -141,6 +141,8 @@
   let currentConvId = null;
   let pendingConvId = null;
   let messages = [];
+  const MSG_PAGE = 40;
+  let hasOlderMessages = false, loadingOlder = false;
   let activeChannel = null;
   let replyTo = null;
   let editingMsg = null;
@@ -458,19 +460,33 @@
   }
 
   /* ================= الرسائل ================= */
-  async function loadMessages(convId) {
-    const { data, error } = await ctxRef.sb
-      .from("messages")
-      .select("*, message_reactions(*), media(*)")
-      .eq("conversation_id", convId)
-      .order("created_at", { ascending: false })
-      .limit(100);
-
-    if (error) {
-      ctxRef.toast("خطأ في جلب الرسائل: " + error.message);
-      return [];
-    }
+  async function loadMessages(convId, beforeIso, keepOlderState) {
+    let q = ctxRef.sb.from("messages").select("*, message_reactions(*), media(*)")
+      .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
+    if (beforeIso) q = q.lt("created_at", beforeIso);
+    const { data, error } = await q;
+    if (error) { ctxRef.toast("خطأ في جلب الرسائل: " + error.message); return null; }
+    if (!keepOlderState) hasOlderMessages = (data || []).length >= MSG_PAGE;
     return (data || []).slice().reverse();
+  }
+  async function loadOlderMessages(box) {
+    if (!hasOlderMessages || loadingOlder || !currentConvId || !messages.length) return;
+    const oldest = messages.find(function(m){ return !m._pending && m.created_at; });
+    if (!oldest) return;
+    loadingOlder = true;
+    const convId = currentConvId;
+    const prevH = box.scrollHeight, prevTop = box.scrollTop;
+    const older = await loadMessages(convId, oldest.created_at);
+    loadingOlder = false;
+    if (!older || convId !== currentConvId || !older.length) return;
+    const known = {}; messages.forEach(function(m){ known[m.id]=true; });
+    const fresh = older.filter(function(m){ return !known[m.id]; });
+    if (!fresh.length) { hasOlderMessages=false; return; }
+    messages = fresh.concat(messages);
+    const frag = document.createDocumentFragment();
+    fresh.forEach(function(m){ frag.appendChild(buildMessageRow(m)); });
+    box.insertBefore(frag, box.firstChild);
+    box.scrollTop = prevTop + (box.scrollHeight - prevH);
   }
 
   function findReplyTarget(msg) {
@@ -488,10 +504,15 @@
       return;
     }
 
-    const uid = currentUserId();
     const frag = document.createDocumentFragment();
+    messages.forEach(function (msg) { frag.appendChild(buildMessageRow(msg)); });
+    container.appendChild(frag);
+    if (!hadContent || nearBottom) container.scrollTop = container.scrollHeight;
+    else container.scrollTop = prevScroll;
+  }
 
-    messages.forEach(function (msg) {
+  function buildMessageRow(msg) {
+      const uid = currentUserId();
       const isMe = msg.sender_id === uid;
       const isSelected = selectedMsgs.has(msg.id);
       const row = document.createElement("div");
@@ -566,19 +587,35 @@
         };
       });
 
-      frag.appendChild(row);
-    });
-    container.appendChild(frag);
-    if (!hadContent || nearBottom) container.scrollTop = container.scrollHeight;
-    else container.scrollTop = prevScroll;
+      row.dataset.msgRow = msg.id;
+      return row;
+  }
+  function msgBoxEl(){ return rootRef && rootRef.querySelector("#chatMessagesBox"); }
+  function appendMessageRow(msg){
+    const box = msgBoxEl(); if(!box) return;
+    const empty = box.querySelector("p"); if(empty && messages.length===1) empty.remove();
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 220;
+    box.appendChild(buildMessageRow(msg));
+    if (nearBottom || msg.sender_id === currentUserId()) box.scrollTop = box.scrollHeight;
+  }
+  function replaceMessageRow(msg){
+    const box = msgBoxEl(); if(!box) return;
+    const old = box.querySelector('[data-msg-row="' + CSS.escape(String(msg.id)) + '"]');
+    if (old) old.replaceWith(buildMessageRow(msg)); else appendMessageRow(msg);
+  }
+  function removeMessageRow(id){
+    const box = msgBoxEl(); if(!box) return;
+    const old = box.querySelector('[data-msg-row="' + CSS.escape(String(id)) + '"]');
+    if (old) old.remove();
   }
 
   function toggleMsgSelection(id) {
     if (selectedMsgs.has(id)) selectedMsgs.delete(id);
     else selectedMsgs.add(id);
     updateSelectionBar();
-    const box = rootRef.querySelector("#chatMessagesBox");
-    if (box) renderMessagesInto(box);
+    const box = msgBoxEl();
+    const row = box && box.querySelector('[data-msg-row="' + CSS.escape(String(id)) + '"]');
+    if (row) { row.classList.toggle("selected", selectedMsgs.has(id)); const c=row.querySelector("[data-chk]"); if(c){c.classList.toggle("on",selectedMsgs.has(id)); c.textContent=selectedMsgs.has(id)?"✓":"";} }
   }
 
   function updateSelectionBar() {
@@ -792,12 +829,12 @@
     msg.message_reactions = Array.isArray(msg.message_reactions) ? msg.message_reactions : [];
     if (mine) {
       msg.message_reactions = msg.message_reactions.filter(function (r) { return !(r.user_id === uid && r.emoji === emoji); });
-      renderFromMemory();
+      replaceMessageRow(msg);
       await ctxRef.sb.from("message_reactions").delete().eq("message_id", msg.id).eq("user_id", uid).eq("emoji", emoji);
     } else {
       celebrateReaction(emoji);
       msg.message_reactions.push({ message_id: msg.id, user_id: uid, emoji: emoji });
-      renderFromMemory();
+      replaceMessageRow(msg);
       await ctxRef.sb.from("message_reactions").insert({ message_id: msg.id, user_id: uid, emoji: emoji });
     }
   }
@@ -844,12 +881,19 @@
     refreshInFlight = true;
     try {
       const convId = currentConvId;
-      const fresh = await loadMessages(convId);
-      if (convId !== currentConvId) return;
-      // أبقِ الرسائل المؤقتة التي لم تؤكدها القاعدة بعد
+      const fresh = await loadMessages(convId, null, messages.length > MSG_PAGE);
+      if (!fresh || convId !== currentConvId) return;
       const pending = messages.filter(function (m) { return m._pending; });
-      messages = fresh.concat(pending);
-      renderFromMemory();
+      const freshIds = {}; fresh.forEach(function(m){ freshIds[m.id]=true; });
+      const olderKept = messages.filter(function(m){ return !m._pending && !freshIds[m.id] && fresh.length && m.created_at < fresh[0].created_at; });
+      const merged = olderKept.concat(fresh, pending);
+      const sig = function(list){ return list.map(function(m){ return m.id+"|"+(m.edited_at||"")+"|"+(m.deleted_at||"")+"|"+((m.message_reactions||[]).length)+"|"+((m.media||[]).length)+"|"+(m._pending?1:0); }).join(","); };
+      if (sig(merged) === sig(messages)) { messages = merged; return; }
+      const oldIds = {}; messages.forEach(function(m){ oldIds[m.id]=true; });
+      const onlyAppended = merged.length >= messages.length && messages.every(function(m,i){ return merged[i] && merged[i].id===m.id; });
+      messages = merged;
+      if (onlyAppended) merged.filter(function(m){ return !oldIds[m.id]; }).forEach(appendMessageRow);
+      else renderFromMemory();
     } finally {
       refreshInFlight = false;
       if (refreshQueued) { refreshQueued = false; refreshMessages(); }
@@ -870,9 +914,8 @@
       const ti = messages.findIndex(function (m) {
         return m._pending && m.sender_id === row.sender_id && (m.body || null) === (row.body || null);
       });
-      if (ti >= 0) messages[ti] = Object.assign({}, row, { message_reactions: [], media: messages[ti].media || [] });
-      else messages.push(Object.assign({}, row, { message_reactions: [], media: [] }));
-      renderFromMemory();
+      if (ti >= 0) { const oldId=messages[ti].id; messages[ti] = Object.assign({}, row, { message_reactions: [], media: messages[ti].media || [] }); removeMessageRow(oldId); appendMessageRow(messages[ti]); }
+      else { const nm=Object.assign({}, row, { message_reactions: [], media: [] }); messages.push(nm); appendMessageRow(nm); }
       if (row.sender_id !== currentUserId()) scheduleMarkRead();
       // إن كانت فيها مرفقات، حدّث بهدوء لاحقاً لجلبها
       if (!row.body) scheduleRefresh();
@@ -880,12 +923,12 @@
       const i = messages.findIndex(function (m) { return m.id === payload.new.id; });
       if (i >= 0) {
         messages[i] = Object.assign({}, messages[i], payload.new);
-        renderFromMemory();
+        replaceMessageRow(messages[i]);
       }
     } else if (type === "DELETE" && payload.old) {
       const before = messages.length;
       messages = messages.filter(function (m) { return m.id !== payload.old.id; });
-      if (messages.length !== before) renderFromMemory();
+      if (messages.length !== before) removeMessageRow(payload.old.id);
     }
   }
 
@@ -994,7 +1037,7 @@
         if (inp) inp.value = "";
         renderComposerBanner();
         const i = messages.findIndex(function (m) { return m.id === target.id; });
-        if (i >= 0) { messages[i].body = body; messages[i].edited_at = new Date().toISOString(); renderFromMemory(); }
+        if (i >= 0) { messages[i].body = body; messages[i].edited_at = new Date().toISOString(); replaceMessageRow(messages[i]); }
         const { error } = await ctxRef.sb.from("messages").update({ body: body, edited_at: new Date().toISOString() }).eq("id", target.id);
         if (error) throw error;
         return;
@@ -1020,8 +1063,7 @@
         const { error: medErr } = await ctxRef.sb.from("media").insert(mediaRow);
         if (medErr) throw medErr;
         if (!messages.some(function (m) { return m.id === msg.id; })) {
-          messages.push(Object.assign({}, msg, { message_reactions: [], media: [mediaRow] }));
-          renderFromMemory();
+          const nm2=Object.assign({}, msg, { message_reactions: [], media: [mediaRow] }); messages.push(nm2); appendMessageRow(nm2);
         }
         ctxRef.toast("تم إرسال المرفق ✅");
         if (window.NotifyPro) window.NotifyPro.ping("message");
@@ -1039,7 +1081,7 @@
         message_reactions: [], media: [], _pending: true
       };
       messages.push(temp);
-      renderFromMemory();
+      appendMessageRow(temp);
       const { data: saved, error } = await ctxRef.sb.from("messages").insert({
         conversation_id: currentConvId, sender_id: currentUserId(), body: body,
         reply_to_id: replyId
@@ -1047,9 +1089,8 @@
       if (error) throw error;
       const ti = messages.findIndex(function (m) { return m.id === temp.id; });
       if (ti >= 0 && saved) {
-        if (messages.some(function (m) { return m.id === saved.id; })) messages.splice(ti, 1);
-        else messages[ti] = Object.assign({}, saved, { message_reactions: [], media: [] });
-        renderFromMemory();
+        if (messages.some(function (m) { return m.id === saved.id; })) { messages.splice(ti, 1); removeMessageRow(temp.id); }
+        else { messages[ti] = Object.assign({}, saved, { message_reactions: [], media: [] }); removeMessageRow(temp.id); appendMessageRow(messages[ti]); }
       }
       if (window.NotifyPro) window.NotifyPro.ping("message");
     } catch (err) {
@@ -1071,7 +1112,7 @@
     window.__chatOpenConvId = convId;
     selectionMode = false;
     selectedMsgs.clear();
-    messages = [];
+    messages = []; hasOlderMessages = false; loadingOlder = false;
     touchLastSeen();
     scheduleMarkRead();
     const conv = conversations.find(function (c) { return c.conversation_id === convId; });
@@ -1117,6 +1158,8 @@
     };
 
     const msgBox = rootRef.querySelector("#chatMessagesBox");
+    let scrollTick = false;
+    msgBox.onscroll = function(){ if(scrollTick) return; scrollTick=true; requestAnimationFrame(function(){ scrollTick=false; if(msgBox.scrollTop < 240) loadOlderMessages(msgBox); }); };
     msgBox.innerHTML = `<p style="text-align:center;font-size:12px;color:var(--color-text-muted);padding:20px;">جاري تحميل الرسائل…</p>`;
     updateRoomSub();
 
@@ -1157,8 +1200,8 @@
     };
     subscribeRealtime(convId);
     startPolling(convId);
-    messages = await loadMessages(convId);
-    if (currentConvId === convId) renderMessagesInto(msgBox);
+    const initial = await loadMessages(convId);
+    if (currentConvId === convId && initial) { const pend=messages.filter(function(m){return m._pending;}); const ids={}; initial.forEach(function(m){ids[m.id]=true;}); messages = initial.concat(messages.filter(function(m){return !ids[m.id] && (m._pending || (initial.length && m.created_at>=initial[0].created_at));})); renderMessagesInto(msgBox); }
   }
 
   window.addEventListener("resize", fitChatHeight);
