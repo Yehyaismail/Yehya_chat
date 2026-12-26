@@ -218,7 +218,7 @@
       line(standalone, "الموقع مثبّت على الشاشة الرئيسية" + (standalone ? "" : " (على آيفون: شارك ← إضافة إلى الشاشة الرئيسية، ثم افتحه من الأيقونة)")) +
       line(st.push_subscriptions > 0, "هذا الجهاز/أجهزة مشتركة: " + st.push_subscriptions) +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' +
-      (st.vapid_public ? "" : '<button class="btn-primary" id="npGenKey">1️⃣ توليد مفتاح الإشعارات</button>') +
+      '<button class="btn-primary" id="npGenKey">' + (st.vapid_public ? "1️⃣ إعادة توليد مفتاح جديد" : "1️⃣ توليد مفتاح الإشعارات") + '</button>' +
       '<button class="btn-primary" id="npSubscribe" ' + (pushSupported ? "" : "disabled") + '>تفعيل إشعارات هذا الجهاز</button>' +
       "</div><div id='npKeyBox'></div>" +
       (pushSupported ? "" : "<div>⚠️ هذا المتصفح لا يدعم إشعارات الويب هنا؛ ثبّت الموقع على الشاشة الرئيسية وافتحه من الأيقونة.</div>") +
@@ -234,17 +234,40 @@
     const msg = function (t) { const m = ov.querySelector("#npMsg"); if (m) m.textContent = t; };
     const genBtn = ov.querySelector("#npGenKey");
     if (genBtn) genBtn.onclick = async function () {
+      const keyBox = ov.querySelector("#npKeyBox");
+      genBtn.disabled = true;
+      keyBox.innerHTML = "<div style='margin:6px 0'>⏳ جارٍ توليد المفتاح…</div>";
       try {
+        if (!window.crypto || !crypto.subtle) throw new Error("متصفحك لا يدعم توليد المفاتيح هنا؛ افتح الموقع من رابطه https في متصفح الهاتف");
         const pair = await crypto.subtle.generateKey(
           { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
         const pub = await crypto.subtle.exportKey("raw", pair.publicKey);
         const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+        if (!jwk.d) throw new Error("لم يُولَّد السر؛ أعد المحاولة");
         await api("/api/notify-admin", { action: "save-vapid-public", vapid_public: b64u(pub) });
-        ov.querySelector("#npKeyBox").innerHTML =
+        st.vapid_public = b64u(pub);
+        keyBox.innerHTML =
           "<div style='background:rgba(124,58,237,.08);border-radius:12px;padding:10px'>" +
-          "انسخ هذا السر الآن والصقه في Cloudflare ← Workers ← yehya-chat ← Settings ← Variables and Secrets ← Add ← Secret، الاسم <b>VAPID_PRIVATE_KEY</b>، ثم Deploy. لا ترسله في المحادثة:" +
-          "<textarea readonly rows='2' style='width:100%;margin-top:6px;direction:ltr'>" + jwk.d + "</textarea></div>";
-      } catch (e) { msg("خطأ: " + e.message); }
+          "✅ <b>تم توليد المفتاح وحفظه.</b> انسخ هذا السر الآن (يظهر مرة واحدة) والصقه في Cloudflare ← Workers ← yehya-chat ← Settings ← Variables and Secrets ← Add ← Secret، الاسم <b>VAPID_PRIVATE_KEY</b>، ثم Deploy. لا ترسله في المحادثة:" +
+          "<textarea id='npSecret' readonly rows='2' style='width:100%;margin-top:6px;direction:ltr'>" + jwk.d + "</textarea>" +
+          "<button class='btn-primary' id='npCopySecret' style='margin-top:6px'>📋 نسخ السر</button> <span id='npCopyMsg'></span></div>";
+        const copyBtn = keyBox.querySelector("#npCopySecret");
+        copyBtn.onclick = async function () {
+          const ta = keyBox.querySelector("#npSecret");
+          const cm = keyBox.querySelector("#npCopyMsg");
+          try { await navigator.clipboard.writeText(ta.value); cm.textContent = "تم النسخ ✅"; }
+          catch (_) {
+            ta.focus(); ta.select();
+            try { document.execCommand("copy"); cm.textContent = "تم النسخ ✅"; }
+            catch (__) { cm.textContent = "حدّد النص وانسخه يدوياً"; }
+          }
+        };
+        keyBox.scrollIntoView({ behavior: "smooth", block: "center" });
+        msg("تم توليد المفتاح ✅ انسخ السر وأضفه في Cloudflare");
+      } catch (e) {
+        keyBox.innerHTML = "<div style='color:#c0392b;margin:6px 0'>⚠️ تعذّر التوليد: " + e.message + "</div>";
+        msg("خطأ: " + e.message);
+      } finally { genBtn.disabled = false; }
     };
     ov.querySelector("#npSubscribe").onclick = async function () {
       try {
