@@ -39,7 +39,12 @@
     (window.location.hash || "").replace(/^#/, "") + "&" + (window.location.search || "").replace(/^\?/, "")
   );
   if (recoveryParams.get("type") === "recovery") state.recoveryMode = true;
-  const recoveryError = recoveryParams.get("error_description") || recoveryParams.get("error");
+  // خطأ الاستعادة فقط إن كان الرابط رابط استعادة فعلاً؛ خطأ عودة Google ليس استعادة
+  const _errCode = recoveryParams.get("error_code") || "";
+  const recoveryError = (state.recoveryMode || /otp|recovery/i.test(_errCode))
+    ? (recoveryParams.get("error_description") || recoveryParams.get("error")) : null;
+  const oauthError = recoveryError ? null
+    : (recoveryParams.get("error_description") || recoveryParams.get("error"));
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -755,7 +760,10 @@
       try {
         const res = await sb.auth.signInWithOAuth({
           provider: "google",
-          options: { redirectTo: window.location.origin + window.location.pathname }
+          options: {
+            redirectTo: window.location.origin + "/",
+            queryParams: { prompt: "select_account" }
+          }
         });
         if (res.error) throw res.error;
       } catch (err) {
@@ -768,9 +776,16 @@
     };
   });
 
-  if (/error=|error_code=/.test(window.location.hash || "")) {
-    showAuthMessage("دخول Google لم يُفعَّل بعد من الإدارة، أو أُلغي. سجّل بالبريد الآن.");
-    try { window.history.replaceState(null, "", window.location.origin + window.location.pathname); } catch (_) {}
+  if (oauthError) {
+    // إظهار سبب فشل عودة Google الحقيقي بدل رسالة عامة مضللة
+    const reason = String(oauthError).replace(/\+/g, " ");
+    if (/access_denied|cancel/i.test(reason))
+      showAuthMessage("أُلغي الدخول بـGoogle أو رُفضت الموافقة. حاول من جديد واختر حسابك واضغط متابعة.");
+    else if (/already.*exists|identity/i.test(reason))
+      showAuthMessage("هذا البريد مسجل مسبقاً بطريقة أخرى. سجّل الدخول بالبريد وكلمة المرور.");
+    else
+      showAuthMessage("تعذّر إكمال الدخول بـGoogle: " + reason);
+    try { window.history.replaceState(null, "", window.location.origin + "/"); } catch (_) {}
   }
   const loginForm = $("#loginForm");
   if (loginForm) {
