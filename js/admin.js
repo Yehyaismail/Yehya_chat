@@ -361,6 +361,22 @@
         const content = (res.data && res.data.value) || { solutions: {}, books: [] };
         const solCount = Object.values(content.solutions || {}).reduce(function (n, arr) { return n + (arr ? arr.length : 0); }, 0);
         body.innerHTML = `
+          <div class="panel"><h3>💗 معاينة مخاطبة المساعد لفاطمة (فطومة)</h3>
+          <p style="font-size:12px;color:var(--color-text-muted)">مخصصة لحسابها فقط: يا فطومة، يا حبيبتي، يا قلبي، يا بطلة، يا شطورة، بصيغة المؤنث دائماً وباعتدال. هذه معاينة وسجل ردود تجريبية تولّدها أنت من هنا، وليست محادثاتها الحقيقية.</p>
+          <div style="background:rgba(236,72,153,.08);border-radius:12px;padding:12px;line-height:1.95;font-size:14px">
+            <div>🤖 <b>يحيى:</b> أهلاً يا فطومة يا حبيبتي 💗 نبدأ الدرس خطوة خطوة، وانتبهي لهذه النقطة يا بطلة.</div>
+            <div>🤖 <b>يحيى:</b> أحسنتِ يا شطورة! هل فهمتِ يا قلبي؟ جرّبي الآن مثالاً صغيراً بنفسك.</div>
+            <div>🤖 <b>يحيى:</b> لا بأس يا فطومة، أعيدها لك بطريقة أبسط… عند أي جزء توقفتِ بالضبط يا حبيبتي؟</div>
+          </div>
+          <label style="font-size:12px;display:block;margin-top:10px;">سؤال تجريبي لمعاينة رد حي بنفس مخاطبتها</label>
+          <textarea class="input" id="stSweetQ" rows="2">اشرحي لي باختصار ما العدد المركب؟</textarea>
+          <button class="btn-primary" id="stSweetTry">🤖 توليد رد تجريبي حي</button>
+          <div id="stSweetOut" style="margin-top:10px"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+            <strong style="font-size:13px">📋 سجل الردود التجريبية</strong>
+            <button class="btn-secondary" id="stSweetClear" style="padding:4px 12px">🧹 تنظيف السجل</button>
+          </div>
+          <div id="stSweetLog" style="margin-top:6px"></div></div>
           <div class="panel"><h3>📚 إدارة محتوى دراستي</h3>
           <p style="font-size:12px;color:var(--color-text-muted)">أضف حل تمرين جديداً فيظهر في تبويب «تمارين الدرس» عند درسه مباشرة، دون تعديل كود. الحلول المضافة من هنا: ${solCount}. الكتب وصفحاتها في Cloudinary (chatpro-books) وتُدار من قسم موادّي المرفوعة.</p>
           <label style="font-size:12px;">معرّف الدرس (مثل math-1-5 أو chemistry-2-3)</label>
@@ -377,6 +393,42 @@
           <input class="input" id="stExAns">
           <button class="btn-primary" id="stExSave">حفظ الحل ونشره في دراستي</button>
           <div id="stExList" style="margin-top:10px"></div></div>`;
+        // معاينة مخاطبة فاطمة: رد حي + سجل تجريبي محفوظ على جهاز المدير
+        (function sweetPreview() {
+          const out = body.querySelector("#stSweetOut");
+          const logEl = body.querySelector("#stSweetLog");
+          function loadLog() { try { return JSON.parse(localStorage.getItem("stSweetPreviewLog") || "[]"); } catch (e) { return []; } }
+          function drawLog() {
+            const rows = loadLog();
+            logEl.innerHTML = rows.length ? rows.map(function (r) {
+              return `<div style="background:rgba(124,58,237,.07);border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.9;white-space:pre-wrap"><small style="opacity:.7">${esc(r.at || "")} • سؤال تجريبي: ${esc(r.q || "")}</small>\n🤖 <b>يحيى:</b> ${esc(r.a || "")}</div>`;
+            }).join("") : "<p style=\"font-size:12px\">لا ردود تجريبية بعد. اضغط «توليد رد تجريبي حي».</p>";
+          }
+          drawLog();
+          body.querySelector("#stSweetClear").onclick = function () {
+            try { localStorage.removeItem("stSweetPreviewLog"); } catch (e) {}
+            drawLog(); toast("تم تنظيف سجل المعاينة ✅");
+          };
+          body.querySelector("#stSweetTry").onclick = async function () {
+            const btn = this;
+            const q = body.querySelector("#stSweetQ").value.trim() || "اشرحي لي باختصار ما العدد المركب؟";
+            btn.disabled = true; btn.textContent = "⏳ يحيى يجهّز الرد التجريبي…";
+            out.innerHTML = "";
+            try {
+              const res = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ mode: "ask", subject: "الرياضيات", lesson: "العدد المركب", question: q, addressForm: "sweet" }) });
+              const data = await res.json().catch(function () { return {}; });
+              if (!res.ok || !data.answer) throw new Error(data.error || "تعذّر توليد الرد الآن");
+              out.innerHTML = `<div style="background:rgba(236,72,153,.08);border-radius:12px;padding:12px;line-height:1.95;white-space:pre-wrap">🤖 <b>يحيى:</b> ${esc(data.answer)}</div>`;
+              const rows = loadLog();
+              rows.unshift({ at: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }), q: q, a: data.answer });
+              try { localStorage.setItem("stSweetPreviewLog", JSON.stringify(rows.slice(0, 20))); } catch (e) {}
+              drawLog();
+            } catch (e) {
+              out.innerHTML = `<p style="font-size:13px">⚠️ ${esc(e.message || "حدث خطأ")}</p>`;
+            } finally { btn.disabled = false; btn.textContent = "🤖 توليد رد تجريبي حي"; }
+          };
+        })();
         const listEl = body.querySelector("#stExList");
         function drawList() {
           const rows = [];
