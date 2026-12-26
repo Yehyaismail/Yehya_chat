@@ -49,7 +49,7 @@
       await api("/api/notify", { type: type });
     } catch (_) { /* صامت: الإشعار لا يعطّل الموقع أبداً */ }
   }
-  window.NotifyPro = { ping: ping };
+  window.NotifyPro = Object.assign({}, window.NotifyPro || {}, { ping: ping });
 
   let initDoneFor = null;
   async function initRoleAndEntry(userId) {
@@ -60,6 +60,7 @@
       myRole = data ? data.role : null;
     } catch (_) {}
     if (myRole === "admin") { showAdminButton(); return; }
+    showUserPushButton();
     if (!entryPinged && !sessionStorage.getItem("chatpro_entry_pinged")) {
       entryPinged = true;
       try { sessionStorage.setItem("chatpro_entry_pinged", "1"); } catch (_) {}
@@ -147,6 +148,92 @@
       showToast("💬 رسالة جديدة من " + senderName, preview, row.conversation_id);
     } catch (_) {}
   }
+
+  // ===== إشعار داخل التطبيق عند إضافة شيء في أي قسم =====
+  const SECTION_TABLES = {
+    memories:{sec:"memories",icon:"📸",name:"الذكريات",item:"ذكرى جديدة"},
+    story_chapters:{sec:"story",icon:"📖",name:"قصتنا",item:"فصل جديد"},
+    special_dates:{sec:"special_dates",icon:"✨",name:"تواريخنا",item:"تاريخ جديد"},
+    surprises:{sec:"surprise",icon:"🎁",name:"صندوق المفاجآت",item:"مفاجأة جديدة",lock:"reveal_at"},
+    time_capsules:{sec:"time_capsule",icon:"⏳",name:"الكبسولة الزمنية",item:"كبسولة جديدة",lock:"unlock_at"},
+    daily_messages:{sec:"daily",icon:"💌",name:"الرسالة اليومية",item:"رسالة يومية جديدة",lockDate:"scheduled_for"},
+    future_goals:{sec:"future",icon:"🌟",name:"مستقبلنا",item:"هدف جديد"},
+    shared_notes:{sec:"shared",icon:"📝",name:"المساحة المشتركة",item:"ملاحظة جديدة"},
+    calendar_events:{sec:"calendar",icon:"📅",name:"التقويم",item:"موعد جديد"},
+    guide_items:{sec:"guide",icon:"🧭",name:"الدليل",item:"بطاقة جديدة"},
+    quick_links:{sec:"quick_links",icon:"🔗",name:"روابطي",item:"رابط جديد"}
+  };
+  function creatorOf(row){ return row.created_by || row.author_id || row.owner_id || row.updated_by || null; }
+  function isLocked(cfg,row){
+    if (cfg.lock && row[cfg.lock]) return new Date(row[cfg.lock]).getTime() > Date.now();
+    if (cfg.lockDate && row[cfg.lockDate]) return String(row[cfg.lockDate]).slice(0,10) > new Date().toISOString().slice(0,10);
+    return false;
+  }
+  function showSectionToast(title, bodyText, secId){
+    let box=document.getElementById("inAppToastBox");
+    if(!box){box=document.createElement("div");box.id="inAppToastBox";box.style.cssText="position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;left:10px;z-index:10000;display:flex;flex-direction:column;gap:8px;pointer-events:none";document.body.appendChild(box);}
+    const el=document.createElement("div");
+    el.style.cssText="pointer-events:auto;background:var(--color-surface,#fff);color:var(--color-text,#222);border:1px solid var(--color-border,#ddd);border-inline-start:4px solid #7c3aed;border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;font-family:inherit";
+    el.innerHTML='<div style="font-weight:800;font-size:14px"></div><div style="font-size:13px;opacity:.85"></div>';
+    el.children[0].textContent=title; el.children[1].textContent=bodyText;
+    const timer=setTimeout(function(){el.remove();},9000);
+    el.onclick=function(){clearTimeout(timer);el.remove();location.hash="#/section/"+encodeURIComponent(secId);};
+    box.appendChild(el); while(box.children.length>3)box.firstChild.remove();
+  }
+  async function onSectionInsert(table,row){
+    try{
+      if(!row||!meId)return;
+      const cfg=SECTION_TABLES[table]; if(!cfg)return;
+      const creator=creatorOf(row);
+      if(creator===meId){ // أنا المُضيف: اطلب من الخادم إشعار دفع للمستلم/المشتركين
+        api("/api/notify",{type:"section_add",table:table,id:String(row.id)}).catch(function(){});
+        return;
+      }
+      if(row.recipient_id && row.recipient_id!==meId) return; // موجّه لغيري: لا علم لي به
+      if(row.is_admin_only && myRole!=="admin") return;
+      let name="مستخدم";
+      if(creator){
+        if(senderCache[creator]) name=senderCache[creator].name;
+        else{
+          const pr=await sb.from("profiles").select("display_name").eq("id",creator).maybeSingle();
+          if(pr.data&&pr.data.display_name)name=pr.data.display_name;
+          senderCache[creator]={name:name,blocked:false};
+        }
+      }
+      if(isLocked(cfg,row)){
+        showSectionToast(cfg.icon+" شيء جديد بانتظارك في "+cfg.name,
+          "أضاف "+name+" "+cfg.item+" 🔒 لم يحن وقتها بعد… تحمّس للانتظار ✨",cfg.sec);
+      }else{
+        const t=row.title?(" «"+String(row.title).slice(0,60)+"»"):"";
+        showSectionToast(cfg.icon+" "+cfg.item+" في "+cfg.name,
+          "أضاف "+name+t+" — اضغط لمشاهدتها",cfg.sec);
+      }
+      if(window.NotifyPro&&window.NotifyPro.refresh)window.NotifyPro.refresh();
+    }catch(_){}
+  }
+  // زر تفعيل إشعارات الدفع لغير المدير
+  function showUserPushButton(){
+    if(document.getElementById("userPushBtn")||document.getElementById("notifyAdminBtn"))return;
+    const nav=document.querySelector(".drawer-nav"); if(!nav)return;
+    const btn=document.createElement("button");btn.className="drawer-item";btn.id="userPushBtn";
+    btn.innerHTML="🔔 تفعيل إشعارات الموقع";
+    btn.onclick=async function(){
+      try{
+        if(!("serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window))
+          throw new Error("ثبّت الموقع على الشاشة الرئيسية وافتحه من الأيقونة أولاً");
+        const st=await api("/api/notify",{type:"push_status"});
+        if(!st.vapid_public)throw new Error("الإشعارات غير مهيأة بعد");
+        const perm=await Notification.requestPermission();
+        if(perm!=="granted")throw new Error("لم تسمح بالإشعارات");
+        const reg=await navigator.serviceWorker.ready;
+        const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(st.vapid_public)});
+        await api("/api/notify",{type:"save_push",subscription:sub.toJSON()});
+        btn.innerHTML="🔔 إشعارات الموقع مفعّلة ✅";
+      }catch(e){alert(e.message||e);}
+    };
+    const logout=nav.querySelector('[data-nav="logout"]');
+    if(logout)nav.insertBefore(btn,logout);else nav.appendChild(btn);
+  }
   function startInternalNotifications(userId) {
     if (meId === userId && msgChannel) return;
     meId = userId;
@@ -155,6 +242,10 @@
     msgChannel.on("postgres_changes",
       { event: "INSERT", schema: "public", table: "messages" },
       function (payload) { onNewMessage(payload && payload.new); });
+    Object.keys(SECTION_TABLES).forEach(function(tbl){
+      msgChannel.on("postgres_changes",{event:"INSERT",schema:"public",table:tbl},
+        function(payload){onSectionInsert(tbl,payload&&payload.new);});
+    });
     msgChannel.subscribe();
   }
   sb.auth.onAuthStateChange(function (_event, session) {

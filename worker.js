@@ -551,11 +551,11 @@ async function hkdf(salt, ikm, info, length) {
     { name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8);
   return new Uint8Array(bits);
 }
-async function sendWebPush(env, title, bodyText) {
+async function sendWebPush(env, title, bodyText, givenSubs, givenUrl) {
   if (!env.VAPID_PRIVATE_KEY) return { ok: false, why: "no_vapid" };
   const row = await sbGetSetting("notify_push");
   if (!row || !row.vapid_public) return { ok: false, why: "no_subscription" };
-  const subs = await decryptJSON(env.VAPID_PRIVATE_KEY, row.box);
+  const subs = givenSubs || await decryptJSON(env.VAPID_PRIVATE_KEY, row.box);
   if (!Array.isArray(subs) || !subs.length) return { ok: false, why: "no_subscription" };
   const pub = b64uDecode(row.vapid_public);
   if (pub.length !== 65) return { ok: false, why: "bad_vapid_public" };
@@ -565,7 +565,7 @@ async function sendWebPush(env, title, bodyText) {
     d: env.VAPID_PRIVATE_KEY
   }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const payload = new TextEncoder().encode(JSON.stringify(
-    { title, body: bodyText, url: "https://yehya-chat.vercel.app/" }));
+    { title, body: bodyText, url: givenUrl || "https://yehya-chat.vercel.app/" }));
   let sent = 0, lastWhy = "";
   for (const sub of subs.slice(0, 5)) {
     try {
@@ -621,6 +621,44 @@ async function sendWebPush(env, title, bodyText) {
   }
   return { ok: sent > 0, sent, why: lastWhy };
 }
+
+async function cacheGetJSON(key){
+  try{const r=await caches.default.match(new Request(key));return r?await r.json().catch(()=>null):null;}catch(_){return null;}
+}
+async function cachePutJSON(key,obj){
+  try{await caches.default.put(new Request(key),new Response(JSON.stringify(obj),
+    {headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=31536000"}}));}catch(_){}
+}
+async function saveUserPushSub(env,uid,sub){
+  if(!env.VAPID_PRIVATE_KEY)return false;
+  const key="https://push-subs.invalid/"+uid;
+  let subs=await decryptJSON(env.VAPID_PRIVATE_KEY,(await cacheGetJSON(key)||{}).box);
+  if(!Array.isArray(subs))subs=[];
+  subs=subs.filter(x=>x.endpoint!==sub.endpoint);
+  subs.push({endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth}});
+  await cachePutJSON(key,{box:await encryptJSON(env.VAPID_PRIVATE_KEY,subs.slice(-5))});
+  const idx=await cacheGetJSON("https://push-subs.invalid/_index")||[];
+  if(!idx.includes(uid)){idx.push(uid);await cachePutJSON("https://push-subs.invalid/_index",idx.slice(-200));}
+  return true;
+}
+async function userPushSubs(env,uid){
+  const saved=await cacheGetJSON("https://push-subs.invalid/"+uid);
+  const subs=saved?await decryptJSON(env.VAPID_PRIVATE_KEY,saved.box):null;
+  return Array.isArray(subs)?subs:[];
+}
+const SECTION_NOTIFY={
+  memories:{sec:"memories",icon:"📸",name:"الذكريات",item:"ذكرى جديدة"},
+  story_chapters:{sec:"story",icon:"📖",name:"قصتنا",item:"فصل جديد"},
+  special_dates:{sec:"special_dates",icon:"✨",name:"تواريخنا",item:"تاريخ جديد"},
+  surprises:{sec:"surprise",icon:"🎁",name:"صندوق المفاجآت",item:"مفاجأة جديدة",lock:"reveal_at"},
+  time_capsules:{sec:"time_capsule",icon:"⏳",name:"الكبسولة الزمنية",item:"كبسولة جديدة",lock:"unlock_at"},
+  daily_messages:{sec:"daily",icon:"💌",name:"الرسالة اليومية",item:"رسالة يومية جديدة",lockDate:"scheduled_for"},
+  future_goals:{sec:"future",icon:"🌟",name:"مستقبلنا",item:"هدف جديد"},
+  shared_notes:{sec:"shared",icon:"📝",name:"المساحة المشتركة",item:"ملاحظة جديدة"},
+  calendar_events:{sec:"calendar",icon:"📅",name:"التقويم",item:"موعد جديد"},
+  guide_items:{sec:"guide",icon:"🧭",name:"الدليل",item:"بطاقة جديدة"},
+  quick_links:{sec:"quick_links",icon:"🔗",name:"روابطي",item:"رابط جديد"}
+};
 async function notifyAdmin(env, title, bodyText) {
   const [tg, push] = await Promise.all([
     sendTelegram(env, title + "\n" + bodyText),
@@ -997,6 +1035,57 @@ export default {
       const isAdmin = !!(auth.profile && auth.profile.role === "admin");
 
       if (url.pathname === "/api/notify") {
+        if (body.type === "push_status") {
+          const row = await sbGetSetting("notify_push");
+          return json({ ok: true, vapid_public: (row && row.vapid_public) || "" });
+        }
+        if (body.type === "save_push") {
+          const sub = body.subscription;
+          if (!sub || typeof sub.endpoint !== "string" || !/^https:\/\//.test(sub.endpoint) ||
+              !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+            return json({ error: "اشتراك غير صالح" }, 400);
+          const ok = await saveUserPushSub(env, auth.user.id, sub);
+          return json({ ok }, ok ? 200 : 503);
+        }
+        if (body.type === "section_add") {
+          const cfg = SECTION_NOTIFY[body.table];
+          const id = String(body.id || "");
+          if (!cfg || !/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "طلب غير صالح" }, 400);
+          // تحقق من الصف نفسه ومن أن الطالب هو المُضيف (لا إشعارات مزيفة)
+          const rr = await fetch(SB_URL + "/rest/v1/" + body.table + "?select=*&id=eq." + id,
+            { headers: { apikey: SB_KEY, Authorization: "Bearer " + authToken } });
+          const rows = rr.ok ? await rr.json().catch(() => []) : [];
+          const row = rows && rows[0];
+          if (!row) return json({ ok: true, skipped: "not_found" });
+          const creator = row.created_by || row.author_id || row.owner_id || row.updated_by;
+          if (creator !== auth.user.id) return json({ ok: true, skipped: "not_creator" });
+          if (await inviteNotified("section-" + body.table, id))
+            return json({ ok: true, skipped: "already" });
+          const locked = cfg.lock ? (row[cfg.lock] && new Date(row[cfg.lock]).getTime() > Date.now())
+            : cfg.lockDate ? (row[cfg.lockDate] && String(row[cfg.lockDate]).slice(0,10) > new Date().toISOString().slice(0,10))
+            : false;
+          const title = locked ? cfg.icon + " شيء جديد بانتظارك في " + cfg.name
+                               : cfg.icon + " " + cfg.item + " في " + cfg.name;
+          const text = locked
+            ? "أضاف " + name + " " + cfg.item + " 🔒 لم يحن وقتها بعد… تحمّس للانتظار ✨"
+            : "أضاف " + name + (row.title ? " «" + String(row.title).slice(0,60) + "»" : "") + " — افتح لمشاهدتها";
+          const url2 = "https://yehya-chat.vercel.app/#/section/" + cfg.sec;
+          let targets;
+          if (row.recipient_id) targets = row.recipient_id === auth.user.id ? [] : [row.recipient_id];
+          else if (row.is_admin_only) targets = [];
+          else targets = (await cacheGetJSON("https://push-subs.invalid/_index") || [])
+            .filter(u => u !== auth.user.id);
+          let sent = 0;
+          for (const uid of targets.slice(0, 50)) {
+            const subs = await userPushSubs(env, uid);
+            if (subs.length) { const r = await sendWebPush(env, title, text, subs, url2); if (r.ok) sent++; }
+          }
+          // اشتراك المدير الأصلي (notify_push) إن لم يكن هو المُضيف ولا توجيه لغيره
+          if (!isAdmin && !row.recipient_id && !row.is_admin_only) {
+            const r = await sendWebPush(env, title, text, null, url2); if (r.ok) sent++;
+          }
+          return json({ ok: true, push_targets: targets.length, push_sent: sent, locked: !!locked });
+        }
         const type = body.type === "message" ? "message" : "entry";
         if (isAdmin) return json({ ok: true, skipped: "admin" });
         // منع التكرار والإزعاج: الدخول مرة كل 30 دقيقة، والرسالة مرة كل 20 ثانية لكل مستخدم
@@ -1056,6 +1145,7 @@ export default {
         if (!Array.isArray(subs)) subs = [];
         subs = subs.filter(function (s) { return s.endpoint !== sub.endpoint; });
         subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+        await saveUserPushSub(env, auth.user.id, sub);
         const box = await encryptJSON(env.VAPID_PRIVATE_KEY, subs.slice(-5));
         const ok = await sbUpsertSetting(authToken, "notify_push",
           { vapid_public: row.vapid_public, box });
