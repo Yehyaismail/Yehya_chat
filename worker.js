@@ -1045,11 +1045,25 @@ export default {
       const msg = String(body.message || "").trim().slice(0, 500);
       if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(to))
         return json({ error: "اكتب بريداً صحيحاً" }, 400);
-      const now = Date.now(), dayKey = auth.user.id + ":" + new Date().toISOString().slice(0,10);
-      const sentToday = INVITE_MEM.get(dayKey) || 0;
-      if (sentToday >= 20) return json({ error: "وصلت حد الدعوات اليومي (20)، جرّب غداً" }, 429);
-      const lastTo = INVITE_MEM.get("to:" + to) || 0;
-      if (now - lastTo < 60*60*1000) return json({ error: "أُرسلت دعوة لهذا البريد قبل أقل من ساعة" }, 429);
+      // حد الدعوات: 5 لكل بريد في اليوم، و50 دعوة إجمالاً في اليوم (بتوقيت الرياض)،
+      // ويُحسب من سجل الدعوات المحفوظ حتى لا ينسى الخادم عند تبدّل نسخته.
+      const riyadhDay = d => new Intl.DateTimeFormat("en-CA",
+        { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      const today = riyadhDay(new Date());
+      const dayKey = auth.user.id + ":" + today, toKey = "to:" + to + ":" + today;
+      let sentToday = INVITE_MEM.get(dayKey) || 0;
+      let sentToToday = INVITE_MEM.get(toKey) || 0;
+      try {
+        const log = await inviteLogItems();
+        const todays = log.filter(x => x && x.sent_at && riyadhDay(new Date(x.sent_at)) === today);
+        sentToday = Math.max(sentToday, todays.length);
+        sentToToday = Math.max(sentToToday,
+          todays.filter(x => String(x.to || "").toLowerCase() === to).length);
+      } catch (_) {}
+      if (sentToToday >= 5)
+        return json({ error: "وصلت حد الدعوات لهذا البريد اليوم (5)، جرّب غداً" }, 429);
+      if (sentToday >= 50)
+        return json({ error: "وصلت حد الدعوات اليومي (50)، جرّب غداً" }, 429);
       const inviter = (auth.profile && auth.profile.display_name) || "YEHYA";
       const trackId = Array.from(crypto.getRandomValues(new Uint8Array(12)),
         b => b.toString(16).padStart(2, "0")).join("");
@@ -1060,7 +1074,7 @@ export default {
         return json({ error: "تعذّر إرسال الدعوة الآن", why: res.why }, 502);
       }
       INVITE_MEM.set(dayKey, sentToday + 1);
-      INVITE_MEM.set("to:" + to, now);
+      INVITE_MEM.set(toKey, sentToToday + 1);
       try {
         const items = mergeInviteEvents(await inviteLogItems());
         items.unshift({ id: trackId, to, name, sent_at: new Date().toISOString(),
