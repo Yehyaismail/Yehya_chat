@@ -600,7 +600,7 @@ function cleanReplyText(raw){
   }
   t=t.replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&");
   const lines=t.split(/\r?\n/).map(x=>x.trim()).filter(x=>
-    x && !x.startsWith(">") && !/^(On .+ wrote:|في .+ كتب|From:|To:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا|دعوة للانضمام|يدعوك|يسعدنا دعوتك|مرحباً)/.test(x));
+    x && !x.startsWith(">") && !/^(On .+ wrote:|في .+ كتب|From:|To:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا|دعوة للانضمام|وصلتك دعوة خاصة|يسعدنا دعوتك|مرحباً)/.test(x));
   return lines.join("\n").slice(0,1000);
 }
 async function fetchInviteReplies(env){
@@ -649,13 +649,13 @@ async function sendGmailInvite(env,to,name,msg,inviter){
   const link="https://yehya-chat.vercel.app/";
   const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
   const subject="💌 دعوة للانضمام إلى ChatPro";
-  const body=msg||"يسعدنا دعوتك للانضمام إلى عالمنا المشترك في ChatPro — Our World Together، حيث تجد محادثتك جاهزة للتواصل فور إنشاء حسابك. أهلاً بك بيننا 💗";
-  const text=greet+"\n\nيدعوك "+inviter+" للانضمام إلى تطبيق ChatPro — Our World Together.\n\n"+body+"\n\nزيارة موقعنا الآن:\n"+link+"\n\nأُرسلت تلقائياً من ChatPro 💗";
+  const body=msg||"يسعدنا دعوتك للانضمام إلى ChatPro — Our World Together، حيث تجد تجربة جديدة وعالماً جديداً في مساعدتك الدراسية، مع كتبك ودروسك وأدوات ذكية ترافقك خطوة بخطوة نحو التفوق. أهلاً بك بيننا 💗";
+  const text=greet+"\n\nوصلتك دعوة خاصة لاكتشاف عالم ChatPro الجديد ✨\n\n"+body+"\n\nزيارة موقعنا الآن:\n"+link+"\n\nأُرسلت تلقائياً من ChatPro 💗";
   const html='<div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">'
     +'<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe; text-align:center;">'
     +'<div style="font-size:42px; margin-bottom:8px;">💌</div>'
     +'<h2 style="color:#7c3aed; margin-top:0;">دعوة للانضمام بانتظارك!</h2>'
-    +'<p style="color:#444; font-size:15px; line-height:1.7;">'+escHtmlW(greet)+'<br>يدعوك <strong>'+escHtmlW(inviter)+'</strong> للانضمام إلى <strong>عالمنا المشترك</strong> في ChatPro.</p>'
+    +'<p style="color:#444; font-size:15px; line-height:1.7;">'+escHtmlW(greet)+'<br>وصلتك <strong>دعوة خاصة</strong> لاكتشاف عالم ChatPro الجديد ✨</p>'
     +'<p style="color:#444; font-size:15px; line-height:1.7; white-space:pre-wrap;">'+escHtmlW(body)+'</p>'
     +'<p style="margin:22px 0;"><a href="'+link+'" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">🌐 زيارة موقعنا الآن</a></p>'
     +'<p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">رابط الموقع: <a href="'+link+'" style="color:#7c3aed;">'+link+'</a></p>'
