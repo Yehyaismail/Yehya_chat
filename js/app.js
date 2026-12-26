@@ -16,6 +16,7 @@
   // ==========================================================================
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  window.ChatProSB = sb; // عميل الجلسة الواحد لبقية الوحدات (الدعوات)
 
   const state = {
     user: null,

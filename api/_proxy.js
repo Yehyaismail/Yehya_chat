@@ -21,7 +21,8 @@ async function proxyToWorker(req, res, pathname) {
     const body = await readBody(req);
     const upstream = await fetch(UPSTREAM + pathname, {
       method: "POST",
-      headers: { "content-type": req.headers["content-type"] || "application/json" },
+      headers: { "content-type": req.headers["content-type"] || "application/json",
+        ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) },
       body,
     });
     const text = await upstream.text();

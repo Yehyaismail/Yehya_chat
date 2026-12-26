@@ -5,41 +5,73 @@
   window.__INVITE_LOADED__ = true;
   if (!window.APP_CONFIG || !window.supabase) return;
   var cfg = window.APP_CONFIG;
-  var sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
-  function storedToken() {
-    // أحدث جلسة محفوظة في الجهاز (كل وحدات الموقع تحدّثها، فنقرأ الطازجة دائماً)
+  // عميل الجلسة الرئيسي نفسه الذي سجّل به المدير دخوله (يعرّضه app.js).
+  // إنشاء عميل ثانٍ على مفتاح التخزين نفسه يسبّب سباق تحديث رمز
+  // التحديث الدوّار بين الوحدات فيُرفض الرمز بـ«غير مصرّح» رغم أن
+  // الواجهة مسجّلة الدخول. الاحتياطي لا يحفظ ولا يحدّث تلقائياً.
+  var sb = window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key,
+    { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+  function storedSession() {
+    // مفتاح جلسة هذا المشروع حرفياً، وأحدث جلسة إن وُجدت مفاتيح قديمة
     try {
+      var ref = new URL(cfg.supabase.url).hostname.split(".")[0];
+      var exact = "sb-" + ref + "-auth-token";
+      var best = null;
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (!k || k.indexOf("auth-token") < 0) continue;
+        if (!k || (k !== exact && !/^sb-[a-z0-9]+-auth-token$/.test(k))) continue;
         var v = JSON.parse(localStorage.getItem(k) || "null");
         var s = v && (v.access_token ? v : (v.currentSession || v.session));
-        if (s && s.access_token) return s;
+        if (s && s.access_token && (!best || (s.expires_at || 0) > (best.expires_at || 0))) best = s;
       }
-    } catch (_) {}
-    return null;
+      return best;
+    } catch (_) { return null; }
   }
-  async function token(forceRefresh) {
-    try {
-      var s = storedToken();
-      var exp = s && s.expires_at ? s.expires_at * 1000 : 0;
-      if (!forceRefresh && s && exp > Date.now() + 60000) return s.access_token;
-      var r = forceRefresh ? await sb.auth.refreshSession() : await sb.auth.getSession();
-      var sess = r.data && r.data.session;
-      if (sess && sess.access_token) return sess.access_token;
-      s = storedToken();
-      return s ? s.access_token : "";
-    } catch (_) { var s2 = storedToken(); return s2 ? s2.access_token : ""; }
+  function freshEnough(s) {
+    return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 30000));
   }
-  async function api(body) {
-    for (var attempt = 0; attempt < 2; attempt++) {
-      var t = await token(attempt > 0); if (!t) throw new Error("سجّل الدخول أولاً");
-      var r = await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ token: t }, body || {})) });
-      var d = await r.json().catch(function () { return {}; });
-      if (r.ok) return d;
-      if (r.status !== 401 || attempt === 1) throw new Error(d.error || ("خطأ " + r.status));
-    }
+  var tokenPromise = null;
+  function token(forceRefresh, previous) {
+    if (tokenPromise) return tokenPromise;
+    tokenPromise = (async function () {
+      try {
+        var stored = storedSession();
+        if (!forceRefresh && freshEnough(stored)) return stored.access_token;
+        if (forceRefresh && stored && previous && stored.access_token !== previous &&
+            freshEnough(stored)) return stored.access_token;
+        var r = forceRefresh ? await sb.auth.refreshSession() : await sb.auth.getSession();
+        var sess = r && r.data && r.data.session;
+        if (sess && sess.access_token && (!previous || sess.access_token !== previous || !forceRefresh))
+          return sess.access_token;
+        stored = storedSession();
+        if (stored && stored.access_token !== previous) return stored.access_token;
+        return sess && sess.access_token ? sess.access_token : (stored ? stored.access_token : "");
+      } catch (_) {
+        var s = storedSession();
+        return s ? s.access_token : "";
+      } finally { tokenPromise = null; }
+    })();
+    return tokenPromise;
+  }
+  var apiQueue = Promise.resolve();
+  function api(body) {
+    // طلبات اللوحة متسلسلة: لا تحديثات رمز متزامنة تتصارع
+    var run = apiQueue.then(async function () {
+      var lastError = null;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var t = await token(attempt > 0, attempt > 0 ? lastError : null);
+        if (!t) throw new Error("سجّل الدخول أولاً");
+        var r = await fetch("/api/invite", { method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + t },
+          body: JSON.stringify(Object.assign({ token: t }, body || {})) });
+        var d = await r.json().catch(function () { return {}; });
+        if (r.ok) return d;
+        if (r.status !== 401 || attempt === 2) throw new Error(d.error || ("خطأ " + r.status));
+        lastError = t;
+      }
+    });
+    apiQueue = run.catch(function () {});
+    return run;
   }
   function showButton() {
     if (document.getElementById("inviteBtn")) return;

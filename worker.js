@@ -451,6 +451,11 @@ async function sbUpsertSetting(jwt, keyName, value) {
   });
   return r.ok;
 }
+function requestToken(request, body) {
+  const h = request.headers.get("Authorization") || "";
+  const bearer = h.replace(/^Bearer\s+/i, "").trim();
+  return bearer || String((body && body.token) || "");
+}
 async function verifyUser(jwt) {
   if (!jwt || typeof jwt !== "string" || jwt.length < 20) return null;
   try {
@@ -842,7 +847,8 @@ export default {
           !/\.vercel\.app$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
-      const auth = await verifyUser(String(body.token || ""));
+      const authToken = requestToken(request, body);
+      const auth = await verifyUser(authToken);
       if (!auth) return json({ error: "غير مصرّح" }, 401);
       const name = (auth.profile && auth.profile.display_name) ||
         String(auth.user.email || "مستخدم").split("@")[0];
@@ -891,7 +897,7 @@ export default {
       if (action === "save-vapid-public") {
         const pub = String(body.vapid_public || "");
         if (b64uDecode(pub).length !== 65) return json({ error: "مفتاح غير صالح" }, 400);
-        const ok = await sbUpsertSetting(String(body.token), "notify_push",
+        const ok = await sbUpsertSetting(authToken, "notify_push",
           { vapid_public: pub, box: null });
         return json({ ok }, ok ? 200 : 502);
       }
@@ -909,7 +915,7 @@ export default {
         subs = subs.filter(function (s) { return s.endpoint !== sub.endpoint; });
         subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
         const box = await encryptJSON(env.VAPID_PRIVATE_KEY, subs.slice(-5));
-        const ok = await sbUpsertSetting(String(body.token), "notify_push",
+        const ok = await sbUpsertSetting(authToken, "notify_push",
           { vapid_public: row.vapid_public, box });
         return json({ ok, subscriptions: subs.length }, ok ? 200 : 502);
       }
@@ -934,7 +940,7 @@ export default {
         const chatId = body.chat_id;
         if (!chatId || !/^-?\d+$/.test(String(chatId))) return json({ error: "معرّف غير صالح" }, 400);
         const box = await encryptJSON(env.TELEGRAM_BOT_TOKEN, { chat_id: String(chatId) });
-        const ok = await sbUpsertSetting(String(body.token), "notify_telegram", { box });
+        const ok = await sbUpsertSetting(authToken, "notify_telegram", { box });
         return json({ ok }, ok ? 200 : 502);
       }
       if (action === "test") {
@@ -952,7 +958,8 @@ export default {
           !/\.vercel\.app$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
-      const auth = await verifyUser(String(body.token || ""));
+      const authToken = requestToken(request, body);
+      const auth = await verifyUser(authToken);
       if (!auth) return json({ error: "غير مصرّح" }, 401);
       if (!(auth.profile && auth.profile.role === "admin"))
         return json({ error: "الدعوات للمدير فقط" }, 403);
@@ -964,7 +971,7 @@ export default {
         const knownIds = new Set(known.map(x => x.id));
         const fresh = res.items.filter(x => !knownIds.has(x.id));
         const items = res.items.slice(0, 50);
-        await sbUpsertSetting(String(body.token), "invite_replies", { items });
+        await sbUpsertSetting(authToken, "invite_replies", { items });
         for (const f of fresh.slice(0, 3))
           await notifyAdmin(env, "📬 رد جديد على دعوة ChatPro",
             "من: " + f.from + "\n" + (f.text || f.subject).slice(0, 300));
@@ -974,7 +981,7 @@ export default {
         return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });
       if (body.action === "log") {
         const items = mergeInviteEvents(await inviteLogItems());
-        await sbUpsertSetting(String(body.token), "invite_log", { items });
+        await sbUpsertSetting(authToken, "invite_log", { items });
         return json({ ok: true, items });
       }
       const to = String(body.email || "").trim().toLowerCase().slice(0, 254);
@@ -1002,7 +1009,7 @@ export default {
         const items = mergeInviteEvents(await inviteLogItems());
         items.unshift({ id: trackId, to, name, sent_at: new Date().toISOString(),
           opened_at: null, opens: 0, clicked_at: null, clicks: 0 });
-        await sbUpsertSetting(String(body.token), "invite_log", { items: items.slice(0, 100) });
+        await sbUpsertSetting(authToken, "invite_log", { items: items.slice(0, 100) });
       } catch (_) {}
       return json({ ok: true, to: to, id: trackId });
     }
