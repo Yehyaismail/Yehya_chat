@@ -153,6 +153,8 @@
   let refreshQueued = false;
   let markReadTimer = null;
   let tempSeq = 0;
+  let pollTimer = null;
+  let resubTimer = null;
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
@@ -161,6 +163,7 @@
     return ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : null;
   }
   function cleanupChatUI() {
+    stopPolling();
     unsubscribeChannel();
     selectionMode = false;
     selectedMsgs.clear();
@@ -886,9 +889,35 @@
     }
   }
 
-  function subscribeRealtime(convId) {
+
+  // شبكة أمان: إن انقطع Realtime لأي سبب، نجلب الجديد كل ثوانٍ دون خروج من المحادثة
+  function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; } }
+  function startPolling(convId) {
+    stopPolling();
+    pollTimer = setInterval(async function () {
+      if (currentConvId !== convId || document.hidden) return;
+      try {
+        const last = messages.filter(function (m) { return !m._pending && m.created_at; }).slice(-1)[0];
+        let q = ctxRef.sb.from("messages").select("id,created_at,sender_id").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(5);
+        const { data, error } = await q;
+        if (error || !data || !data.length) return;
+        const known = {};
+        messages.forEach(function (m) { known[m.id] = true; });
+        const hasNew = data.some(function (r) { return !known[r.id]; });
+        if (hasNew) { refreshMessages(); scheduleMarkRead(); }
+      } catch (_) {}
+    }, window.ChatProNet && ChatProNet.slow() ? 7000 : 3500);
+  }
+
+  async function subscribeRealtime(convId) {
     unsubscribeChannel();
-    const ch = ctxRef.sb.channel("chat_room_" + convId, { config: { broadcast: { self: false } } });
+    try {
+      const sess = await ctxRef.sb.auth.getSession();
+      const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : null;
+      if (tok && ctxRef.sb.realtime && ctxRef.sb.realtime.setAuth) ctxRef.sb.realtime.setAuth(tok);
+    } catch (_) {}
+    if (currentConvId !== convId) return;
+    const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now(), { config: { broadcast: { self: false } } });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, function (payload) { applyRealtimeMessage(payload); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, function () { scheduleRefresh(); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function () { scheduleRefresh(); });
@@ -907,7 +936,15 @@
         typingTimer = setTimeout(function () { updateRoomSub(); }, 2500);
       }
     });
-    ch.subscribe();
+    ch.subscribe(function (status) {
+      if (status === "SUBSCRIBED") { refreshMessages(); }
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        if (currentConvId === convId) {
+          clearTimeout(resubTimer);
+          resubTimer = setTimeout(function () { if (currentConvId === convId) subscribeRealtime(convId); }, 2500);
+        }
+      }
+    });
     activeChannel = ch;
   }
 
@@ -1119,6 +1156,7 @@
       await sendMessage(textInput.value, file);
     };
     subscribeRealtime(convId);
+    startPolling(convId);
     messages = await loadMessages(convId);
     if (currentConvId === convId) renderMessagesInto(msgBox);
   }
