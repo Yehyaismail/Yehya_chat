@@ -178,13 +178,28 @@
       // 5) تبويب الصلاحيات (permissions + roles)
       // ======================================================================
       if (tab === "permissions") {
-        const [permsRes, rolesRes, usersRes] = await Promise.all([
+        const [permsRes, rolesRes, usersRes, ovRes] = await Promise.all([
           sb.from("permissions").select("*").order("id"),
           sb.from("roles").select("*"),
-          sb.from("profiles").select("id, display_name, role").order("created_at")
+          sb.from("profiles").select("id, display_name, role").order("created_at"),
+          sb.from("app_settings").select("value").eq("key", "user_permissions").maybeSingle()
         ]);
+        const userOverrides = (ovRes && ovRes.data && ovRes.data.value) || {};
+        // أقسام بلا صلاحيات مسجلة في القاعدة: تُضاف هنا لتغطية جميع الأقسام
+        const extraPerms = [
+          { id: "ourworld.view", description: "عرض عالمنا", section_id: "ourworld" },
+          { id: "study.view", description: "عرض دراستي", section_id: "study" },
+          { id: "study.ai", description: "مساعد دراستي الذكي والواجب", section_id: "study" },
+          { id: "study.exams", description: "امتحانات دراستي", section_id: "study" },
+          { id: "quick_links.view", description: "عرض حساباتي وروابطي", section_id: "quick_links" },
+          { id: "quick_links.create", description: "إضافة رابط", section_id: "quick_links" },
+          { id: "quick_links.delete", description: "حذف رابط", section_id: "quick_links" },
+          { id: "media.view", description: "عرض الوسائط", section_id: "media" },
+          { id: "media.delete", description: "حذف وسائط", section_id: "media" },
+          { id: "profile.update", description: "تعديل الملف الشخصي", section_id: "profile" }
+        ];
 
-        const perms = permsRes.data || [];
+        const perms = (permsRes.data || []).concat(extraPerms.filter(function (e) { return !(permsRes.data || []).some(function (x) { return x.id === e.id; }); }));
         const roles = rolesRes.data || [];
         const users = usersRes.data || [];
         const memberRole = roles.find(function (r) { return r.name === "member"; });
@@ -200,6 +215,12 @@
               أنت كمدير تملك كل الصلاحيات دائماً. من هنا تمنح أو تسحب الصلاحيات لبقية المستخدمين (دور member). أي تغيير يُطبَّق فوراً في قاعدة البيانات (RLS) والواجهة.
             </p>
             <div id="permGroups"></div>
+          </div>
+          <div class="panel">
+            <h3>👤 صلاحيات مستخدم محدد</h3>
+            <p style="font-size:12px;color:var(--color-text-muted);margin-bottom:10px;">اختر مستخدماً واحداً وامنحه أو اسحب منه صلاحيات في جميع الأقسام، دون بقية الأعضاء. «افتراضي» يعني كصلاحيات دوره، و«منح» يضيفها له وحده، و«سحب» يمنعها عنه وحده حتى لو كانت لبقية الأعضاء. سحب «عرض» قسم يخفي القسم عنه ويمنع دخوله.</p>
+            <select class="input" id="permUserSelect" style="width:100%;margin-bottom:10px;"></select>
+            <div id="userPermGroups"></div>
           </div>
           <div class="panel">
             <h3>أدوار المستخدمين</h3>
@@ -245,6 +266,55 @@
             toast(chk.checked ? "تم منح الصلاحية ✅" : "تم سحب الصلاحية");
           };
         });
+
+        // صلاحيات مستخدم محدد
+        const userSel = body.querySelector("#permUserSelect");
+        const userGroups = body.querySelector("#userPermGroups");
+        users.filter(function (u) { return u.role !== "admin"; }).forEach(function (u) {
+          const o = document.createElement("option"); o.value = u.id;
+          o.textContent = (u.display_name || "مستخدم") + " (" + (u.role === "guest" ? "زائر" : "عضو") + ")";
+          userSel.appendChild(o);
+        });
+        function renderUserPerms() {
+          const uid = userSel.value;
+          const ov = userOverrides[uid] || { grant: [], revoke: [] };
+          userGroups.innerHTML = uid ? "" : "<p style='font-size:12px;'>لا مستخدمين بعد.</p>";
+          Object.keys(bySec).forEach(function (secId) {
+            const secTitle = secId === "general" ? "عام" : (state.strings["section." + secId] || secId);
+            const g = document.createElement("div");
+            g.style.cssText = "border:1px solid var(--color-border);border-radius:14px;padding:10px;margin-bottom:10px;background:var(--color-surface-muted);";
+            g.innerHTML = `<strong style="display:block;font-size:13px;margin-bottom:6px;">${esc(secTitle)}</strong>`;
+            bySec[secId].forEach(function (p) {
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12px;";
+              const val = (ov.grant || []).includes(p.id) ? "grant" : ((ov.revoke || []).includes(p.id) ? "revoke" : "default");
+              row.innerHTML = `<span style="flex:1;min-width:0;">${esc(p.description || p.id)} <small style="color:var(--color-text-muted);">(${esc(p.id)})</small></span>
+                <select class="input" data-user-perm="${esc(p.id)}" style="width:auto;margin:0;padding:5px 8px;">
+                  <option value="default" ${val === "default" ? "selected" : ""}>افتراضي</option>
+                  <option value="grant" ${val === "grant" ? "selected" : ""}>✅ منح</option>
+                  <option value="revoke" ${val === "revoke" ? "selected" : ""}>⛔ سحب</option>
+                </select>`;
+              g.appendChild(row);
+            });
+            userGroups.appendChild(g);
+          });
+          userGroups.querySelectorAll("select[data-user-perm]").forEach(function (sel) {
+            sel.onchange = async function () {
+              const permId = sel.getAttribute("data-user-perm");
+              const cur = userOverrides[uid] || { grant: [], revoke: [] };
+              cur.grant = (cur.grant || []).filter(function (x) { return x !== permId; });
+              cur.revoke = (cur.revoke || []).filter(function (x) { return x !== permId; });
+              if (sel.value === "grant") cur.grant.push(permId);
+              if (sel.value === "revoke") cur.revoke.push(permId);
+              userOverrides[uid] = cur;
+              const { error } = await sb.from("app_settings").upsert({ key: "user_permissions", value: userOverrides }, { onConflict: "key" });
+              if (error) { toast("خطأ: " + error.message); return; }
+              toast(sel.value === "grant" ? "مُنحت له وحده ✅" : sel.value === "revoke" ? "سُحبت منه وحده ⛔" : "عاد للافتراضي");
+            };
+          });
+        }
+        userSel.onchange = renderUserPerms;
+        renderUserPerms();
 
         const usersList = body.querySelector("#usersRolesList");
         users.forEach(function (u) {

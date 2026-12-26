@@ -295,6 +295,19 @@
       }
 
       if (data.role === "admin" && state.permissions.length === 0) state.permissions = ["*"];
+      // صلاحيات فردية لمستخدم محدد (منح/سحب) فوق صلاحيات الدور، لجميع الأقسام
+      state.permOverrides = { grant: [], revoke: [] };
+      if (data.role !== "admin") {
+        try {
+          const ov = await sb.from("app_settings").select("value").eq("key", "user_permissions").maybeSingle();
+          const mine = ov && ov.data && ov.data.value && ov.data.value[state.user.id];
+          if (mine) {
+            state.permOverrides = { grant: mine.grant || [], revoke: mine.revoke || [] };
+            state.permissions = state.permissions.filter(function (x) { return !state.permOverrides.revoke.includes(x); });
+            state.permOverrides.grant.forEach(function (x) { if (!state.permissions.includes(x)) state.permissions.push(x); });
+          }
+        } catch (_) {}
+      }
 
       const initial = (data.display_name || state.user.email || "U")[0].toUpperCase();
 
@@ -352,6 +365,11 @@
   // ==========================================================================
   function sectionTitle(sec) { if (sec.id === "study") return state.strings[sec.title_key] || "دراستي"; return state.strings[sec.title_key] || sec.id; }
 
+  function sectionAllowed(secId) {
+    if (state.profile && state.profile.role === "admin") return true;
+    const rev = (state.permOverrides && state.permOverrides.revoke) || [];
+    return !rev.includes(secId + ".view") && !rev.includes(secId + ".*");
+  }
   function can(perm) {
     if (state.profile && state.profile.role === "admin") return true;
     return (state.permissions || []).includes(perm) || (state.permissions || []).includes("*");
@@ -464,7 +482,7 @@
     cleanupModules();
     const branding = state.settings.branding || {};
     const enabledSections = state.sections.filter(function (s) {
-      return s.is_enabled && s.is_visible;
+      return s.is_enabled && s.is_visible && sectionAllowed(s.id);
     });
 
     $("#mainContent").innerHTML = `
@@ -520,6 +538,7 @@
   }
 
   async function openSection(sec, opts) {
+    if (!sectionAllowed(sec.id)) { toast("هذا القسم غير متاح لحسابك"); switchView("home"); return; }
     cleanupModules();
     state.currentSection = sec.id;
     state.currentView = "section";
@@ -580,6 +599,7 @@
     });
 
     if (view === "home") renderHome();
+    if (view === "media" && !sectionAllowed("media")) { toast("هذا القسم غير متاح لحسابك"); renderHome(); return; }
     if (view === "media" && window.MediaPro) window.MediaPro.render($("#mainContent"), getCtx());
     if (view === "stats" && window.AdminStatsPro) window.AdminStatsPro.render($("#mainContent"), getCtx());
     if (view === "admin" && window.AdminPro) window.AdminPro.render($("#mainContent"), getCtx());
