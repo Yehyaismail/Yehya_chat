@@ -1,3 +1,4 @@
+import { connect } from "cloudflare:sockets";
 // worker.js — وكيلا «دراستي»: حلول الواجب + شرح الصفحات والدروس والأسئلة (Workers AI)
 // /api/homework و /api/explain و /api/questions فقط تمرّ هنا؛ بقية الموقع ملفات ثابتة كما كانت.
 const PROPORTIONAL = [
@@ -568,6 +569,56 @@ async function notifyAdmin(env, title, bodyText) {
   return { telegram: tg, push };
 }
 
+
+/* ===== دعوة إلى التطبيق بالبريد: المُرسل ChatPro نفسه =====
+   للمدير فقط، مع حدّ معدل، والإرسال فوري عبر Gmail SMTP من الـWorker.
+   الأسرار في Cloudflare فقط: GMAIL_USER و GMAIL_APP_PASSWORD (نفس قيم GitHub). */
+const INVITE_MEM = new Map();
+function escHtmlW(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function b64Utf8(x){const b=new TextEncoder().encode(x);let s="";for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s);}
+function mimeWord(x){return "=?UTF-8?B?"+b64Utf8(x)+"?=";}
+async function sendGmailInvite(env,to,name,msg,inviter){
+  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").trim();
+  if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
+  const link="https://yehya-chat.vercel.app/";
+  const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
+  const subject="📩 دعوة للانضمام إلى ChatPro";
+  const text=greet+"\n\nيدعوك "+inviter+" للانضمام إلى تطبيق ChatPro — Our World Together.\n"+(msg?("\n"+msg+"\n"):"")+"\nافتح الرابط وسجّل حسابك:\n"+link+"\n\nأُرسلت هذه الدعوة تلقائياً من ChatPro 💗";
+  const html='<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#faf7ff;padding:20px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:24px;border:1px solid #ede9fe;text-align:center"><div style="font-size:42px">📩</div><h2 style="color:#7c3aed">دعوة للانضمام إلى ChatPro</h2><p style="color:#444;font-size:16px;line-height:1.8">'+escHtmlW(greet)+'<br>يدعوك <strong>'+escHtmlW(inviter)+'</strong> للانضمام إلى تطبيق <strong>ChatPro — Our World Together</strong>.</p>'+(msg?'<p style="color:#444;white-space:pre-wrap;line-height:1.8">'+escHtmlW(msg)+'</p>':'')+'<p style="margin:22px 0"><a href="'+link+'" style="display:inline-block;background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff;text-decoration:none;padding:14px 26px;border-radius:14px;font-weight:800">🌐 افتح ChatPro وسجّل حسابك</a></p><p style="color:#6b7280;font-size:12px;word-break:break-all">'+link+'</p><p style="color:#6b7280;font-size:11px">أُرسلت تلقائياً من ChatPro 💗</p></div></div>';
+  const boundary="chatpro-"+Date.now().toString(36);
+  const raw=["From: "+mimeWord("ChatPro")+" <"+user+">","To: <"+to+">","Subject: "+mimeWord(subject),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,'Content-Type: text/plain; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(text),"--"+boundary,'Content-Type: text/html; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(html),"--"+boundary+"--",""].join("\r\n");
+  const socket=connect({hostname:"smtp.gmail.com",port:465},{secureTransport:"on",allowHalfOpen:false});
+  const writer=socket.writable.getWriter(), reader=socket.readable.getReader();
+  const dec=new TextDecoder(); let buf="";
+  async function readReply(){
+    while(true){
+      const lines=buf.split("\r\n");
+      for(let i=0;i<lines.length-1;i++){ if(/^\d{3} /.test(lines[i])){ const code=+lines[i].slice(0,3); buf=lines.slice(i+1).join("\r\n"); return code; } }
+      const r=await reader.read(); if(r.done) throw new Error("smtp_closed");
+      buf+=dec.decode(r.value,{stream:true});
+    }
+  }
+  async function cmd(line,expect){
+    if(line!==null) await writer.write(new TextEncoder().encode(line+"\r\n"));
+    const code=await readReply(); if(!expect.includes(code)) throw new Error("smtp_"+code); return code;
+  }
+  try{
+    await cmd(null,[220]);
+    await cmd("EHLO yehya-chat.vercel.app",[250]);
+    await cmd("AUTH LOGIN",[334]);
+    await cmd(btoa(user),[334]);
+    await cmd(btoa(pass),[235]);
+    await cmd("MAIL FROM:<"+user+">",[250]);
+    await cmd("RCPT TO:<"+to+">",[250,251]);
+    await cmd("DATA",[354]);
+    await writer.write(new TextEncoder().encode(raw.replace(/\r\n\./g,"\r\n..")+"\r\n.\r\n"));
+    const code=await readReply(); if(code!==250) throw new Error("smtp_"+code);
+    try{ await cmd("QUIT",[221]); }catch(_){}
+    return {ok:true};
+  }catch(e){ return {ok:false,why:String(e&&e.message||e).slice(0,80)}; }
+  finally{ try{writer.releaseLock();}catch(_){} try{await socket.close();}catch(_){} }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -756,6 +807,41 @@ export default {
         return json({ ok: true, telegram: result.telegram, push: result.push });
       }
       return json({ error: "إجراء غير معروف" }, 400);
+    }
+
+    if (url.pathname === "/api/invite") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host &&
+          !/\.vercel\.app$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
+      let body;
+      try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
+      const auth = await verifyUser(String(body.token || ""));
+      if (!auth) return json({ error: "غير مصرّح" }, 401);
+      if (!(auth.profile && auth.profile.role === "admin"))
+        return json({ error: "الدعوات للمدير فقط" }, 403);
+      if (body.action === "status")
+        return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });
+      const to = String(body.email || "").trim().toLowerCase().slice(0, 254);
+      const name = String(body.name || "").trim().slice(0, 60).replace(/[\r\n<>]/g, "");
+      const msg = String(body.message || "").trim().slice(0, 500);
+      if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(to))
+        return json({ error: "اكتب بريداً صحيحاً" }, 400);
+      const now = Date.now(), dayKey = auth.user.id + ":" + new Date().toISOString().slice(0,10);
+      const sentToday = INVITE_MEM.get(dayKey) || 0;
+      if (sentToday >= 20) return json({ error: "وصلت حد الدعوات اليومي (20)، جرّب غداً" }, 429);
+      const lastTo = INVITE_MEM.get("to:" + to) || 0;
+      if (now - lastTo < 60*60*1000) return json({ error: "أُرسلت دعوة لهذا البريد قبل أقل من ساعة" }, 429);
+      const inviter = (auth.profile && auth.profile.display_name) || "YEHYA";
+      const res = await sendGmailInvite(env, to, name, msg, inviter);
+      if (!res.ok) {
+        if (res.why === "no_gmail_secrets")
+          return json({ error: "أضف سرّي GMAIL_USER و GMAIL_APP_PASSWORD في Cloudflare أولاً", why: res.why }, 503);
+        return json({ error: "تعذّر إرسال الدعوة الآن", why: res.why }, 502);
+      }
+      INVITE_MEM.set(dayKey, sentToday + 1);
+      INVITE_MEM.set("to:" + to, now);
+      return json({ ok: true, to: to });
     }
     if (url.pathname === "/api/homework") {
       if (request.method !== "POST") return json({ error: "method" }, 405);

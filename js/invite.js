@@ -1,0 +1,80 @@
+// js/invite.js — 📧 دعوة إلى التطبيق بالبريد، المُرسل ChatPro نفسه (للمدير فقط)
+(function () {
+  "use strict";
+  if (window.__INVITE_LOADED__) return;
+  window.__INVITE_LOADED__ = true;
+  if (!window.APP_CONFIG || !window.supabase) return;
+  var cfg = window.APP_CONFIG;
+  var sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  async function token() {
+    try { var r = await sb.auth.getSession(); return r.data && r.data.session ? r.data.session.access_token : ""; }
+    catch (_) { return ""; }
+  }
+  async function api(body) {
+    var t = await token(); if (!t) throw new Error("سجّل الدخول أولاً");
+    var r = await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ token: t }, body || {})) });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(d.error || ("خطأ " + r.status));
+    return d;
+  }
+  function showButton() {
+    if (document.getElementById("inviteBtn")) return;
+    var nav = document.querySelector(".drawer-nav"); if (!nav) return;
+    var btn = document.createElement("button");
+    btn.className = "drawer-item"; btn.id = "inviteBtn";
+    btn.innerHTML = "📧 دعوة إلى التطبيق";
+    btn.onclick = openPanel;
+    var logout = nav.querySelector('[data-nav="logout"]');
+    if (logout) nav.insertBefore(btn, logout); else nav.appendChild(btn);
+  }
+  async function maybeShow(userId) {
+    try {
+      var r = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
+      if (r.data && r.data.role === "admin") showButton();
+    } catch (_) {}
+  }
+  sb.auth.onAuthStateChange(function (_e, session) { if (session && session.user) maybeShow(session.user.id); });
+  sb.auth.getSession().then(function (res) {
+    var s = res && res.data ? res.data.session : null;
+    if (s && s.user) maybeShow(s.user.id);
+  }).catch(function () {});
+  var inputStyle = "width:100%;padding:10px;border:1px solid var(--color-border,#ddd);border-radius:10px;font-family:inherit;margin:4px 0 10px;box-sizing:border-box;background:var(--color-surface,#fff);color:var(--color-text,#222)";
+  async function openPanel() {
+    var sd = document.getElementById("sideDrawer"); if (sd) sd.classList.remove("open");
+    var ov = document.getElementById("inviteOverlay"); if (ov) ov.remove();
+    ov = document.createElement("div"); ov.id = "inviteOverlay";
+    ov.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    ov.innerHTML = '<div style="background:var(--color-surface,#fff);color:var(--color-text,#222);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">📧 دعوة إلى التطبيق</h3>' +
+      '<button id="invClose" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>' +
+      '<p style="opacity:.85;line-height:1.8">تُرسل الدعوة من التطبيق نفسه باسم <b>ChatPro</b>، وفيها رابط الموقع للتسجيل.</p>' +
+      '<div id="invStatus" style="margin:6px 0">جارٍ فحص إعداد البريد…</div>' +
+      '<label>بريد المدعو *</label><input id="invEmail" type="email" dir="ltr" placeholder="name@example.com" style="' + inputStyle + '">' +
+      '<label>اسم المدعو (اختياري)</label><input id="invName" type="text" placeholder="الاسم" style="' + inputStyle + '">' +
+      '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="أهلاً بك في عالمنا…" style="' + inputStyle + '"></textarea>' +
+      '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("#invClose").onclick = function () { ov.remove(); };
+    ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+    var status = ov.querySelector("#invStatus");
+    try {
+      var st = await api({ action: "status" });
+      status.innerHTML = st.gmail_configured ? "✅ بريد التطبيق مهيأ للإرسال"
+        : "⬜ يلزم مرة واحدة: أضف سرّي <b>GMAIL_USER</b> و<b>GMAIL_APP_PASSWORD</b> في Cloudflare ← yehya-chat ← Settings ← Variables and Secrets (نفس قيم GitHub)، ثم Deploy.";
+    } catch (e) { status.textContent = "تعذّر فحص الحالة: " + e.message; }
+    ov.querySelector("#invSend").onclick = async function () {
+      var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
+      var email = ov.querySelector("#invEmail").value.trim();
+      if (!email) { out.textContent = "اكتب بريد المدعو أولاً"; return; }
+      btn.disabled = true; out.textContent = "جارٍ إرسال الدعوة…";
+      try {
+        await api({ email: email, name: ov.querySelector("#invName").value.trim(),
+                    message: ov.querySelector("#invMsg").value.trim() });
+        out.textContent = "تم إرسال الدعوة من ChatPro ✅";
+        ov.querySelector("#invEmail").value = "";
+      } catch (e) { out.textContent = "خطأ: " + e.message; }
+      finally { btn.disabled = false; }
+    };
+  }
+})();
