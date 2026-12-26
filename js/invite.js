@@ -160,11 +160,17 @@
         var d=await api({action:"log"});
         if(!d.items||!d.items.length){ box.textContent="لا دعوات مرسلة بعد من هنا."; return; }
         box.innerHTML=d.items.map(function(it){
-          var st=it.clicked_at?"🌐 ضغط الرابط ودخل":(it.opened_at?"👀 فُتحت وقُرئت":"📤 أُرسلت، بانتظار الفتح");
+          var st=it.clicked_at?"🌐 ضغط الرابط ودخل":(it.opened_at?"👀 فُتحت وقُرئت":((it.delivered_at||it.pixel_at)?"📩 وصلت، بانتظار القراءة":"📤 أُرسلت، بانتظار الوصول"));
+          var chk='<span style="letter-spacing:1px">'+
+            '<span style="color:#22c55e;font-weight:900">✓</span> أُرسلت&nbsp;&nbsp;'+
+            ((it.delivered_at||it.pixel_at||it.opened_at||it.clicked_at)?'<span style="color:#22c55e;font-weight:900">✓✓</span> وصلت':'<span style="opacity:.35">✓✓ وصلت</span>')+'&nbsp;&nbsp;'+
+            ((it.opened_at||it.clicked_at)?'<span style="color:#3b82f6;font-weight:900">✓✓</span> قرئت':'<span style="opacity:.35">✓✓ قرئت</span>')+'</span>';
           return '<div style="border:1px solid var(--color-border,#eee);border-radius:12px;padding:10px;margin:8px 0">' +
             '<b>'+esc(it.name||it.to)+'</b>'+(it.name?' <span style="opacity:.7" dir="ltr">'+esc(it.to)+'</span>':"")+
             '<div style="margin-top:4px">'+st+'</div>' +
+            '<div style="margin-top:2px;font-size:13px">'+chk+'</div>' +
             '<div style="opacity:.75;font-size:12px;line-height:1.9">📤 أُرسلت: '+esc(fmtTime(it.sent_at))+
+            ((it.delivered_at||it.pixel_at)?'<br>📩 وصلت: '+esc(fmtTime(it.delivered_at||it.pixel_at)):"")+
             (it.opened_at?'<br>👀 أول فتح: '+esc(fmtTime(it.opened_at))+(it.opens>1?" ("+it.opens+" مرات)":""):"")+
             (it.clicked_at?'<br>🌐 أول دخول من الرابط: '+esc(fmtTime(it.clicked_at))+(it.clicks>1?" ("+it.clicks+" مرات)":""):"")+
             '</div></div>';
@@ -179,6 +185,10 @@
       catch(e){ box.textContent="تعذّر تنظيف السجل: "+e.message; }
     };
     loadLog();
+    var logTimer=setInterval(function(){
+      if(!document.body.contains(ov)){ clearInterval(logTimer); return; }
+      loadLog();
+    },15000);
     // إلغاء الإرسال: تُؤجَّل الدعوة 10 ثوانٍ قبل إرسالها فعلياً،
     // مع شريط عائم فيه عدّ تنازلي وزر إلغاء يبقى ظاهراً حتى لو
     // أُغلقت اللوحة. الإلغاء يوقف الإيميل تماماً ويبقي الحقول كما هي.

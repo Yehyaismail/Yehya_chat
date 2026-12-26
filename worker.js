@@ -640,7 +640,7 @@ const INVITE_MEM = new Map();
 const INVITE_EVENTS = new Map();
 function inviteEvent(id){
   let e=INVITE_EVENTS.get(id);
-  if(!e){ e={opened_at:null,opens:0,clicked_at:null,clicks:0,pixel_at:null,pixels:0}; INVITE_EVENTS.set(id,e); }
+  if(!e){ e={delivered_at:null,opened_at:null,opens:0,clicked_at:null,clicks:0,pixel_at:null,pixels:0}; INVITE_EVENTS.set(id,e); }
   return e;
 }
 /* وكلاء فحص/جلب آلي معروفون: لا تُحسب زيارتهم قراءة أبداً.
@@ -654,12 +654,21 @@ async function inviteLogItems(){
 function mergeInviteEvents(items){
   for(const it of items){
     const e=INVITE_EVENTS.get(it.id); if(!e) continue;
+    if(e.delivered_at&&(!it.delivered_at||e.delivered_at<it.delivered_at)) it.delivered_at=e.delivered_at;
     if(e.opened_at&&(!it.opened_at||e.opened_at<it.opened_at)) it.opened_at=e.opened_at;
     it.opens=Math.max(it.opens||0,e.opens||0);
     if(e.pixel_at&&(!it.pixel_at||e.pixel_at<it.pixel_at)) it.pixel_at=e.pixel_at;
     it.pixels=Math.max(it.pixels||0,e.pixels||0);
     if(e.clicked_at&&(!it.clicked_at||e.clicked_at<it.clicked_at)) it.clicked_at=e.clicked_at;
     it.clicks=Math.max(it.clicks||0,e.clicks||0);
+  }
+  for(const it of items){
+    // دعوات سابقة سُجّل بكسلها ولم تُحسب قراءة بالقاعدة الصارمة القديمة
+    if(!it.delivered_at&&(it.pixel_at||it.opened_at||it.clicked_at))
+      it.delivered_at=it.pixel_at||it.opened_at||it.clicked_at;
+    if(!it.opened_at&&it.pixel_at&&it.sent_at&&
+       Date.parse(it.pixel_at)-Date.parse(it.sent_at)>=15000)
+      it.opened_at=it.pixel_at;
   }
   return items;
 }
@@ -672,7 +681,30 @@ async function inviteNotified(id,kind){
     return false;
   }catch(_){ return false; }
 }
+async function loadInviteEvent(id){
+  try{
+    const r=await caches.default.match(new Request("https://invite-event.invalid/"+id));
+    if(!r) return;
+    const saved=await r.json().catch(()=>null); if(!saved) return;
+    const e=inviteEvent(id);
+    for(const k of ["delivered_at","opened_at","clicked_at","pixel_at"])
+      if(saved[k]&&(!e[k]||saved[k]<e[k])) e[k]=saved[k];
+    for(const k of ["opens","clicks","pixels"]) e[k]=Math.max(e[k]||0,saved[k]||0);
+  }catch(_){}
+}
+async function saveInviteEvent(id){
+  try{
+    await caches.default.put(new Request("https://invite-event.invalid/"+id),
+      new Response(JSON.stringify(inviteEvent(id)),
+        {headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=31536000"}}));
+  }catch(_){}
+}
 async function recordInviteEvent(env,id,kind,ua){
+  await loadInviteEvent(id);
+  try{ await recordInviteEventInner(env,id,kind,ua); }
+  finally{ await saveInviteEvent(id); }
+}
+async function recordInviteEventInner(env,id,kind,ua){
   const items=await inviteLogItems().catch(()=>[]);
   const it=items.find(x=>x.id===id);
   if(!it) return; // معرّف غير مسجل (تجريبي/عام): يُتجاهل تماماً بلا إشعار
@@ -686,15 +718,20 @@ async function recordInviteEvent(env,id,kind,ua){
     if(ua&&INVITE_SCANNER_UA.test(ua)) return;
     const firstPixel=e.pixel_at||it.pixel_at||null;
     if(!firstPixel){ e.pixel_at=nowIso; }
+    if(!e.delivered_at) e.delivered_at=it.delivered_at||firstPixel||nowIso;
     e.pixels=Math.max(e.pixels||0,it.pixels||0)+1;
     const who0=(it.name?it.name+" ":"")+"<"+it.to+">";
     if(!firstPixel && !(await inviteNotified(id,"delivered"))){
       try{ await notifyAdmin(env,"📩 وصلت الرسالة",
         "وصلت دعوة ChatPro إلى بريد "+who0+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
     }
+    // تأكيد عملي: بكسل بعد 15 ثانية من الإرسال = قراءة (فحص الخوادم
+    // يحدث عادة في الثواني الأولى)، أو بكسل ثانٍ بعد 5 ثوانٍ من الأول.
+    // القاعدة القديمة (45 ثانية/3 دقائق) لم تتفعّل أبداً لأن وكلاء
+    // صور Gmail/Apple يخزّنون البكسل فلا يصل فتح ثانٍ أصلاً.
     const confirmed=!!(e.opened_at||it.opened_at||it.clicked_at)
-      || (firstPixel&&now-Date.parse(firstPixel)>=45000)
-      || (sentMs&&now-sentMs>=180000);
+      || (firstPixel&&now-Date.parse(firstPixel)>=5000)
+      || (sentMs&&now-sentMs>=15000);
     if(!confirmed) return; // بانتظار التأكيد: لا حالة قراءة ولا إشعار فتح
     const already=!!(e.opened_at||it.opened_at||it.clicked_at);
     if(!e.opened_at)e.opened_at=firstPixel||nowIso;
@@ -710,6 +747,7 @@ async function recordInviteEvent(env,id,kind,ua){
   const already=!!(e.clicked_at||it.clicked_at);
   if(!e.clicked_at)e.clicked_at=nowIso;
   e.clicks=Math.max(e.clicks||0,it.clicks||0)+1;
+  if(!e.delivered_at)e.delivered_at=it.delivered_at||nowIso;
   if(!e.opened_at)e.opened_at=nowIso;
   if(already||await inviteNotified(id,"click")) return;
   const who=(it.name?it.name+" ":"")+"<"+it.to+">";
@@ -1090,7 +1128,9 @@ export default {
       if (body.action === "status")
         return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });
       if (body.action === "log") {
-        const items = mergeInviteEvents(await inviteLogItems());
+        const rawItems = await inviteLogItems();
+        for (const it of rawItems) if (it && it.id) await loadInviteEvent(it.id);
+        const items = mergeInviteEvents(rawItems);
         await sbUpsertSetting(authToken, "invite_log", { items });
         return json({ ok: true, items });
       }
@@ -1132,7 +1172,7 @@ export default {
       try {
         const items = mergeInviteEvents(await inviteLogItems());
         items.unshift({ id: trackId, to, name, sent_at: new Date().toISOString(),
-          opened_at: null, opens: 0, clicked_at: null, clicks: 0 });
+          delivered_at: null, opened_at: null, opens: 0, clicked_at: null, clicks: 0, pixel_at: null, pixels: 0 });
         await sbUpsertSetting(authToken, "invite_log", { items: items.slice(0, 100) });
       } catch (_) {}
       return json({ ok: true, to: to, id: trackId });
