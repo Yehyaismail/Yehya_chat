@@ -179,21 +179,72 @@
       catch(e){ box.textContent="تعذّر تنظيف السجل: "+e.message; }
     };
     loadLog();
-    ov.querySelector("#invSend").onclick = async function () {
+    // إلغاء الإرسال: تُؤجَّل الدعوة 10 ثوانٍ قبل إرسالها فعلياً،
+    // مع شريط عائم فيه عدّ تنازلي وزر إلغاء يبقى ظاهراً حتى لو
+    // أُغلقت اللوحة. الإلغاء يوقف الإيميل تماماً ويبقي الحقول كما هي.
+    var pendingInvite = null;
+    function cancelPending(showMsg) {
+      if (!pendingInvite) return;
+      clearInterval(pendingInvite.timer);
+      if (pendingInvite.toast) pendingInvite.toast.remove();
+      pendingInvite = null;
+      var btn = ov.querySelector("#invSend");
+      if (btn) btn.disabled = false;
+      if (showMsg) {
+        var out = ov.querySelector("#invOut");
+        if (out) out.textContent = "تم إلغاء الإرسال ↩️ لم تُرسل الدعوة، وبياناتك كما هي لتعديلها";
+      }
+    }
+    async function actuallySend(payload) {
+      var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
+      if (btn) btn.disabled = true;
+      if (out) out.textContent = "جارٍ إرسال الدعوة…";
+      try {
+        await api(payload);
+        if (out) out.textContent = "تم إرسال الدعوة من ChatPro ✅ وستظهر حالتها في 📊 حالة الدعوات";
+        ["#invEmail", "#invName", "#invMsg"].forEach(function (sel) {
+          var el = ov.querySelector(sel); if (el) el.value = "";
+        });
+        loadLog();
+      } catch (e) { if (out) out.textContent = "خطأ: " + e.message; }
+      finally { if (btn) btn.disabled = false; }
+    }
+    ov.querySelector("#invSend").onclick = function () {
       var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
       var email = ov.querySelector("#invEmail").value.trim();
       if (!email) { out.textContent = "اكتب بريد المدعو أولاً"; return; }
-      btn.disabled = true; out.textContent = "جارٍ إرسال الدعوة…";
-      try {
-        await api({ email: email, name: ov.querySelector("#invName").value.trim(),
-                    message: ov.querySelector("#invMsg").value.trim() });
-        out.textContent = "تم إرسال الدعوة من ChatPro ✅ وستظهر حالتها في 📊 حالة الدعوات";
-        ov.querySelector("#invEmail").value = "";
-        ov.querySelector("#invName").value = "";
-        ov.querySelector("#invMsg").value = "";
-        loadLog();
-      } catch (e) { out.textContent = "خطأ: " + e.message; }
-      finally { btn.disabled = false; }
+      if (pendingInvite) return;
+      var payload = { email: email, name: ov.querySelector("#invName").value.trim(),
+                      message: ov.querySelector("#invMsg").value.trim() };
+      var left = 10;
+      btn.disabled = true;
+      out.textContent = "ستُرسل الدعوة بعد " + left + " ثوانٍ… يمكنك إلغاؤها إن أخطأت في البريد";
+      var toast = document.createElement("div");
+      toast.style.cssText = "position:fixed;bottom:18px;right:50%;transform:translateX(50%);z-index:10000;background:#2b2140;color:#fff;border-radius:999px;padding:10px 14px;display:flex;align-items:center;gap:10px;font-family:inherit;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:92vw";
+      toast.innerHTML = '<span id="invUndoText">📩 تُرسل الدعوة بعد ' + left + '…</span>' +
+        '<button id="invUndoBtn" style="border:0;background:#fff;color:#6d28d9;border-radius:999px;padding:7px 16px;font-weight:800;cursor:pointer;font-family:inherit">↩️ إلغاء الإرسال</button>' +
+        '<button id="invNowBtn" style="border:1px solid rgba(255,255,255,.5);background:none;color:#fff;border-radius:999px;padding:7px 12px;cursor:pointer;font-family:inherit">إرسال الآن</button>';
+      document.body.appendChild(toast);
+      pendingInvite = { toast: toast, timer: null };
+      toast.querySelector("#invUndoBtn").onclick = function () { cancelPending(true); };
+      toast.querySelector("#invNowBtn").onclick = function () {
+        var p = pendingInvite; if (!p) return;
+        clearInterval(p.timer); toast.remove(); pendingInvite = null;
+        actuallySend(payload);
+      };
+      pendingInvite.timer = setInterval(function () {
+        left--;
+        if (left <= 0) {
+          clearInterval(pendingInvite.timer);
+          toast.remove(); pendingInvite = null;
+          actuallySend(payload);
+          return;
+        }
+        var t = toast.querySelector("#invUndoText");
+        if (t) t.textContent = "📩 تُرسل الدعوة بعد " + left + "…";
+        var o = ov.querySelector("#invOut");
+        if (o && document.body.contains(ov)) o.textContent = "ستُرسل الدعوة بعد " + left + " ثوانٍ… يمكنك إلغاؤها إن أخطأت في البريد";
+      }, 1000);
     };
   }
 })();
