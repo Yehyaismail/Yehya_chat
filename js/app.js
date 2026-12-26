@@ -778,8 +778,11 @@
 
   if (oauthError) {
     // إظهار سبب فشل عودة Google الحقيقي بدل رسالة عامة مضللة
-    const reason = String(oauthError).replace(/\+/g, " ");
-    if (/access_denied|cancel/i.test(reason))
+    let reason = String(oauthError).replace(/\+/g, " ");
+    try { reason = decodeURIComponent(reason); } catch (_) {}
+    if (/unable to exchange|invalid_client|exchange external code/i.test(reason))
+      showAuthMessage("رفض Google إكمال الدخول لأن سر العميل (Client Secret) في Supabase غير مطابق لسر Google. انسخه من جديد من Google Cloud ← Clients والصقه في Supabase ← Authentication ← Providers ← Google ثم احفظ، أو سجّل بالبريد الآن.");
+    else if (/access_denied|cancel/i.test(reason))
       showAuthMessage("أُلغي الدخول بـGoogle أو رُفضت الموافقة. حاول من جديد واختر حسابك واضغط متابعة.");
     else if (/already.*exists|identity/i.test(reason))
       showAuthMessage("هذا البريد مسجل مسبقاً بطريقة أخرى. سجّل الدخول بالبريد وكلمة المرور.");
