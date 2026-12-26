@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v102";
+const CACHE = "chatpro-offline-v103";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
@@ -16,7 +16,7 @@ const PRECACHE = [
   "/css/app.css?v=38",
   "/js/config.js?v=51",
   "/js/cloudinary.js?v=57",
-  "/js/chat.js?v=64",
+  "/js/chat.js?v=65",
   "/js/memories.js?v=52",
   "/js/special_dates.js?v=51",
   "/js/story.js?v=52",
@@ -45,7 +45,7 @@ const PRECACHE = [
   "/js/compat.js?v=1",
   "/js/offline-data.js?v=2",
   "/js/calendar.js?v=2",
-  "/js/invite.js?v=10"
+  "/js/invite.js?v=11"
 ];
 
 self.addEventListener("install", function (event) {

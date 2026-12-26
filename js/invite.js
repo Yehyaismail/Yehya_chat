@@ -161,10 +161,10 @@
         if(!d.items||!d.items.length){ box.textContent="لا دعوات مرسلة بعد من هنا."; return; }
         box.innerHTML=d.items.map(function(it){
           var st=it.clicked_at?"🌐 ضغط الرابط ودخل":(it.opened_at?"👀 فُتحت وقُرئت":((it.delivered_at||it.pixel_at)?"📩 وصلت، بانتظار القراءة":"📤 أُرسلت، بانتظار الوصول"));
-          var chk='<span style="letter-spacing:1px">'+
-            '<span style="color:#22c55e;font-weight:900">✓</span> أُرسلت&nbsp;&nbsp;'+
-            ((it.delivered_at||it.pixel_at||it.opened_at||it.clicked_at)?'<span style="color:#22c55e;font-weight:900">✓✓</span> وصلت':'<span style="opacity:.35">✓✓ وصلت</span>')+'&nbsp;&nbsp;'+
-            ((it.opened_at||it.clicked_at)?'<span style="color:#3b82f6;font-weight:900">✓✓</span> قرئت':'<span style="opacity:.35">✓✓ قرئت</span>')+'</span>';
+          var chk='<span style="letter-spacing:1px;background:var(--color-brand-primary,#7c3aed);color:#fff;border-radius:999px;padding:3px 10px;display:inline-block">'+
+            '<span style="color:#fff;font-weight:900">✓</span> أُرسلت&nbsp;&nbsp;'+
+            ((it.delivered_at||it.pixel_at||it.opened_at||it.clicked_at)?'<span style="color:#fff;font-weight:900">✓✓</span> وصلت':'<span style="color:#fff;opacity:.45">✓✓ وصلت</span>')+'&nbsp;&nbsp;'+
+            ((it.opened_at||it.clicked_at)?'<span style="color:#fff;font-weight:900">✓✓</span> قرئت':'<span style="color:#fff;opacity:.45">✓✓ قرئت</span>')+'</span>';
           return '<div style="border:1px solid var(--color-border,#eee);border-radius:12px;padding:10px;margin:8px 0">' +
             '<b>'+esc(it.name||it.to)+'</b>'+(it.name?' <span style="opacity:.7" dir="ltr">'+esc(it.to)+'</span>':"")+
             '<div style="margin-top:4px">'+st+'</div>' +

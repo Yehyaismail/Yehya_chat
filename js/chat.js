@@ -50,7 +50,10 @@
     .chat-msg-row.me .chat-bubble { background:var(--color-brand-gradient); color:#fff; border:none; border-radius:18px 18px 4px 18px; }
     .chat-reply-quote { font-size:11px; padding:5px 8px; border-right:3px solid var(--color-brand-primary); background:rgba(124,58,237,.08); border-radius:6px; margin-bottom:6px; opacity:.85; }
     .chat-msg-row.me .chat-reply-quote { border-right-color:#fff; background:rgba(255,255,255,.18); }
-    .chat-bubble-meta { font-size:10px; opacity:.7; text-align:left; margin-top:4px; }
+    .chat-bubble-meta { font-size:10px; opacity:.85; text-align:left; margin-top:4px; }
+    .chat-msg-row.me .chat-bubble-meta { color:#fff; opacity:1; }
+    .chat-ticks { color:#fff; font-weight:900; letter-spacing:-2px; margin-inline-start:5px; text-shadow:0 1px 2px rgba(0,0,0,.25); }
+    .chat-ticks.pending { opacity:.65; letter-spacing:0; }
     .chat-bubble.deleted { opacity:.65; font-style:italic; }
     .chat-media-img, .chat-media-video { max-width:230px; max-height:240px; border-radius:12px; margin-bottom:6px; display:block; }
     .chat-media-audio { width:220px; margin-bottom:6px; }
@@ -520,7 +523,8 @@
         }
         const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
         const editedMark = (msg.edited_at ? " • معدّل" : "") + (msg._pending ? " • جارٍ الإرسال…" : "");
-        inner = `<div class="chat-bubble" data-msg-id="${esc(msg.id)}">${replyHtml}${mediaHtml}${bodyHtml}<div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}</div></div>`;
+        const ticksHtml = isMe ? `<span class="chat-ticks${msg._pending ? " pending" : ""}" title="${msg._pending ? "جارٍ الإرسال" : "أُرسلت"}">${msg._pending ? "✓" : "✓✓"}</span>` : "";
+        inner = `<div class="chat-bubble" data-msg-id="${esc(msg.id)}">${replyHtml}${mediaHtml}${bodyHtml}<div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}${ticksHtml}</div></div>`;
       }
 
       const reactions = Array.isArray(msg.message_reactions) ? msg.message_reactions : [];
@@ -884,7 +888,7 @@
 
   function subscribeRealtime(convId) {
     unsubscribeChannel();
-    const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now());
+    const ch = ctxRef.sb.channel("chat_room_" + convId, { config: { broadcast: { self: false } } });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, function (payload) { applyRealtimeMessage(payload); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, function () { scheduleRefresh(); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function () { scheduleRefresh(); });
@@ -897,7 +901,7 @@
       if (payload.payload.user_id === currentUserId()) return;
       const sub = rootRef.querySelector("#chatRoomSub");
       if (sub) {
-        sub.textContent = "يكتب الآن...";
+        sub.textContent = "جاري الكتابة…";
         sub.style.color = "var(--color-brand-primary)";
         clearTimeout(typingTimer);
         typingTimer = setTimeout(function () { updateRoomSub(); }, 2500);
