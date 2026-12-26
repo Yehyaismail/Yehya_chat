@@ -582,9 +582,19 @@ async function sendGmailInvite(env,to,name,msg,inviter){
   if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
   const link="https://yehya-chat.vercel.app/";
   const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
-  const subject="📩 دعوة للانضمام إلى ChatPro";
-  const text=greet+"\n\nيدعوك "+inviter+" للانضمام إلى تطبيق ChatPro — Our World Together.\n"+(msg?("\n"+msg+"\n"):"")+"\nافتح الرابط وسجّل حسابك:\n"+link+"\n\nأُرسلت هذه الدعوة تلقائياً من ChatPro 💗";
-  const html='<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#faf7ff;padding:20px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:24px;border:1px solid #ede9fe;text-align:center"><div style="font-size:42px">📩</div><h2 style="color:#7c3aed">دعوة للانضمام إلى ChatPro</h2><p style="color:#444;font-size:16px;line-height:1.8">'+escHtmlW(greet)+'<br>يدعوك <strong>'+escHtmlW(inviter)+'</strong> للانضمام إلى تطبيق <strong>ChatPro — Our World Together</strong>.</p>'+(msg?'<p style="color:#444;white-space:pre-wrap;line-height:1.8">'+escHtmlW(msg)+'</p>':'')+'<p style="margin:22px 0"><a href="'+link+'" style="display:inline-block;background:linear-gradient(90deg,#8b5cf6,#7c3aed);color:#fff;text-decoration:none;padding:14px 26px;border-radius:14px;font-weight:800">🌐 افتح ChatPro وسجّل حسابك</a></p><p style="color:#6b7280;font-size:12px;word-break:break-all">'+link+'</p><p style="color:#6b7280;font-size:11px">أُرسلت تلقائياً من ChatPro 💗</p></div></div>';
+  const subject="💌 دعوة للانضمام إلى ChatPro";
+  const body=msg||"يسعدنا دعوتك للانضمام إلى عالمنا المشترك في ChatPro — Our World Together، حيث تجد محادثتك جاهزة للتواصل فور إنشاء حسابك. أهلاً بك بيننا 💗";
+  const text=greet+"\n\nيدعوك "+inviter+" للانضمام إلى تطبيق ChatPro — Our World Together.\n\n"+body+"\n\nزيارة موقعنا الآن:\n"+link+"\n\nأُرسلت تلقائياً من ChatPro 💗";
+  const html='<div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">'
+    +'<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe; text-align:center;">'
+    +'<div style="font-size:42px; margin-bottom:8px;">💌</div>'
+    +'<h2 style="color:#7c3aed; margin-top:0;">دعوة للانضمام بانتظارك!</h2>'
+    +'<p style="color:#444; font-size:15px; line-height:1.7;">'+escHtmlW(greet)+'<br>يدعوك <strong>'+escHtmlW(inviter)+'</strong> للانضمام إلى <strong>عالمنا المشترك</strong> في ChatPro.</p>'
+    +'<p style="color:#444; font-size:15px; line-height:1.7; white-space:pre-wrap;">'+escHtmlW(body)+'</p>'
+    +'<p style="margin:22px 0;"><a href="'+link+'" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">🌐 زيارة موقعنا الآن</a></p>'
+    +'<p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">رابط الموقع: <a href="'+link+'" style="color:#7c3aed;">'+link+'</a></p>'
+    +'<p style="color:#6b7280; font-size:11px; margin-top:8px;">أُرسلت تلقائياً من ChatPro 💗</p>'
+    +'</div></div>';
   const boundary="chatpro-"+Date.now().toString(36);
   const raw=["From: "+mimeWord("ChatPro")+" <"+user+">","To: <"+to+">","Subject: "+mimeWord(subject),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,'Content-Type: text/plain; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(text),"--"+boundary,'Content-Type: text/html; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(html),"--"+boundary+"--",""].join("\r\n");
   const socket=connect({hostname:"smtp.gmail.com",port:465},{secureTransport:"on",allowHalfOpen:false});

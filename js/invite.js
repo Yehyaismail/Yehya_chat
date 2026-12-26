@@ -52,7 +52,7 @@
       '<div id="invStatus" style="margin:6px 0">جارٍ فحص إعداد البريد…</div>' +
       '<label>بريد المدعو *</label><input id="invEmail" type="email" dir="ltr" placeholder="name@example.com" style="' + inputStyle + '">' +
       '<label>اسم المدعو (اختياري)</label><input id="invName" type="text" placeholder="الاسم" style="' + inputStyle + '">' +
-      '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="أهلاً بك في عالمنا…" style="' + inputStyle + '"></textarea>' +
+      '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="اتركها فارغة وسيُستخدم نص دعوة جاهز…" style="' + inputStyle + '"></textarea>' +
       '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span></div>';
     document.body.appendChild(ov);
     ov.querySelector("#invClose").onclick = function () { ov.remove(); };
