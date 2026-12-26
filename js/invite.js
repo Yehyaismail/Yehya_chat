@@ -55,6 +55,12 @@
       '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="اتركها فارغة وسيُستخدم نص دعوة جاهز…" style="' + inputStyle + '"></textarea>' +
       '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span>' +
       '<hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border,#eee)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">📊 حالة الدعوات</h4>' +
+      '<button id="invLogBtn" style="border:0;background:none;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
+      '<p style="opacity:.85;line-height:1.8;margin:6px 0">هنا ترى كل دعوة: متى أُرسلت، وهل فُتحت وقُرئت، وهل ضغط المدعو الرابط ودخل. ويصلك إشعار تيليجرام وموقع عند أول فتح أو ضغط.</p>' +
+      '<div id="invLog">جارٍ جلب حالة الدعوات…</div>' +
+      '<p style="opacity:.7;font-size:12px;line-height:1.8;margin:6px 0">ملاحظة صادقة: بعض تطبيقات البريد تحمّل الصور تلقائياً فيُسجَّل «فتح» قبل القراءة، وبعضها يحجب الصور فيقرأ المدعو دون أن يُسجَّل فتح. ضغط الرابط والدخول هو التأكيد الأقوى.</p>' +
+      '<hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border,#eee)">' +
       '<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">📬 ردود الدعوات</h4>' +
       '<button id="invRepliesBtn" style="border:0;background:none;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
       '<p style="opacity:.85;line-height:1.8;margin:6px 0">من يرد على إيميل الدعوة يصل رده هنا إليك داخل التطبيق.</p>' +
@@ -85,6 +91,30 @@
     }
     ov.querySelector("#invRepliesBtn").onclick=loadReplies;
     loadReplies();
+    function fmtTime(iso){
+      if(!iso) return "";
+      try{ return new Intl.DateTimeFormat("ar-SA",{timeZone:"Asia/Riyadh",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}).format(new Date(iso)); }
+      catch(_){ return iso; }
+    }
+    async function loadLog(){
+      var box=ov.querySelector("#invLog"); if(!box) return;
+      try{
+        var d=await api({action:"log"});
+        if(!d.items||!d.items.length){ box.textContent="لا دعوات مرسلة بعد من هنا."; return; }
+        box.innerHTML=d.items.map(function(it){
+          var st=it.clicked_at?"🌐 ضغط الرابط ودخل":(it.opened_at?"👀 فُتحت وقُرئت":"📤 أُرسلت، بانتظار الفتح");
+          return '<div style="border:1px solid var(--color-border,#eee);border-radius:12px;padding:10px;margin:8px 0">' +
+            '<b>'+esc(it.name||it.to)+'</b>'+(it.name?' <span style="opacity:.7" dir="ltr">'+esc(it.to)+'</span>':"")+
+            '<div style="margin-top:4px">'+st+'</div>' +
+            '<div style="opacity:.75;font-size:12px;line-height:1.9">📤 أُرسلت: '+esc(fmtTime(it.sent_at))+
+            (it.opened_at?'<br>👀 أول فتح: '+esc(fmtTime(it.opened_at))+(it.opens>1?" ("+it.opens+" مرات)":""):"")+
+            (it.clicked_at?'<br>🌐 أول دخول من الرابط: '+esc(fmtTime(it.clicked_at))+(it.clicks>1?" ("+it.clicks+" مرات)":""):"")+
+            '</div></div>';
+        }).join("");
+      }catch(e){ box.textContent="تعذّر جلب حالة الدعوات: "+e.message; }
+    }
+    ov.querySelector("#invLogBtn").onclick=loadLog;
+    loadLog();
     ov.querySelector("#invSend").onclick = async function () {
       var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
       var email = ov.querySelector("#invEmail").value.trim();
@@ -93,8 +123,9 @@
       try {
         await api({ email: email, name: ov.querySelector("#invName").value.trim(),
                     message: ov.querySelector("#invMsg").value.trim() });
-        out.textContent = "تم إرسال الدعوة من ChatPro ✅";
+        out.textContent = "تم إرسال الدعوة من ChatPro ✅ وستظهر حالتها في 📊 حالة الدعوات";
         ov.querySelector("#invEmail").value = "";
+        loadLog();
       } catch (e) { out.textContent = "خطأ: " + e.message; }
       finally { btn.disabled = false; }
     };

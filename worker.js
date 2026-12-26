@@ -574,6 +574,43 @@ async function notifyAdmin(env, title, bodyText) {
    للمدير فقط، مع حدّ معدل، والإرسال فوري عبر Gmail SMTP من الـWorker.
    الأسرار في Cloudflare فقط: GMAIL_USER و GMAIL_APP_PASSWORD (نفس قيم GitHub). */
 const INVITE_MEM = new Map();
+/* تتبّع الدعوات: سجلّ الإرسال في app_settings (invite_log) يكتبه المدير،
+   وأحداث الفتح/الضغط تصل بلا تسجيل دخول فتُحفظ مؤقتاً في ذاكرة الـWorker
+   وتُدمج وتُحفظ نهائياً عند فتح المدير للوحة. الإشعار فوري عند أول فتح/ضغط. */
+const INVITE_EVENTS = new Map();
+function inviteEvent(id){
+  let e=INVITE_EVENTS.get(id);
+  if(!e){ e={opened_at:null,opens:0,clicked_at:null,clicks:0}; INVITE_EVENTS.set(id,e); }
+  return e;
+}
+async function inviteLogItems(){
+  const saved=await sbGetSetting("invite_log");
+  return (saved&&Array.isArray(saved.items))?saved.items:[];
+}
+function mergeInviteEvents(items){
+  for(const it of items){
+    const e=INVITE_EVENTS.get(it.id); if(!e) continue;
+    if(e.opened_at&&(!it.opened_at||e.opened_at<it.opened_at)) it.opened_at=e.opened_at;
+    it.opens=Math.max(it.opens||0,e.opens||0);
+    if(e.clicked_at&&(!it.clicked_at||e.clicked_at<it.clicked_at)) it.clicked_at=e.clicked_at;
+    it.clicks=Math.max(it.clicks||0,e.clicks||0);
+  }
+  return items;
+}
+async function recordInviteEvent(env,id,kind){
+  const e=inviteEvent(id), now=new Date().toISOString();
+  const items=await inviteLogItems().catch(()=>[]);
+  const it=items.find(x=>x.id===id);
+  const already = kind==="open" ? (e.opened_at||(it&&it.opened_at)) : (e.clicked_at||(it&&it.clicked_at));
+  if(kind==="open"){ if(!e.opened_at)e.opened_at=now; e.opens++; }
+  else { if(!e.clicked_at)e.clicked_at=now; e.clicks++; if(!e.opened_at)e.opened_at=now; }
+  if(!already){
+    const who=it?((it.name?it.name+" ":"")+"<"+it.to+">"):"أحد المدعوين";
+    const title=kind==="open"?"👀 قُرئت دعوة ChatPro":"🌐 دخل المدعو من رابط الدعوة";
+    const body=(kind==="open"?"فتح ":"ضغط رابط الدعوة ودخل ")+who+" — "+riyadhTime()+" بتوقيت الرياض.";
+    try{ await notifyAdmin(env,title,body); }catch(_){}
+  }
+}
 function escHtmlW(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function b64Utf8(x){const b=new TextEncoder().encode(x);let s="";for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s);}
 function mimeWord(x){return "=?UTF-8?B?"+b64Utf8(x)+"?=";}
@@ -643,10 +680,12 @@ async function fetchInviteReplies(env){
   } finally { try{await writer.close();}catch(_){} try{socket.close();}catch(_){} }
 }
 
-async function sendGmailInvite(env,to,name,msg,inviter){
+async function sendGmailInvite(env,to,name,msg,inviter,trackId){
   const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").replace(/\s+/g,"");
   if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
   const link="https://yehya-chat.vercel.app/";
+  const goLink=trackId?("https://yehya-chat.vercel.app/api/invite-go?id="+trackId):link;
+  const pixel=trackId?("https://yehya-chat.vercel.app/api/invite-open?id="+trackId):"";
   const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
   const subject="💌 دعوة للانضمام إلى ChatPro";
   const body=msg||"يسعدنا دعوتك للانضمام إلى ChatPro — Our World Together، حيث تجد تجربة جديدة وعالماً جديداً في مساعدتك الدراسية، مع كتبك ودروسك وأدوات ذكية ترافقك خطوة بخطوة نحو التفوق. أهلاً بك بيننا 💗";
@@ -657,9 +696,10 @@ async function sendGmailInvite(env,to,name,msg,inviter){
     +'<h2 style="color:#7c3aed; margin-top:0;">دعوة للانضمام بانتظارك!</h2>'
     +'<p style="color:#444; font-size:15px; line-height:1.7;">'+escHtmlW(greet)+'<br>وصلتك <strong>دعوة خاصة</strong> لاكتشاف عالم ChatPro الجديد ✨</p>'
     +'<p style="color:#444; font-size:15px; line-height:1.7; white-space:pre-wrap;">'+escHtmlW(body)+'</p>'
-    +'<p style="margin:22px 0;"><a href="'+link+'" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">🌐 زيارة موقعنا الآن</a></p>'
-    +'<p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">رابط الموقع: <a href="'+link+'" style="color:#7c3aed;">'+link+'</a></p>'
+    +'<p style="margin:22px 0;"><a href="'+goLink+'" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">🌐 زيارة موقعنا الآن</a></p>'
+    +'<p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">رابط الموقع: <a href="'+goLink+'" style="color:#7c3aed;">'+link+'</a></p>'
     +'<p style="color:#6b7280; font-size:11px; margin-top:8px;">أُرسلت تلقائياً من ChatPro 💗</p>'
+    +(pixel?('<img src="'+pixel+'" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">'):"")
     +'</div></div>';
   const boundary="chatpro-"+Date.now().toString(36);
   const raw=["From: "+mimeWord("ChatPro")+" <"+user+">","To: <"+to+">","Reply-To: "+mimeWord("ChatPro")+" <"+user+">","Subject: "+mimeWord(subject),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,'Content-Type: text/plain; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(text),"--"+boundary,'Content-Type: text/html; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(html),"--"+boundary+"--",""].join("\r\n");
@@ -698,6 +738,16 @@ async function sendGmailInvite(env,to,name,msg,inviter){
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/invite-open" || url.pathname === "/api/invite-go") {
+      const id = String(url.searchParams.get("id") || "");
+      if (/^[a-f0-9]{16,64}$/.test(id)) {
+        try { await recordInviteEvent(env, id, url.pathname === "/api/invite-open" ? "open" : "click"); } catch (_) {}
+      }
+      if (url.pathname === "/api/invite-go")
+        return new Response(null, { status: 302, headers: { Location: "https://yehya-chat.vercel.app/", "Cache-Control": "no-store" } });
+      const gif = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), c => c.charCodeAt(0));
+      return new Response(gif, { status: 200, headers: { "Content-Type": "image/gif", "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } });
+    }
     if (url.pathname === "/api/bookpage" || url.pathname === "/api/media") {
       // تمرير وسائط Cloudinary الخاصة بالموقع عبر نطاقنا نفسه،
       // حتى تظهر حتى لو حُجب res.cloudinary.com في شبكة الزائر.
@@ -912,6 +962,11 @@ export default {
       }
       if (body.action === "status")
         return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });
+      if (body.action === "log") {
+        const items = mergeInviteEvents(await inviteLogItems());
+        await sbUpsertSetting(String(body.token), "invite_log", { items });
+        return json({ ok: true, items });
+      }
       const to = String(body.email || "").trim().toLowerCase().slice(0, 254);
       const name = String(body.name || "").trim().slice(0, 60).replace(/[\r\n<>]/g, "");
       const msg = String(body.message || "").trim().slice(0, 500);
@@ -923,7 +978,9 @@ export default {
       const lastTo = INVITE_MEM.get("to:" + to) || 0;
       if (now - lastTo < 60*60*1000) return json({ error: "أُرسلت دعوة لهذا البريد قبل أقل من ساعة" }, 429);
       const inviter = (auth.profile && auth.profile.display_name) || "YEHYA";
-      const res = await sendGmailInvite(env, to, name, msg, inviter);
+      const trackId = Array.from(crypto.getRandomValues(new Uint8Array(12)),
+        b => b.toString(16).padStart(2, "0")).join("");
+      const res = await sendGmailInvite(env, to, name, msg, inviter, trackId);
       if (!res.ok) {
         if (res.why === "no_gmail_secrets")
           return json({ error: "أضف سرّي GMAIL_USER و GMAIL_APP_PASSWORD في Cloudflare أولاً", why: res.why }, 503);
@@ -931,7 +988,13 @@ export default {
       }
       INVITE_MEM.set(dayKey, sentToday + 1);
       INVITE_MEM.set("to:" + to, now);
-      return json({ ok: true, to: to });
+      try {
+        const items = mergeInviteEvents(await inviteLogItems());
+        items.unshift({ id: trackId, to, name, sent_at: new Date().toISOString(),
+          opened_at: null, opens: 0, clicked_at: null, clicks: 0 });
+        await sbUpsertSetting(String(body.token), "invite_log", { items: items.slice(0, 100) });
+      } catch (_) {}
+      return json({ ok: true, to: to, id: trackId });
     }
     if (url.pathname === "/api/homework") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
