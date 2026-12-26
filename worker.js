@@ -604,7 +604,7 @@ function cleanReplyText(raw){
   return lines.join("\n").slice(0,1000);
 }
 async function fetchInviteReplies(env){
-  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").trim();
+  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").replace(/\s+/g,"");
   if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
   const socket=connect({hostname:"imap.gmail.com",port:993},{secureTransport:"on",allowHalfOpen:false});
   const writer=socket.writable.getWriter(), reader=socket.readable.getReader();
@@ -644,7 +644,7 @@ async function fetchInviteReplies(env){
 }
 
 async function sendGmailInvite(env,to,name,msg,inviter){
-  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").trim();
+  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").replace(/\s+/g,"");
   if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
   const link="https://yehya-chat.vercel.app/";
   const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
