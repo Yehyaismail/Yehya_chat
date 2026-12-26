@@ -87,9 +87,9 @@
     .chat-composer-wrap { flex-shrink:0; background:var(--color-surface); border:1.5px solid var(--color-brand-primary); border-radius:18px; padding:8px; box-shadow:0 -4px 18px rgba(124,58,237,.12); margin-top:6px; margin-bottom:4px; }
     .chat-banner { display:flex; align-items:center; justify-content:space-between; background:var(--color-surface-muted); padding:6px 10px; border-radius:10px; font-size:12px; margin-bottom:6px; }
     .chat-banner button { background:none; border:none; cursor:pointer; font-weight:700; color:var(--color-danger); }
-    .chat-composer { display:flex; align-items:center; gap:6px; }
-    .chat-composer input[type="text"] { flex:1; border:1.5px solid var(--color-border); background:#fff; border-radius:14px; padding:11px 12px; font-family:inherit; font-size:15px; outline:none; color:var(--color-text); min-width:0; }
-    .chat-composer input[type="text"]:focus { border-color:var(--color-brand-primary); }
+    .chat-composer { display:flex; align-items:flex-end; gap:6px; }
+    .chat-composer textarea { flex:1; border:1.5px solid var(--color-border); background:#fff; border-radius:14px; padding:11px 12px; font-family:inherit; font-size:15px; line-height:1.45; outline:none; color:var(--color-text); min-width:0; resize:none; max-height:132px; overflow-y:auto; }
+    .chat-composer textarea:focus { border-color:var(--color-brand-primary); }
     .chat-icon-btn { width:40px; height:40px; border-radius:50%; border:1px solid var(--color-border); background:var(--color-surface-muted); cursor:pointer; font-size:18px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
     .chat-send-btn { width:42px; height:42px; border-radius:50%; border:none; background:var(--color-brand-gradient); color:#fff; cursor:pointer; font-size:17px; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:var(--shadow-sm); }
     .chat-send-btn:disabled { opacity:.55; }
@@ -810,7 +810,7 @@
       banner.style.display = "flex";
       banner.querySelector("#cancelBanner").onclick = function () {
         editingMsg = null;
-        const inp = rootRef.querySelector("#chatTextInput"); if (inp) inp.value = "";
+        const inp = rootRef.querySelector("#chatTextInput"); if (inp) { inp.value = ""; inp.style.height = "auto"; }
         renderComposerBanner();
       };
       return;
@@ -1098,7 +1098,7 @@
           <div class="chat-composer">
             <input type="file" id="chatFileInput" style="display:none;" accept="image/*,video/*,audio/*,.pdf">
             <button class="chat-icon-btn" id="chatAttachBtn" title="إرفاق">📎</button>
-            <input type="text" id="chatTextInput" placeholder="اكتب رسالتك هنا...">
+            <textarea id="chatTextInput" rows="1" placeholder="اكتب رسالتك هنا..."></textarea>
             <button class="chat-send-btn" id="chatSendBtn" title="إرسال">➤</button>
           </div>
         </div>
@@ -1138,10 +1138,10 @@
     const fileInput = rootRef.querySelector("#chatFileInput");
 
     sendBtn.onclick = function () { sendMessage(textInput.value, null); };
-    textInput.onkeydown = function (e) {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(textInput.value, null); }
-    };
+    // Enter / زر النزول لسطر جديد فقط — الإرسال بزر الإرسال وحده
+    function growInput() { textInput.style.height = "auto"; textInput.style.height = Math.min(textInput.scrollHeight, 132) + "px"; }
     textInput.oninput = function () {
+      growInput();
       const now = Date.now();
       if (activeChannel && now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 4000 : 1200)) {
         lastTypingSent = now;
