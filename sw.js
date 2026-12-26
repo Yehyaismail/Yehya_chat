@@ -5,13 +5,12 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v85";
+const CACHE = "chatpro-offline-v86";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
 const PRECACHE = [
   "/",
-  "/index.html",
   "/manifest.webmanifest",
   "/icon.svg",
   "/css/app.css?v=37",
@@ -78,6 +77,16 @@ function isApiRequest(url) {
     url.hostname === "api.ipify.org";
 }
 
+
+// سفاري يرفض أي ردّ «محوَّل» يقدّمه عامل الخدمة للتنقّل
+// (Cloudflare يحوّل /index.html إلى /) — نعيد بناء الرد نظيفاً بلا تحويل
+function cleanResponse(res) {
+  if (!res || !res.redirected) return Promise.resolve(res);
+  return res.clone().blob().then(function (body) {
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  }).catch(function () { return res; });
+}
+
 self.addEventListener("fetch", function (event) {
   const req = event.request;
   if (req.method !== "GET") return; // الكتابة والدخول: شبكة فقط
@@ -88,25 +97,29 @@ self.addEventListener("fetch", function (event) {
   // مع تحديث بالخلفية؛ وإن تغيّرت الصفحة يُبلَّغ التطبيق فيظهر شريط التحديث
   if (req.mode === "navigate") {
     event.respondWith(
-      caches.match("/index.html").then(function (cached) {
-        const network = fetch(req).then(function (res) {
-          if (res && res.ok) {
-            const copy = res.clone();
-            const check = res.clone();
-            caches.open(CACHE).then(function (c) { c.put("/index.html", copy); });
-            if (cached) {
-              Promise.all([cached.clone().text(), check.text()]).then(function (t) {
-                if (t[0] !== t[1]) {
-                  clients.matchAll({ type: "window" }).then(function (list) {
-                    list.forEach(function (c) { c.postMessage("UPDATE_AVAILABLE"); });
-                  });
+      caches.match("/").then(function (cachedRaw) {
+        return cleanResponse(cachedRaw).then(function (cached) {
+          const network = fetch(req).then(function (resRaw) {
+            return cleanResponse(resRaw).then(function (res) {
+              if (res && res.ok) {
+                const copy = res.clone();
+                const check = res.clone();
+                caches.open(CACHE).then(function (c) { c.put("/", copy); });
+                if (cached) {
+                  Promise.all([cached.clone().text(), check.text()]).then(function (t) {
+                    if (t[0] !== t[1]) {
+                      clients.matchAll({ type: "window" }).then(function (list) {
+                        list.forEach(function (c) { c.postMessage("UPDATE_AVAILABLE"); });
+                      });
+                    }
+                  }).catch(function () {});
                 }
-              }).catch(function () {});
-            }
-          }
-          return res;
-        }).catch(function () { return cached || caches.match("/"); });
-        return cached || network;
+              }
+              return res;
+            });
+          }).catch(function () { return cached; });
+          return cached || network;
+        });
       })
     );
     return;
