@@ -9,6 +9,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
+import tls from 'node:tls';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -362,6 +363,55 @@ async function sendCalendarAlerts(transporter, todayStr) {
 }
 
 
+
+// ردود الدعوات: من يرد على إيميل الدعوة يصل بريد التطبيق، نستورده يومياً
+// إلى صندوق invite_replies في app_settings ليظهر للمدير داخل التطبيق.
+async function importInviteReplies() {
+  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) return;
+  const socket = tls.connect(993, 'imap.gmail.com', { servername: 'imap.gmail.com' });
+  let buf = '';
+  const waiters = [];
+  socket.setEncoding('utf8');
+  socket.on('data', d => { buf += d; for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i]()) waiters.splice(i, 1); });
+  const until = tag => new Promise((resolve, reject) => {
+    const check = () => {
+      const idx = buf.indexOf('\r\n' + tag + ' ');
+      if (idx < 0) return false;
+      const out = buf.slice(0, idx); const rest = buf.slice(idx + 2);
+      const e = rest.indexOf('\r\n'); buf = e >= 0 ? rest.slice(e + 2) : '';
+      resolve(out); return true;
+    };
+    if (!check()) waiters.push(check);
+    setTimeout(() => reject(new Error('imap timeout')), 30000);
+  });
+  const cmd = async (tag, line) => { socket.write(tag + ' ' + line + '\r\n'); return until(tag); };
+  try {
+    await new Promise((res, rej) => { socket.once('secureConnect', res); socket.once('error', rej); });
+    await new Promise(r => setTimeout(r, 500)); buf = '';
+    await cmd('a1', `LOGIN "${GMAIL_USER}" "${GMAIL_APP_PASSWORD}"`);
+    await cmd('a2', 'SELECT INBOX');
+    const search = await cmd('a3', 'UID SEARCH SUBJECT "ChatPro"');
+    const ids = ((search.match(/\* SEARCH([\d ]*)/) || [])[1] || '').trim().split(/\s+/).filter(Boolean).slice(-20);
+    const items = [];
+    for (const uid of ids) {
+      const raw = await cmd('f' + uid, `UID FETCH ${uid} (ENVELOPE BODY.PEEK[TEXT]<0.6000>)`);
+      const fm = raw.match(/\(\("([^"]*)" NIL "([^"]*)" "([^"]*)"\)\)/);
+      const from = fm ? `${fm[1]} <${fm[2]}@${fm[3]}>` : '';
+      if (from.toLowerCase().includes(GMAIL_USER.toLowerCase())) continue;
+      const text = raw.replace(/<[^>]+>/g, ' ').split(/\r?\n/).map(x => x.trim())
+        .filter(x => x && !x.startsWith('>') && !/^(On .+ wrote:|From:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا)/.test(x))
+        .join('\n').slice(0, 1000);
+      items.push({ id: 'uid' + uid, from: from.slice(0, 120), subject: 'رد على الدعوة', date: '', text });
+    }
+    await cmd('a9', 'LOGOUT').catch(() => {});
+    if (items.length) {
+      await supabase.from('app_settings').upsert({ key: 'invite_replies', value: { items: items.reverse().slice(0, 50) } });
+      console.log('Imported invite replies:', items.length);
+    }
+  } catch (err) { console.error('Invite replies import failed (non-fatal):', err.message); }
+  finally { socket.destroy(); }
+}
+
 async function main() {
   await pingSupabase();
 
@@ -400,6 +450,7 @@ async function main() {
   await sendSpecialDateReminders(transporter, recipients, todayStr, todayDate);
   await sendDailyMessageNotifications(transporter, recipients, todayStr);
   await sendCalendarAlerts(transporter, todayStr);
+  await importInviteReplies();
 
   console.log('Done.');
 }

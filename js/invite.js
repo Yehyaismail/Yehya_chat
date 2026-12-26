@@ -53,7 +53,12 @@
       '<label>بريد المدعو *</label><input id="invEmail" type="email" dir="ltr" placeholder="name@example.com" style="' + inputStyle + '">' +
       '<label>اسم المدعو (اختياري)</label><input id="invName" type="text" placeholder="الاسم" style="' + inputStyle + '">' +
       '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="اتركها فارغة وسيُستخدم نص دعوة جاهز…" style="' + inputStyle + '"></textarea>' +
-      '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span></div>';
+      '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span>' +
+      '<hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border,#eee)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">📬 ردود الدعوات</h4>' +
+      '<button id="invRepliesBtn" style="border:0;background:none;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
+      '<p style="opacity:.85;line-height:1.8;margin:6px 0">من يرد على إيميل الدعوة يصل رده هنا إليك داخل التطبيق.</p>' +
+      '<div id="invReplies">جارٍ جلب الردود…</div></div>';
     document.body.appendChild(ov);
     ov.querySelector("#invClose").onclick = function () { ov.remove(); };
     ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
@@ -63,6 +68,23 @@
       status.innerHTML = st.gmail_configured ? "✅ بريد التطبيق مهيأ للإرسال"
         : "⬜ يلزم مرة واحدة: أضف سرّي <b>GMAIL_USER</b> و<b>GMAIL_APP_PASSWORD</b> في Cloudflare ← yehya-chat ← Settings ← Variables and Secrets (نفس قيم GitHub)، ثم Deploy.";
     } catch (e) { status.textContent = "تعذّر فحص الحالة: " + e.message; }
+    function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+    async function loadReplies(){
+      var box=ov.querySelector("#invReplies"); if(!box) return;
+      box.textContent="جارٍ جلب الردود…";
+      try{
+        var d=await api({action:"replies"});
+        if(d.why==="no_gmail_secrets"){ box.textContent="⬜ يلزم إضافة سرّي بريد التطبيق في Cloudflare أولاً لتصل الردود هنا."; return; }
+        if(!d.items||!d.items.length){ box.textContent="لا ردود بعد."; return; }
+        box.innerHTML=d.items.map(function(r){
+          return '<div style="border:1px solid var(--color-border,#eee);border-radius:12px;padding:10px;margin:8px 0">' +
+            '<b>'+esc(r.from)+'</b><div style="opacity:.7;font-size:12px">'+esc(r.date)+'</div>' +
+            '<div style="white-space:pre-wrap;line-height:1.8;margin-top:6px">'+esc(r.text||r.subject)+'</div></div>';
+        }).join("");
+      }catch(e){ box.textContent="تعذّر جلب الردود: "+e.message; }
+    }
+    ov.querySelector("#invRepliesBtn").onclick=loadReplies;
+    loadReplies();
     ov.querySelector("#invSend").onclick = async function () {
       var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
       var email = ov.querySelector("#invEmail").value.trim();

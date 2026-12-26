@@ -577,6 +577,72 @@ const INVITE_MEM = new Map();
 function escHtmlW(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function b64Utf8(x){const b=new TextEncoder().encode(x);let s="";for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s);}
 function mimeWord(x){return "=?UTF-8?B?"+b64Utf8(x)+"?=";}
+
+/* ردود الدعوات: المدعو يرد على إيميل الدعوة فيصل بريد التطبيق،
+   ونقرأه هنا عبر IMAP ونحفظه في صندوق داخل التطبيق للمدير. */
+function decodeMimeWords(x){
+  return String(x||"").replace(/=\?([^?]+)\?([bqBQ])\?([^?]*)\?=/g,function(_,cs,enc,data){
+    try{
+      let bytes;
+      if(enc.toLowerCase()==="b"){ const bin=atob(data); bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)); }
+      else { const t=data.replace(/_/g," ").replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+             bytes=Uint8Array.from(t,c=>c.charCodeAt(0)&255); }
+      return new TextDecoder(cs||"utf-8").decode(bytes);
+    }catch(_){ return data; }
+  });
+}
+function cleanReplyText(raw){
+  let t=String(raw||"");
+  // فك ترميز quoted-printable / base64 إن وجد
+  if(/Content-Transfer-Encoding:\s*quoted-printable/i.test(t) || /=[0-9A-F]{2}/.test(t)){
+    t=t.replace(/=\r?\n/g,"").replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+    try{ t=new TextDecoder("utf-8").decode(Uint8Array.from(t,c=>c.charCodeAt(0)&255)); }catch(_){}
+  }
+  t=t.replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&");
+  const lines=t.split(/\r?\n/).map(x=>x.trim()).filter(x=>
+    x && !x.startsWith(">") && !/^(On .+ wrote:|في .+ كتب|From:|To:|Subject:|Content-|MIME|--|أُرسلت تلقائياً|رابط الموقع|زيارة موقعنا|دعوة للانضمام|يدعوك|يسعدنا دعوتك|مرحباً)/.test(x));
+  return lines.join("\n").slice(0,1000);
+}
+async function fetchInviteReplies(env){
+  const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").trim();
+  if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
+  const socket=connect({hostname:"imap.gmail.com",port:993},{secureTransport:"on",allowHalfOpen:false});
+  const writer=socket.writable.getWriter(), reader=socket.readable.getReader();
+  const dec=new TextDecoder(); let buf="";
+  async function until(tag){
+    while(true){
+      const idx=buf.indexOf("\r\n"+tag+" ");
+      if(idx>=0){ const out=buf.slice(0,idx); buf=buf.slice(idx+2); 
+        const lineEnd=buf.indexOf("\r\n"); buf=lineEnd>=0?buf.slice(lineEnd+2):""; return out; }
+      const r=await reader.read(); if(r.done) throw new Error("imap closed");
+      buf+=dec.decode(r.value,{stream:true});
+    }
+  }
+  async function cmd(tag,line){ await writer.write(new TextEncoder().encode(tag+" "+line+"\r\n")); return until(tag); }
+  try{
+    { const r=await reader.read(); if(r.value) buf+=dec.decode(r.value,{stream:true});
+      const i=buf.indexOf("\r\n"); buf=i>=0?buf.slice(i+2):""; }
+    await cmd("a1",'LOGIN "'+user.replace(/"/g,"")+'" "'+pass.replace(/"/g,"")+'"');
+    await cmd("a2","SELECT INBOX");
+    const search=await cmd("a3",'UID SEARCH SUBJECT "ChatPro"');
+    const ids=(search.match(/\* SEARCH([\d ]*)/)||[])[1].trim().split(/\s+/).filter(Boolean).slice(-20);
+    const items=[];
+    for(const uid of ids){
+      const raw=await cmd("f"+uid,"UID FETCH "+uid+" (ENVELOPE BODY.PEEK[TEXT]<0.6000>)");
+      const fromM=raw.match(/\(\("([^"]*)" NIL "([^"]*)" "([^"]*)"\)\)/);
+      const from=fromM?decodeMimeWords(fromM[1])+" <"+fromM[2]+"@"+fromM[3]+">":"";
+      if(from.toLowerCase().includes(user.toLowerCase())) continue; // رسائلنا نحن
+      const subjM=raw.match(/"((?:[^"\\]|\\.)*)" \(\(/);
+      const dateM=raw.match(/\("([^"]+)" "/);
+      items.push({id:"uid"+uid,from:from.slice(0,120),
+        subject:decodeMimeWords(subjM?subjM[1]:"رد على الدعوة").slice(0,160),
+        date:dateM?dateM[1]:"",text:cleanReplyText(raw)});
+    }
+    await cmd("a9","LOGOUT").catch(()=>{});
+    return {ok:true,items:items.reverse()};
+  } finally { try{await writer.close();}catch(_){} try{socket.close();}catch(_){} }
+}
+
 async function sendGmailInvite(env,to,name,msg,inviter){
   const user=String(env.GMAIL_USER||"").trim(), pass=String(env.GMAIL_APP_PASSWORD||"").trim();
   if(!user||!pass) return {ok:false,why:"no_gmail_secrets"};
@@ -596,7 +662,7 @@ async function sendGmailInvite(env,to,name,msg,inviter){
     +'<p style="color:#6b7280; font-size:11px; margin-top:8px;">أُرسلت تلقائياً من ChatPro 💗</p>'
     +'</div></div>';
   const boundary="chatpro-"+Date.now().toString(36);
-  const raw=["From: "+mimeWord("ChatPro")+" <"+user+">","To: <"+to+">","Subject: "+mimeWord(subject),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,'Content-Type: text/plain; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(text),"--"+boundary,'Content-Type: text/html; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(html),"--"+boundary+"--",""].join("\r\n");
+  const raw=["From: "+mimeWord("ChatPro")+" <"+user+">","To: <"+to+">","Reply-To: "+mimeWord("ChatPro")+" <"+user+">","Subject: "+mimeWord(subject),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,'Content-Type: text/plain; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(text),"--"+boundary,'Content-Type: text/html; charset="UTF-8"',"Content-Transfer-Encoding: base64","",b64Utf8(html),"--"+boundary+"--",""].join("\r\n");
   const socket=connect({hostname:"smtp.gmail.com",port:465},{secureTransport:"on",allowHalfOpen:false});
   const writer=socket.writable.getWriter(), reader=socket.readable.getReader();
   const dec=new TextDecoder(); let buf="";
@@ -830,6 +896,20 @@ export default {
       if (!auth) return json({ error: "غير مصرّح" }, 401);
       if (!(auth.profile && auth.profile.role === "admin"))
         return json({ error: "الدعوات للمدير فقط" }, 403);
+      if (body.action === "replies") {
+        const saved = await sbGetSetting("invite_replies");
+        const known = (saved && saved.items) || [];
+        const res = await fetchInviteReplies(env).catch(() => ({ ok: false, why: "imap" }));
+        if (!res.ok) return json({ ok: true, items: known, why: res.why });
+        const knownIds = new Set(known.map(x => x.id));
+        const fresh = res.items.filter(x => !knownIds.has(x.id));
+        const items = res.items.slice(0, 50);
+        await sbUpsertSetting(String(body.token), "invite_replies", { items });
+        for (const f of fresh.slice(0, 3))
+          await notifyAdmin(env, "📬 رد جديد على دعوة ChatPro",
+            "من: " + f.from + "\n" + (f.text || f.subject).slice(0, 300));
+        return json({ ok: true, items, fresh: fresh.length });
+      }
       if (body.action === "status")
         return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });
       const to = String(body.email || "").trim().toLowerCase().slice(0, 254);
