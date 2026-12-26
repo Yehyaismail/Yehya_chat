@@ -103,21 +103,24 @@
     ov.innerHTML = '<div style="background:var(--color-surface,#fff);color:var(--color-text,#222);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;font-family:inherit">' +
       '<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">📧 دعوة إلى التطبيق</h3>' +
       '<button id="invClose" style="border:0;background:none;font-size:20px;cursor:pointer">✕</button></div>' +
-      '<p style="opacity:.85;line-height:1.8">تُرسل الدعوة من التطبيق نفسه باسم <b>ChatPro</b>، وفيها رابط الموقع للتسجيل.</p>' +
-      '<div id="invStatus" style="margin:6px 0">جارٍ فحص إعداد البريد…</div>' +
-      '<label>بريد المدعو *</label><input id="invEmail" type="email" dir="ltr" placeholder="name@example.com" style="' + inputStyle + '">' +
-      '<label>اسم المدعو (اختياري)</label><input id="invName" type="text" placeholder="الاسم" style="' + inputStyle + '">' +
-      '<label>رسالة قصيرة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="اتركها فارغة وسيُستخدم نص دعوة جاهز…" style="' + inputStyle + '"></textarea>' +
-      '<button class="btn-primary" id="invSend">📩 إرسال الدعوة</button> <span id="invOut"></span>' +
+      '<p style="opacity:.85;line-height:1.8;margin:8px 0">تُرسل الدعوة من التطبيق نفسه باسم <b>ChatPro</b>، وفيها رابط الموقع للتسجيل.</p>' +
+      '<div id="invStatus" style="margin:0 0 12px">جارٍ فحص إعداد البريد…</div>' +
+      '<label style="display:block;font-weight:700">بريد المدعو *</label><input id="invEmail" type="email" dir="ltr" placeholder="name@example.com" style="' + inputStyle + '">' +
+      '<label style="display:block;font-weight:700">اسم المدعو (اختياري)</label><input id="invName" type="text" placeholder="الاسم" style="' + inputStyle + '">' +
+      '<label style="display:block;font-weight:700">رسالتك الخاصة (اختيارية)</label><textarea id="invMsg" rows="3" placeholder="اكتب رسالتك وستظهر بارزة في الإيميل، أو اتركها فارغة لنص دعوة جاهز…" style="' + inputStyle + '"></textarea>' +
+      '<button class="btn-primary" id="invSend" style="width:100%;padding:13px;font-size:16px">📩 إرسال الدعوة</button>' +
+      '<div id="invOut" style="margin-top:10px;line-height:1.8;text-align:center"></div>' +
       '<hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border,#eee)">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">📊 حالة الدعوات</h4>' +
-      '<button id="invLogBtn" style="border:0;background:none;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
-      '<p style="opacity:.85;line-height:1.8;margin:6px 0">هنا ترى كل دعوة: متى أُرسلت، وهل فُتحت وقُرئت، وهل ضغط المدعو الرابط ودخل. ويصلك إشعار تيليجرام وموقع عند أول فتح أو ضغط.</p>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h4 style="margin:0">📊 حالة الدعوات</h4>' +
+      '<span style="display:flex;gap:6px">' +
+      '<button id="invLogBtn" style="border:1px solid var(--color-border,#ddd);background:none;border-radius:999px;padding:5px 12px;cursor:pointer;font-family:inherit">🔄 تحديث</button>' +
+      '<button id="invClearLog" style="border:1px solid var(--color-border,#ddd);background:none;border-radius:999px;padding:5px 12px;cursor:pointer;font-family:inherit">🧹 تنظيف سجل الإرسال</button></span></div>' +
+      '<p style="opacity:.85;line-height:1.8;margin:6px 0">هنا ترى كل دعوة: متى أُرسلت، وهل قُرئت، وهل ضغط المدعو الرابط ودخل. إشعار القراءة يصلك بعد تأكيد الفتح، لا من فحص خوادم البريد الآلي.</p>' +
       '<div id="invLog">جارٍ جلب حالة الدعوات…</div>' +
-      '<p style="opacity:.7;font-size:12px;line-height:1.8;margin:6px 0">ملاحظة صادقة: بعض تطبيقات البريد تحمّل الصور تلقائياً فيُسجَّل «فتح» قبل القراءة، وبعضها يحجب الصور فيقرأ المدعو دون أن يُسجَّل فتح. ضغط الرابط والدخول هو التأكيد الأقوى.</p>' +
+      '<p style="opacity:.7;font-size:12px;line-height:1.8;margin:6px 0">ملاحظة صادقة: خوادم البريد تفحص الصور آلياً، لذلك لا تُحسب قراءة إلا بفتح مؤكد أو ضغط الرابط، وهو التأكيد الأقوى.</p>' +
       '<hr style="margin:18px 0;border:0;border-top:1px solid var(--color-border,#eee)">' +
       '<div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">📬 ردود الدعوات</h4>' +
-      '<button id="invRepliesBtn" style="border:0;background:none;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
+      '<button id="invRepliesBtn" style="border:1px solid var(--color-border,#ddd);background:none;border-radius:999px;padding:5px 12px;cursor:pointer;font-family:inherit">🔄 تحديث</button></div>' +
       '<p style="opacity:.85;line-height:1.8;margin:6px 0">من يرد على إيميل الدعوة يصل رده هنا إليك داخل التطبيق.</p>' +
       '<div id="invReplies">جارٍ جلب الردود…</div></div>';
     document.body.appendChild(ov);
@@ -169,6 +172,12 @@
       }catch(e){ box.textContent="تعذّر جلب حالة الدعوات: "+e.message; }
     }
     ov.querySelector("#invLogBtn").onclick=loadLog;
+    ov.querySelector("#invClearLog").onclick=async function(){
+      if(!confirm("تنظيف سجل الإرسال كله؟ ستختفي حالات الدعوات السابقة من هنا.")) return;
+      var box=ov.querySelector("#invLog");
+      try{ await api({action:"clear-log"}); box.textContent="لا دعوات مرسلة بعد من هنا."; }
+      catch(e){ box.textContent="تعذّر تنظيف السجل: "+e.message; }
+    };
     loadLog();
     ov.querySelector("#invSend").onclick = async function () {
       var out = ov.querySelector("#invOut"), btn = ov.querySelector("#invSend");
@@ -180,6 +189,8 @@
                     message: ov.querySelector("#invMsg").value.trim() });
         out.textContent = "تم إرسال الدعوة من ChatPro ✅ وستظهر حالتها في 📊 حالة الدعوات";
         ov.querySelector("#invEmail").value = "";
+        ov.querySelector("#invName").value = "";
+        ov.querySelector("#invMsg").value = "";
         loadLog();
       } catch (e) { out.textContent = "خطأ: " + e.message; }
       finally { btn.disabled = false; }

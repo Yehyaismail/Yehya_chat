@@ -640,9 +640,13 @@ const INVITE_MEM = new Map();
 const INVITE_EVENTS = new Map();
 function inviteEvent(id){
   let e=INVITE_EVENTS.get(id);
-  if(!e){ e={opened_at:null,opens:0,clicked_at:null,clicks:0}; INVITE_EVENTS.set(id,e); }
+  if(!e){ e={opened_at:null,opens:0,clicked_at:null,clicks:0,pixel_at:null,pixels:0}; INVITE_EVENTS.set(id,e); }
   return e;
 }
+/* وكلاء فحص/جلب آلي معروفون: لا تُحسب زيارتهم قراءة أبداً.
+   ملاحظة: GoogleImageProxy ليس هنا لأنه يمرّر صور Gmail للإنسان أيضاً،
+   فيُعامل بقاعدة التأكيد بالوقت/التكرار لا بالحظر. */
+const INVITE_SCANNER_UA=/bot|crawl|spider|slurp|headless|phantom|python|curl|wget|go-http|java\/|okhttp|libwww|proofpoint|mimecast|barracuda|symantec|trendmicro|sophos|forcepoint|fireeye|facebookexternalhit|twitterbot|slackbot|telegrambot|whatsapp|discordbot|linkedinbot|applebot|bingpreview|microsoft office|outlook-ios|yahoo! slurp/i;
 async function inviteLogItems(){
   const saved=await sbGetSetting("invite_log");
   return (saved&&Array.isArray(saved.items))?saved.items:[];
@@ -652,6 +656,8 @@ function mergeInviteEvents(items){
     const e=INVITE_EVENTS.get(it.id); if(!e) continue;
     if(e.opened_at&&(!it.opened_at||e.opened_at<it.opened_at)) it.opened_at=e.opened_at;
     it.opens=Math.max(it.opens||0,e.opens||0);
+    if(e.pixel_at&&(!it.pixel_at||e.pixel_at<it.pixel_at)) it.pixel_at=e.pixel_at;
+    it.pixels=Math.max(it.pixels||0,e.pixels||0);
     if(e.clicked_at&&(!it.clicked_at||e.clicked_at<it.clicked_at)) it.clicked_at=e.clicked_at;
     it.clicks=Math.max(it.clicks||0,e.clicks||0);
   }
@@ -666,20 +672,44 @@ async function inviteNotified(id,kind){
     return false;
   }catch(_){ return false; }
 }
-async function recordInviteEvent(env,id,kind){
+async function recordInviteEvent(env,id,kind,ua){
   const items=await inviteLogItems().catch(()=>[]);
   const it=items.find(x=>x.id===id);
   if(!it) return; // معرّف غير مسجل (تجريبي/عام): يُتجاهل تماماً بلا إشعار
-  const e=inviteEvent(id), now=new Date().toISOString();
-  const already = kind==="open" ? (e.opened_at||it.opened_at||it.clicked_at) : (e.clicked_at||it.clicked_at);
-  if(kind==="open"){ if(!e.opened_at)e.opened_at=now; e.opens++; }
-  else { if(!e.clicked_at)e.clicked_at=now; e.clicks++; if(!e.opened_at)e.opened_at=now; }
-  if(!already && !(await inviteNotified(id,kind))){
+  const e=inviteEvent(id), now=new Date(), nowIso=now.toISOString();
+  const sentMs=it.sent_at?Date.parse(it.sent_at):0;
+  if(kind==="open"){
+    // بكسل الفتح وحده لا يعني قراءة: خوادم البريد تفحص الصور وتجلبها
+    // قبل وصول الرسالة لصاحبها أصلاً. لا إشعار ولا «قُرئت» إلا بتأكيد:
+    // فتح ثانٍ بعد 45 ثانية على الأقل من الأول، أو فتح أول بعد 3 دقائق
+    // من الإرسال. والفحص الآلي المعروف يُتجاهل كلياً.
+    if(ua&&INVITE_SCANNER_UA.test(ua)) return;
+    const firstPixel=e.pixel_at||it.pixel_at||null;
+    if(!firstPixel){ e.pixel_at=nowIso; }
+    e.pixels=Math.max(e.pixels||0,it.pixels||0)+1;
+    const confirmed=!!(e.opened_at||it.opened_at||it.clicked_at)
+      || (firstPixel&&now-Date.parse(firstPixel)>=45000)
+      || (sentMs&&now-sentMs>=180000);
+    if(!confirmed) return; // بانتظار التأكيد: لا حالة قراءة ولا إشعار
+    const already=!!(e.opened_at||it.opened_at||it.clicked_at);
+    if(!e.opened_at)e.opened_at=firstPixel||nowIso;
+    e.opens=Math.max(e.opens||0,it.opens||0)+1;
+    if(already) return;
+    if(await inviteNotified(id,"open")) return;
     const who=(it.name?it.name+" ":"")+"<"+it.to+">";
-    const title=kind==="open"?"👀 قُرئت دعوة ChatPro":"🌐 دخل المدعو من رابط الدعوة";
-    const body=(kind==="open"?"فتح ":"ضغط رابط الدعوة ودخل ")+who+" — "+riyadhTime()+" بتوقيت الرياض.";
-    try{ await notifyAdmin(env,title,body); }catch(_){}
+    try{ await notifyAdmin(env,"👀 قُرئت دعوة ChatPro",
+      "فتح "+who+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
+    return;
   }
+  // الضغط على الرابط تأكيد أقوى: يُشعر مرة واحدة فقط
+  const already=!!(e.clicked_at||it.clicked_at);
+  if(!e.clicked_at)e.clicked_at=nowIso;
+  e.clicks=Math.max(e.clicks||0,it.clicks||0)+1;
+  if(!e.opened_at)e.opened_at=nowIso;
+  if(already||await inviteNotified(id,"click")) return;
+  const who=(it.name?it.name+" ":"")+"<"+it.to+">";
+  try{ await notifyAdmin(env,"🌐 دخل المدعو من رابط الدعوة",
+    "ضغط رابط الدعوة ودخل "+who+" — "+riyadhTime()+" بتوقيت الرياض."); }catch(_){}
 }
 function escHtmlW(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function b64Utf8(x){const b=new TextEncoder().encode(x);let s="";for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s);}
@@ -758,13 +788,18 @@ async function sendGmailInvite(env,to,name,msg,inviter,trackId){
   const pixel=trackId?("https://yehya-chat.vercel.app/api/invite-open?id="+trackId):"";
   const greet=name?("مرحباً "+name+" 👋"):"مرحباً بك 👋";
   const subject="💌 دعوة للانضمام إلى ChatPro";
-  const body=msg||"يسعدنا دعوتك للانضمام إلى ChatPro — Our World Together، حيث تجد تجربة جديدة وعالماً جديداً في مساعدتك الدراسية، مع كتبك ودروسك وأدوات ذكية ترافقك خطوة بخطوة نحو التفوق. أهلاً بك بيننا 💗";
-  const text=greet+"\n\nوصلتك دعوة خاصة لاكتشاف عالم ChatPro الجديد ✨\n\n"+body+"\n\nزيارة موقعنا الآن:\n"+link+"\n\nأُرسلت تلقائياً من ChatPro 💗";
+  const body="يسعدنا دعوتك للانضمام إلى ChatPro — Our World Together، حيث تجد تجربة جديدة وعالماً جديداً في مساعدتك الدراسية، مع كتبك ودروسك وأدوات ذكية ترافقك خطوة بخطوة نحو التفوق. أهلاً بك بيننا 💗";
+  const custom=String(msg||"").trim();
+  const text=greet+"\n\nوصلتك دعوة خاصة لاكتشاف عالم ChatPro الجديد ✨\n\n"
+    +(custom?("💬 رسالة خاصة لك:\n"+custom+"\n\n"):"")+body+"\n\nزيارة موقعنا الآن:\n"+link+"\n\nأُرسلت تلقائياً من ChatPro 💗";
   const html='<div dir="rtl" style="font-family: Tahoma, Arial, sans-serif; background:#faf7ff; padding:20px;">'
     +'<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:24px; border:1px solid #ede9fe; text-align:center;">'
     +'<div style="font-size:42px; margin-bottom:8px;">💌</div>'
     +'<h2 style="color:#7c3aed; margin-top:0;">دعوة للانضمام بانتظارك!</h2>'
     +'<p style="color:#444; font-size:15px; line-height:1.7;">'+escHtmlW(greet)+'<br>وصلتك <strong>دعوة خاصة</strong> لاكتشاف عالم ChatPro الجديد ✨</p>'
+    +(custom?('<div style="background:#f5f3ff; border:2px solid #ddd6fe; border-radius:14px; padding:16px; margin:16px 0;">'
+      +'<div style="color:#7c3aed; font-weight:800; font-size:14px; margin-bottom:8px;">💬 رسالة خاصة لك</div>'
+      +'<div style="color:#333; font-size:17px; font-weight:700; line-height:1.9; white-space:pre-wrap;">'+escHtmlW(custom)+'</div></div>'):"")
     +'<p style="color:#444; font-size:15px; line-height:1.7; white-space:pre-wrap;">'+escHtmlW(body)+'</p>'
     +'<p style="margin:22px 0;"><a href="'+goLink+'" style="display:inline-block; background:linear-gradient(90deg,#8b5cf6,#7c3aed); color:#fff; text-decoration:none; padding:14px 26px; border-radius:14px; font-weight:800; font-size:15px;">🌐 زيارة موقعنا الآن</a></p>'
     +'<p style="color:#6b7280; font-size:12px; margin-top:24px; word-break:break-all;">رابط الموقع: <a href="'+goLink+'" style="color:#7c3aed;">'+link+'</a></p>'
@@ -811,7 +846,7 @@ export default {
     if (url.pathname === "/api/invite-open" || url.pathname === "/api/invite-go") {
       const id = String(url.searchParams.get("id") || "");
       if (/^[a-f0-9]{16,64}$/.test(id)) {
-        try { await recordInviteEvent(env, id, url.pathname === "/api/invite-open" ? "open" : "click"); } catch (_) {}
+        try { await recordInviteEvent(env, id, url.pathname === "/api/invite-open" ? "open" : "click", request.headers.get("user-agent") || ""); } catch (_) {}
       }
       if (url.pathname === "/api/invite-go")
         return new Response(null, { status: 302, headers: { Location: "https://yehya-chat.vercel.app/", "Cache-Control": "no-store" } });
@@ -1032,6 +1067,11 @@ export default {
           await notifyAdmin(env, "📬 رد جديد على دعوة ChatPro",
             "من: " + f.from + "\n" + (f.text || f.subject).slice(0, 300));
         return json({ ok: true, items, fresh: fresh.length });
+      }
+      if (body.action === "clear-log") {
+        INVITE_EVENTS.clear();
+        await sbUpsertSetting(authToken, "invite_log", { items: [] });
+        return json({ ok: true, items: [] });
       }
       if (body.action === "status")
         return json({ ok: true, gmail_configured: !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD) });

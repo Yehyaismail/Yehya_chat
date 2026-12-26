@@ -2,7 +2,8 @@
 module.exports = async (req, res) => {
   try {
     const id = encodeURIComponent(String((req.query && req.query.id) || ""));
-    const upstream = await fetch("https://yehya-chat.yehyaa.workers.dev/api/invite-open?id=" + id);
+    const upstream = await fetch("https://yehya-chat.yehyaa.workers.dev/api/invite-open?id=" + id,
+      { headers: { "user-agent": String(req.headers["user-agent"] || "") } });
     const buf = Buffer.from(await upstream.arrayBuffer());
     res.status(200)
       .setHeader("content-type", "image/gif")
