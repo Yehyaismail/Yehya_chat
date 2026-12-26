@@ -28,7 +28,7 @@
     } catch (_) { return null; }
   }
   function freshEnough(s) {
-    return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 30000));
+    return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 300000));
   }
   var tokenPromise = null;
   function token(forceRefresh, previous) {
@@ -66,7 +66,7 @@
           body: JSON.stringify(Object.assign({ token: t }, body || {})) });
         var d = await r.json().catch(function () { return {}; });
         if (r.ok) return d;
-        if (r.status !== 401 || attempt === 2) throw new Error(d.error || ("خطأ " + r.status));
+        if (r.status !== 401 || attempt === 2) throw new Error((d.error || ("خطأ " + r.status)) + (d.code ? " (" + d.code + ")" : ""));
         lastError = t;
       }
     });

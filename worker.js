@@ -456,20 +456,75 @@ function requestToken(request, body) {
   const bearer = h.replace(/^Bearer\s+/i, "").trim();
   return bearer || String((body && body.token) || "");
 }
-async function verifyUser(jwt) {
-  if (!jwt || typeof jwt !== "string" || jwt.length < 20) return null;
+let JWKS_CACHE = null;
+async function jwksKeys() {
+  if (JWKS_CACHE && Date.now() - JWKS_CACHE.at < 3600000) return JWKS_CACHE.keys;
+  const r = await fetch(SB_URL + "/auth/v1/.well-known/jwks.json");
+  if (!r.ok) throw new Error("jwks_" + r.status);
+  const d = await r.json();
+  JWKS_CACHE = { at: Date.now(), keys: (d && d.keys) || [] };
+  return JWKS_CACHE.keys;
+}
+function decodeJwtPart(part) {
+  return JSON.parse(new TextDecoder().decode(b64uDecode(part)));
+}
+/* تحقق قوي من جلسة Supabase داخل الخادم نفسه:
+   فكّ الرمز + فحص الانتهاء والمُصدِر والجمهور + التحقق من توقيع ES256
+   بمفاتيح JWKS العامة، ثم جلب الدور من profiles بمعرّف sub.
+   لا نعتمد على /auth/v1/user وحده (قد يرفض رمزاً سليماً من تطبيق مثبت)،
+   ونرجع رمز تشخيص واضحاً بدل «غير مصرّح» الصامتة. */
+async function verifyUser(env, jwt) {
+  if (!jwt || typeof jwt !== "string" || jwt.length < 20) return { errorCode: "no_token" };
+  const parts = jwt.split(".");
+  if (parts.length !== 3) return { errorCode: "bad_token" };
+  let header, claims;
+  try { header = decodeJwtPart(parts[0]); claims = decodeJwtPart(parts[1]); }
+  catch (_) { return { errorCode: "bad_token" }; }
+  const now = Math.floor(Date.now() / 1000);
+  if (!claims.sub) return { errorCode: "no_subject" };
+  if (claims.exp && claims.exp < now - 60) return { errorCode: "token_expired" };
+  if (claims.iss && claims.iss !== SB_URL + "/auth/v1") return { errorCode: "bad_issuer" };
+  if (claims.aud && claims.aud !== "authenticated") return { errorCode: "bad_audience" };
+  let sigOk = false, sigWhy = "";
   try {
-    const r = await fetch(SB_URL + "/auth/v1/user",
-      { headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt } });
-    if (!r.ok) return null;
-    const user = await r.json();
-    if (!user || !user.id) return null;
-    let profile = null;
-    const pr = await fetch(SB_URL + "/rest/v1/profiles?select=id,display_name,role&id=eq." + user.id,
-      { headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt } });
+    const keys = await jwksKeys();
+    const jwk = keys.find(k => !header.kid || k.kid === header.kid) || keys[0];
+    if (!jwk) sigWhy = "no_jwks_key";
+    else if (header.alg !== "ES256") sigWhy = "alg_" + (header.alg || "?");
+    else {
+      const key = await crypto.subtle.importKey("jwk",
+        { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y },
+        { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      sigOk = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
+        b64uDecode(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+      if (!sigOk) sigWhy = "bad_signature";
+    }
+  } catch (e) { sigWhy = "jwks_error"; }
+  if (!sigOk) {
+    // احتياط أخير: نقطة Supabase نفسها (رموز قديمة HS256 مثلاً)
+    try {
+      const r = await fetch(SB_URL + "/auth/v1/user",
+        { headers: { apikey: SB_KEY, Authorization: "Bearer " + jwt } });
+      if (!r.ok) return { errorCode: sigWhy || ("auth_http_" + r.status) };
+      const user = await r.json();
+      if (!user || user.id !== claims.sub) return { errorCode: "subject_mismatch" };
+    } catch (_) { return { errorCode: sigWhy || "auth_unreachable" }; }
+  }
+  // الدور من profiles بمعرّف sub: بمفتاح الخدمة إن أُضيف في Cloudflare،
+  // وإلا برمز المستخدم نفسه (سياسات RLS تسمح له بقراءة ملفه).
+  const svc = env && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || env.SB_SERVICE_KEY);
+  let profile = null, profileWhy = "";
+  try {
+    const pr = await fetch(SB_URL + "/rest/v1/profiles?select=id,display_name,role&id=eq." +
+      encodeURIComponent(claims.sub),
+      { headers: { apikey: svc || SB_KEY, Authorization: "Bearer " + (svc || jwt) } });
     if (pr.ok) { const rows = await pr.json(); profile = rows && rows[0] ? rows[0] : null; }
-    return { user, profile };
-  } catch (_) { return null; }
+    else profileWhy = "profile_http_" + pr.status;
+  } catch (_) { profileWhy = "profile_unreachable"; }
+  return {
+    user: { id: claims.sub, email: claims.email || "" },
+    profile, profileWhy
+  };
 }
 function riyadhTime() {
   try {
@@ -848,8 +903,8 @@ export default {
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const authToken = requestToken(request, body);
-      const auth = await verifyUser(authToken);
-      if (!auth) return json({ error: "غير مصرّح" }, 401);
+      const auth = await verifyUser(env, authToken);
+      if (!auth || auth.errorCode) return json({ error: "غير مصرّح", code: (auth && auth.errorCode) || "no_auth" }, 401);
       const name = (auth.profile && auth.profile.display_name) ||
         String(auth.user.email || "مستخدم").split("@")[0];
       const isAdmin = !!(auth.profile && auth.profile.role === "admin");
@@ -959,10 +1014,11 @@ export default {
       let body;
       try { body = await request.json(); } catch (_) { return json({ error: "طلب غير صالح" }, 400); }
       const authToken = requestToken(request, body);
-      const auth = await verifyUser(authToken);
-      if (!auth) return json({ error: "غير مصرّح" }, 401);
+      const auth = await verifyUser(env, authToken);
+      if (!auth || auth.errorCode) return json({ error: "غير مصرّح", code: (auth && auth.errorCode) || "no_auth" }, 401);
       if (!(auth.profile && auth.profile.role === "admin"))
-        return json({ error: "الدعوات للمدير فقط" }, 403);
+        return json({ error: "الدعوات للمدير فقط",
+          code: auth.profile ? "not_admin" : (auth.profileWhy || "profile_missing") }, 403);
       if (body.action === "replies") {
         const saved = await sbGetSetting("invite_replies");
         const known = (saved && saved.items) || [];
