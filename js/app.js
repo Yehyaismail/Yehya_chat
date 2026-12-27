@@ -542,6 +542,7 @@
     cleanupModules();
     state.currentSection = sec.id;
     state.currentView = "section";
+    if (window.__activity) window.__activity.place(sec.id);
     if (!(opts && opts.keepHash)) navHash("#/section/" + encodeURIComponent(sec.id));
     navSave({ view: "section", section: sec.id });
 
@@ -589,6 +590,7 @@
     state.currentView = view;
     if (view !== "logout") {
       state.currentSection = null;
+      if (window.__activity) window.__activity.place(view);
       if (!(opts && opts.keepHash)) navHash(view === "home" ? "#/home" : "#/view/" + encodeURIComponent(view));
       navSave({ view: view, section: null });
     }
@@ -606,6 +608,7 @@
     if (view === "profile" && window.ProfilePro) window.ProfilePro.render($("#mainContent"), getCtx());
     if (view === "logout") {
       state.enteredUserId = null;
+      if (window.__activity) window.__activity.end();
       try { localStorage.removeItem(NAV_KEY); sessionStorage.removeItem(NAV_KEY); } catch (_) {}
       sb.auth.signOut();
     }
@@ -643,6 +646,7 @@
     if (state.entering) return;
     state.entering = true;
     state.enteredUserId = uid;
+    if (window.__activity && state.user) window.__activity.start(state.user, state.profile);
     ensureWelcomeConversation();
     $("#authView").classList.add("hidden");
     $("#appView").classList.remove("hidden");

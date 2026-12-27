@@ -932,9 +932,108 @@ async function sendGmailInvite(env,to,name,msg,inviter,trackId){
   finally{ try{writer.releaseLock();}catch(_){} try{await socket.close();}catch(_){} }
 }
 
+/* ===== سجل نشاط المالك فقط =====
+   جلسات الدخول والأقسام والمدد، مشفّرة بسر خادمي قبل حفظها،
+   ولا تُقرأ إلا لحساب المالك نفسه (لا لأي مدير آخر). */
+const OWNER_ID = "069e6836-c0c7-40c9-a22f-81299ee92b10";
+const ACTIVITY_KEY = "sys_metrics";
+const ACTIVITY_CACHE = "https://sys-metrics.invalid/v1";
+function activitySecret(env) { return env.TELEGRAM_BOT_TOKEN || env.VAPID_PRIVATE_KEY || ""; }
+function cleanActivitySession(raw, auth) {
+  if (!raw || typeof raw !== "object") return null;
+  const sid = String(raw.session_id || raw.sid || "").slice(0, 64);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(sid)) return null;
+  const ts = v => {
+    const n = typeof v === "number" ? v : Date.parse(v || "");
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+  const iso = n => new Date(n).toISOString();
+  const started = ts(raw.started_at), last = ts(raw.last_at);
+  if (!started || !last || last < started || last > Date.now() + 86400000) return null;
+  const segs = (Array.isArray(raw.segments) ? raw.segments : []).slice(-200).map(g => {
+    const from = ts(g && g.from), to = ts(g && g.to);
+    return { place: String((g && (g.label || g.place)) || "").slice(0, 120),
+             from: from ? iso(from) : null, to: to ? iso(to) : null };
+  }).filter(g => g.place && g.from);
+  const ended = ts(raw.ended_at);
+  return {
+    session_id: sid, user_id: auth.user.id,
+    name: String((auth.profile && auth.profile.display_name) || "").slice(0, 60),
+    role: String((auth.profile && auth.profile.role) || "member").slice(0, 20),
+    started_at: iso(started), last_at: iso(last),
+    ended_at: ended ? iso(ended) : null,
+    device: String(raw.device || "").slice(0, 80),
+    segments: segs
+  };
+}
+async function loadActivity(env) {
+  const secret = activitySecret(env);
+  if (!secret) return null;
+  const byKey = new Map();
+  const add = list => {
+    for (const s of (Array.isArray(list) ? list : [])) {
+      if (!s || !(s.session_id || s.sid) || !s.user_id) continue;
+      const k = s.user_id + ":" + (s.session_id || s.sid), old = byKey.get(k);
+      if (!old || (s.last_at || 0) >= (old.last_at || 0)) byKey.set(k, s);
+    }
+  };
+  try { const row = await sbGetSetting(ACTIVITY_KEY); if (row && row.box) add(await decryptJSON(secret, row.box)); } catch (_) {}
+  try { const c = await cacheGetJSON(ACTIVITY_CACHE); if (c && c.box) add(await decryptJSON(secret, c.box)); } catch (_) {}
+  const cutoff = Date.now() - 30 * 86400000;
+  return Array.from(byKey.values())
+    .filter(s => Date.parse(s.last_at || "") >= cutoff)
+    .sort((a, b) => String(b.last_at || "").localeCompare(String(a.last_at || "")))
+    .slice(0, 300);
+}
+async function saveActivity(env, jwt, sessions) {
+  const secret = activitySecret(env);
+  if (!secret) return { cache: false, db: false };
+  const box = await encryptJSON(secret, sessions);
+  let cache = false, db = false;
+  try { await cachePutJSON(ACTIVITY_CACHE, { box }); cache = true; } catch (_) {}
+  try { db = await sbUpsertSetting(jwt, ACTIVITY_KEY, { box }); } catch (_) {}
+  return { cache, db };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/activity") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host &&
+          !/\.vercel\.app$/.test(new URL(origin).host) &&
+          !/\.github\.io$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
+      let body;
+      try { body = await request.json(); } catch (_) { return json({ error: "bad" }, 400); }
+      const authToken = requestToken(request, body);
+      const auth = await verifyUser(env, authToken);
+      if (!auth || auth.errorCode) return json({ error: "unauthorized" }, 401);
+      if (!activitySecret(env)) return json({ error: "unavailable" }, 503);
+      const action = String(body.action || "track");
+      if (action === "track") {
+        const sess = cleanActivitySession(body.session, auth);
+        if (!sess) return json({ error: "bad_session" }, 400);
+        const all = await loadActivity(env) || [];
+        const idx = all.findIndex(x => x.user_id === sess.user_id && (x.session_id || x.sid) === sess.session_id);
+        if (idx >= 0) { if (sess.last_at >= (all[idx].last_at || "")) all[idx] = sess; }
+        else all.unshift(sess);
+        const saved = await saveActivity(env, authToken, all.slice(0, 300));
+        return json({ ok: true, stored: saved.cache || saved.db });
+      }
+      // القراءة والتنظيف لحساب المالك وحده، حتى لو كان الطالب مديراً آخر
+      if (auth.user.id !== OWNER_ID) return json({ error: "not_found" }, 404);
+      if (action === "list") {
+        const all = await loadActivity(env) || [];
+        await saveActivity(env, authToken, all); // توحيد الحفظ الدائم بصلاحية المالك
+        return json({ ok: true, sessions: all, now: Date.now() });
+      }
+      if (action === "clear") {
+        const saved = await saveActivity(env, authToken, []);
+        return json({ ok: true, stored: saved.cache || saved.db });
+      }
+      return json({ error: "unknown" }, 400);
+    }
     if (url.pathname === "/api/invite-open" || url.pathname === "/api/invite-go") {
       const id = String(url.searchParams.get("id") || "");
       if (/^[a-f0-9]{16,64}$/.test(id)) {
