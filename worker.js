@@ -1072,12 +1072,22 @@ export default {
         target = iu.toString();
       }
       try {
-        const upstream = await fetch(target, { cf: { cacheEverything: true, cacheTtl: 2592000 } });
-        if (!upstream.ok) return json({ error: "media_not_found" }, upstream.status);
+        // تمرير Range كما هو: سفاري يحتاج ردود 206 لتشغيل الفيديو والتقديم فيه
+        const range = request.headers.get("Range");
+        const upstream = await fetch(target, {
+          headers: range ? { Range: range } : {},
+          cf: range ? undefined : { cacheEverything: true, cacheTtl: 2592000 }
+        });
+        if (!upstream.ok && upstream.status !== 206) return json({ error: "media_not_found" }, upstream.status);
         const headers = new Headers();
         headers.set("Content-Type", upstream.headers.get("Content-Type") || "image/jpeg");
         headers.set("Cache-Control", "public, max-age=2592000, immutable");
-        return new Response(upstream.body, { status: 200, headers });
+        headers.set("Accept-Ranges", upstream.headers.get("Accept-Ranges") || "bytes");
+        for (const h of ["Content-Range", "Content-Length"]) {
+          const v = upstream.headers.get(h);
+          if (v) headers.set(h, v);
+        }
+        return new Response(upstream.body, { status: upstream.status, headers });
       } catch (_) {
         return json({ error: "media_unreachable" }, 502);
       }

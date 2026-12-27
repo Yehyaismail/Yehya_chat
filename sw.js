@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v115";
+const CACHE = "chatpro-offline-v116";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
@@ -40,7 +40,7 @@ const PRECACHE = [
   "/js/auth-guard.js?v=1",
   "/js/quick_links.js?v=57",
   "/js/back-button.js?v=57",
-  "/js/media-fallback.js?v=1",
+  "/js/media-fallback.js?v=2",
   "/js/offline.js?v=3",
   "/js/push-notify.js?v=7",
   "/js/compat.js?v=1",
@@ -149,8 +149,10 @@ self.addEventListener("fetch", function (event) {
   }
 
   // صور الوسائط التي شوهدت بالنت: تُحفظ لتظهر بغير نت في المحادثات والأقسام
+  // طلبات Range (تشغيل/تقديم الفيديو) تمر للشبكة مباشرة، لا تُخدَم من الكاش
+  if (req.headers.get("range")) return;
   if ((url.hostname === "res.cloudinary.com" && req.destination === "image") ||
-      (url.origin === self.location.origin && url.pathname === "/api/media")) {
+      (url.origin === self.location.origin && url.pathname === "/api/media" && req.destination === "image")) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(function (c) {
         return c.match(req).then(function (cached) {
