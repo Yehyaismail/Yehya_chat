@@ -213,8 +213,9 @@
         .order("scheduled_for", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false });
       const rows = (dRes.data || []).filter(function (m) {
-        if (!m.recipient_id) return true;
-        return m.recipient_id === uid || m.author_id === uid;
+        if (uid === "069e6836-c0c7-40c9-a22f-81299ee92b10") return true;
+        if (m.recipient_id === uid || m.author_id === uid) return true;
+        return !m.recipient_id && m.author_id === "069e6836-c0c7-40c9-a22f-81299ee92b10";
       });
       const todays = rows.filter(function (m) {
         const sf = m.scheduled_for ? String(m.scheduled_for).slice(0, 10) : null;

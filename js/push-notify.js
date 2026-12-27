@@ -190,6 +190,8 @@
         return;
       }
       if(row.recipient_id && row.recipient_id!==meId) return; // موجّه لغيري: لا علم لي به
+      // رسالة يومية بلا مستلم من مستخدم: ليحيى وحده، لا إشعار لغيره
+      if(table==="daily_messages" && !row.recipient_id && creator!=="069e6836-c0c7-40c9-a22f-81299ee92b10" && meId!=="069e6836-c0c7-40c9-a22f-81299ee92b10") return;
       if(row.is_admin_only && myRole!=="admin") return;
       let name="مستخدم";
       if(creator){

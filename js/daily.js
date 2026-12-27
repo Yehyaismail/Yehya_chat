@@ -8,6 +8,7 @@
   window.__DAILY_PRO_LOADED__ = true;
   if (!window.APP_CONFIG || !window.supabase) return;
 
+  const OWNER_ID = "069e6836-c0c7-40c9-a22f-81299ee92b10"; // يحيى: رسالة أي مستخدم تظهر له ولصاحبها فقط
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
 
@@ -144,9 +145,10 @@
     const admin = isAdmin();
 
     messages = (res.data || []).filter(function (m) {
-      if (admin) return true;
-      if (!m.recipient_id) return true;
-      return m.recipient_id === uid || m.author_id === uid;
+      if (uid === OWNER_ID) return true; // يحيى وحده يرى الكل، لا أي مدير آخر
+      if (m.author_id === uid || m.recipient_id === uid) return true;
+      // بلا مستلم: إن كتبها يحيى فهي للجميع باختياره، وإن كتبها مستخدم فهي ليحيى وحده
+      return !m.recipient_id && m.author_id === OWNER_ID;
     });
   }
 
@@ -192,11 +194,14 @@
   function isRecipient(m) {
     const uid = myId();
     if (!uid || m.author_id === uid) return false;
-    return m.recipient_id ? m.recipient_id === uid : true;
+    if (m.recipient_id) return m.recipient_id === uid;
+    // بلا مستلم من مستخدم = موجهة ليحيى وحده؛ وبلا مستلم من يحيى = للجميع
+    return m.author_id === OWNER_ID ? true : uid === OWNER_ID;
   }
   function recipientHasRead(m) {
     const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
     if (m.recipient_id) return reads.some(function (r) { return r.user_id === m.recipient_id; });
+    if (m.author_id !== OWNER_ID) return reads.some(function (r) { return r.user_id === OWNER_ID; });
     return reads.some(function (r) { return r.user_id !== m.author_id; });
   }
   function hasReadByMe(m) {
@@ -483,12 +488,14 @@
         <input class="input" type="date" id="dlDate" value="${esc((msg.scheduled_for || todayKey()).slice(0, 10))}">
 
         <label class="dl-label">المستلم</label>
+        ${(ctxRef.state.user && ctxRef.state.user.id === OWNER_ID) ? `
         <select class="input" id="dlRecipient">
           <option value="">للجميع (أي مستخدم يفتح الموقع)</option>
           ${otherUsers.map(function (u) {
             return `<option value="${esc(u.id)}" ${msg.recipient_id === u.id ? "selected" : ""}>${esc(u.display_name || "مستخدم")}</option>`;
           }).join("")}
-        </select>
+        </select>` : `<div class="dl-note">🔒 رسالتك تظهر ليحيى ولك فقط، لا يراها أي مستخدم آخر</div>
+        <input type="hidden" id="dlRecipient" value="${OWNER_ID}">`}
 
         <div class="dl-modal-actions">
           <button class="btn-primary" id="dlSave">${isEdit ? "حفظ التعديلات" : "حفظ الرسالة"}</button>

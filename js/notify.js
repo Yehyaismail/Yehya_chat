@@ -145,7 +145,9 @@
 
     if (results[0].status === "fulfilled" && !results[0].value.error) {
       const rows = (results[0].value.data || []).filter(function (m) {
-        return !m.recipient_id || m.recipient_id === user.id || m.author_id === user.id;
+        if (user.id === "069e6836-c0c7-40c9-a22f-81299ee92b10") return true;
+        if (m.recipient_id === user.id || m.author_id === user.id) return true;
+        return !m.recipient_id && m.author_id === "069e6836-c0c7-40c9-a22f-81299ee92b10";
       });
       // كل رسالة مستحقة (اليوم أو قبله) موجهة لي ولم أقرأها: تبقى الشارة والتذكير حتى أقرأها
       const due = rows.filter(function (m) {
@@ -156,7 +158,8 @@
       });
       due.forEach(function (m) {
         const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
-        const forMe = m.author_id !== user.id && (!m.recipient_id || m.recipient_id === user.id);
+        const forMe = m.author_id !== user.id && (m.recipient_id === user.id ||
+          (!m.recipient_id && (m.author_id === "069e6836-c0c7-40c9-a22f-81299ee92b10" || user.id === "069e6836-c0c7-40c9-a22f-81299ee92b10")));
         if (forMe && !reads.some(function (r) { return r.user_id === user.id; })) {
           ids.daily.push(String(m.id));
         }

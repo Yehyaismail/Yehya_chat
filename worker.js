@@ -1172,7 +1172,9 @@ export default {
             : "أضاف " + name + (row.title ? " «" + String(row.title).slice(0,60) + "»" : "") + " — افتح لمشاهدتها";
           const url2 = "https://yehya-chat.vercel.app/#/section/" + cfg.sec;
           let targets;
-          if (row.recipient_id) targets = row.recipient_id === auth.user.id ? [] : [row.recipient_id];
+          if (body.table === "daily_messages" && !row.recipient_id && creator !== OWNER_ID)
+            targets = [OWNER_ID]; // رسالة مستخدم بلا مستلم: ليحيى وحده
+          else if (row.recipient_id) targets = row.recipient_id === auth.user.id ? [] : [row.recipient_id];
           else if (row.is_admin_only) targets = [];
           else targets = (await cacheGetJSON("https://push-subs.invalid/_index") || [])
             .filter(u => u !== auth.user.id);
@@ -1182,7 +1184,8 @@ export default {
             if (subs.length) { const r = await sendWebPush(env, title, text, subs, url2); if (r.ok) sent++; }
           }
           // اشتراك المدير الأصلي (notify_push) إن لم يكن هو المُضيف ولا توجيه لغيره
-          if (!isAdmin && !row.recipient_id && !row.is_admin_only) {
+          if (!isAdmin && !row.is_admin_only &&
+              (!row.recipient_id || (body.table === "daily_messages" && row.recipient_id === OWNER_ID))) {
             const r = await sendWebPush(env, title, text, null, url2); if (r.ok) sent++;
           }
           return json({ ok: true, push_targets: targets.length, push_sent: sent, locked: !!locked });
