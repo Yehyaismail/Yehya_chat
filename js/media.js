@@ -29,6 +29,8 @@
     .m-thumb { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #f1effa; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .m-thumb img, .m-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .m-thumb-icon { font-size: 38px; opacity: .75; }
+    .m-play-badge { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .m-play-badge i { width: 52px; height: 52px; border-radius: 50%; background: rgba(15,23,42,.62); color: #fff; font-style: normal; font-size: 20px; display: flex; align-items: center; justify-content: center; padding-inline-start: 3px; }
     .m-type-badge { position: absolute; top: 8px; right: 8px; background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
     .m-del-btn { position: absolute; top: 8px; left: 8px; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.92); color: #b91c1c; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm); }
 
@@ -80,6 +82,32 @@
     }
   }
 
+
+  // فيديو الوسائط يُشغَّل داخل الموقع نفسه: نسخة MP4 H.264 تشتغل عند الكل
+  // (الأصل قد يكون HEVC من الآيفون) + غلاف من الفيديو، دون أي نافذة خارجية.
+  function cloudVideoRest(u) {
+    const prefix = "https://res.cloudinary.com/nvthoael/video/upload/";
+    const url = safeUrl(u);
+    if (url.indexOf(prefix) !== 0) return null;
+    const rest = url.slice(prefix.length);
+    return /^(f_|vc_|q_|so_|w_|c_)/.test(rest) ? null : rest;
+  }
+  function playableVideoUrl(u) {
+    const rest = cloudVideoRest(u);
+    if (!rest) return safeUrl(u);
+    return "https://res.cloudinary.com/nvthoael/video/upload/f_mp4,vc_h264,q_auto/" +
+      rest.replace(/\.(mov|webm|mkv|avi|3gp|m4v|hevc)(\?.*)?$/i, ".mp4");
+  }
+  function videoPosterUrl(u) {
+    const rest = cloudVideoRest(u);
+    if (!rest) return "";
+    return "https://res.cloudinary.com/nvthoael/video/upload/so_1,f_jpg,w_640,c_limit/" +
+      rest.replace(/\.[a-z0-9]+(\?.*)?$/i, ".jpg");
+  }
+  function isAudio(m) {
+    return /^audio\//.test(m.mime || "") || /\.(mp3|wav|m4a|ogg|aac|flac)(\?|$)/i.test(m.url || "");
+  }
+
   function fmtSize(bytes) {
     if (!bytes) return "";
     if (bytes < 1024) return bytes + " B";
@@ -108,20 +136,24 @@
     let mediaHtml = "";
     if (m.resource_type === "image") {
       mediaHtml = `<img src="${esc(safeUrl(m.url))}" class="m-lightbox-media" alt="">`;
+    } else if (m.resource_type === "video" && isAudio(m)) {
+      mediaHtml = `<audio src="${esc(safeUrl(m.url))}" controls class="m-lightbox-media" style="width:min(92vw,480px)"></audio>`;
     } else if (m.resource_type === "video") {
-      mediaHtml = `<video src="${esc(safeUrl(m.url))}" controls autoplay class="m-lightbox-media"></video>`;
+      const poster = videoPosterUrl(m.url);
+      mediaHtml = `<video src="${esc(playableVideoUrl(m.url))}"${poster ? ` poster="${esc(poster)}"` : ""} controls playsinline webkit-playsinline preload="metadata" class="m-lightbox-media"></video>`;
     } else {
       mediaHtml = `<div style="color:#fff;font-size:16px;">لا تتوفر معاينة لهذا الملف</div>`;
     }
     box.innerHTML = `
       <div class="m-lightbox-bar">
         <button class="m-lightbox-btn" id="lbClose">✕ إغلاق</button>
-        <a class="m-lightbox-btn" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">⬇️ فتح / تحميل</a>
       </div>
       ${mediaHtml}
     `;
     box.onclick = (e) => { if (e.target === box || e.target.id === "lbClose") box.remove(); };
     document.body.appendChild(box);
+    const player = box.querySelector("video, audio");
+    if (player) { const pr = player.play(); if (pr && pr.catch) pr.catch(() => {}); }
   }
 
   async function fetchMediaList() {
@@ -247,8 +279,12 @@
         let thumbInner = `<div class="m-thumb-icon">📄</div>`;
         if (isImg) {
           thumbInner = `<img src="${esc(safeUrl(m.url))}" alt="" loading="lazy">`;
+        } else if (isVid && isAudio(m)) {
+          thumbInner = `<div class="m-thumb-icon">🎵</div>`;
         } else if (isVid) {
-          thumbInner = `<div class="m-thumb-icon">🎬</div>`;
+          const poster = videoPosterUrl(m.url);
+          thumbInner = (poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : `<div class="m-thumb-icon">🎬</div>`) +
+            `<span class="m-play-badge"><i>▶</i></span>`;
         }
 
         const badge = isImg ? "صورة" : (isVid ? "فيديو/صوت" : "ملف");

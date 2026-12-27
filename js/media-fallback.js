@@ -37,6 +37,8 @@
     if (!el || el.dataset.mediaFixed) return;
     var src = el.getAttribute("src") || "";
     if (el.tagName === "VIDEO") {
+      el.setAttribute("playsinline", "");
+      el.setAttribute("webkit-playsinline", "");
       var url = playableVideoUrl(src);
       if (!url) return;
       el.dataset.mediaFixed = "1";
