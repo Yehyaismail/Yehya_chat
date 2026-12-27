@@ -156,6 +156,7 @@
   let markReadTimer = null;
   let tempSeq = 0;
   let pollTimer = null;
+  let memberReadAt = {}; // user_id -> last_read_at للمحادثة الحالية
   let resubTimer = null;
 
   function isAdminUser() {
@@ -511,6 +512,40 @@
     else container.scrollTop = prevScroll;
   }
 
+
+  function msgReadByOthers(msg) {
+    if (!msg || msg._pending || !msg.created_at) return false;
+    const uid = currentUserId();
+    const others = Object.keys(memberReadAt).filter(function (id) { return id !== uid; });
+    if (!others.length) return false;
+    const t = new Date(msg.created_at).getTime();
+    return others.every(function (id) { const r = memberReadAt[id]; return r && new Date(r).getTime() >= t; });
+  }
+  function updateTicksDom() {
+    const box = msgBoxEl(); if (!box) return;
+    messages.forEach(function (msg) {
+      if (msg.sender_id !== currentUserId()) return;
+      const row = box.querySelector('[data-msg-row="' + CSS.escape(String(msg.id)) + '"]');
+      const el = row && row.querySelector(".chat-ticks");
+      if (!el) return;
+      const read = msgReadByOthers(msg);
+      el.textContent = read ? "✓✓" : "✓";
+      el.title = msg._pending ? "جارٍ الإرسال" : (read ? "قرأها المستلم" : "أُرسلت");
+      el.classList.toggle("pending", !!msg._pending);
+    });
+  }
+  async function loadMemberReads(convId) {
+    try {
+      const { data, error } = await ctxRef.sb.from("conversation_members")
+        .select("user_id,last_read_at").eq("conversation_id", convId);
+      if (error || !data || currentConvId !== convId) return;
+      const next = {};
+      data.forEach(function (m) { next[m.user_id] = m.last_read_at; });
+      if (JSON.stringify(next) === JSON.stringify(memberReadAt)) return;
+      memberReadAt = next;
+      updateTicksDom();
+    } catch (_) {}
+  }
   function buildMessageRow(msg) {
       const uid = currentUserId();
       const isMe = msg.sender_id === uid;
@@ -547,7 +582,8 @@
         }
         const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
         const editedMark = (msg.edited_at ? " • معدّل" : "") + (msg._pending ? " • جارٍ الإرسال…" : "");
-        const ticksHtml = isMe ? `<span class="chat-ticks${msg._pending ? " pending" : ""}" title="${msg._pending ? "جارٍ الإرسال" : "أُرسلت"}">${msg._pending ? "✓" : "✓✓"}</span>` : "";
+        const isRead = isMe && msgReadByOthers(msg);
+        const ticksHtml = isMe ? `<span class="chat-ticks${msg._pending ? " pending" : ""}" title="${msg._pending ? "جارٍ الإرسال" : (isRead ? "قرأها المستلم" : "أُرسلت")}">${isRead ? "✓✓" : "✓"}</span>` : "";
         inner = `<div class="chat-bubble" data-msg-id="${esc(msg.id)}">${replyHtml}${mediaHtml}${bodyHtml}<div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}${ticksHtml}</div></div>`;
       }
 
@@ -939,6 +975,7 @@
     stopPolling();
     pollTimer = setInterval(async function () {
       if (currentConvId !== convId || document.hidden) return;
+      loadMemberReads(convId);
       try {
         const last = messages.filter(function (m) { return !m._pending && m.created_at; }).slice(-1)[0];
         let q = ctxRef.sb.from("messages").select("id,created_at,sender_id").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(5);
@@ -963,6 +1000,7 @@
     const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now(), { config: { broadcast: { self: false } } });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, function (payload) { applyRealtimeMessage(payload); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, function () { scheduleRefresh(); });
+    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversation_members", filter: "conversation_id=eq." + convId }, function () { loadMemberReads(convId); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function () { scheduleRefresh(); });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, function (payload) {
       if (payload && payload.new && payload.new.id) profilesMap[payload.new.id] = Object.assign({}, profilesMap[payload.new.id], payload.new);
@@ -1112,7 +1150,7 @@
     window.__chatOpenConvId = convId;
     selectionMode = false;
     selectedMsgs.clear();
-    messages = []; hasOlderMessages = false; loadingOlder = false;
+    messages = []; memberReadAt = {}; hasOlderMessages = false; loadingOlder = false;
     touchLastSeen();
     scheduleMarkRead();
     const conv = conversations.find(function (c) { return c.conversation_id === convId; });
@@ -1200,7 +1238,9 @@
     };
     subscribeRealtime(convId);
     startPolling(convId);
+    const readsP = loadMemberReads(convId);
     const initial = await loadMessages(convId);
+    await readsP;
     if (currentConvId === convId && initial) { const pend=messages.filter(function(m){return m._pending;}); const ids={}; initial.forEach(function(m){ids[m.id]=true;}); messages = initial.concat(messages.filter(function(m){return !ids[m.id] && (m._pending || (initial.length && m.created_at>=initial[0].created_at));})); renderMessagesInto(msgBox); }
   }
 
