@@ -147,20 +147,21 @@
       const rows = (results[0].value.data || []).filter(function (m) {
         return !m.recipient_id || m.recipient_id === user.id || m.author_id === user.id;
       });
-      const todays = rows.filter(function (m) {
+      // كل رسالة مستحقة (اليوم أو قبله) موجهة لي ولم أقرأها: تبقى الشارة والتذكير حتى أقرأها
+      const due = rows.filter(function (m) {
         const sf = m.scheduled_for ? String(m.scheduled_for).slice(0, 10) : null;
         const ca = m.created_at ? String(m.created_at).slice(0, 10) : null;
-        return sf === tk || (!sf && ca === tk);
+        const day = sf || ca;
+        return day && day <= tk;
       });
-      for (let i = 0; i < todays.length; i++) {
-        const m = todays[i];
+      due.forEach(function (m) {
         const reads = Array.isArray(m.daily_message_reads) ? m.daily_message_reads : [];
         const forMe = m.author_id !== user.id && (!m.recipient_id || m.recipient_id === user.id);
         if (forMe && !reads.some(function (r) { return r.user_id === user.id; })) {
-          badges.daily = 1; ids.daily = [String(m.id)];
-          break;
+          ids.daily.push(String(m.id));
         }
-      }
+      });
+      badges.daily = ids.daily.length;
     }
     if (results[1].status === "fulfilled" && !results[1].value.error) {
       ids.time_capsule=(results[1].value.data||[]).map(function(r){return String(r.id);}); badges.time_capsule = ids.time_capsule.length;
@@ -202,6 +203,7 @@
     // Filter out items already seen by entering their section; prune stale seen ids
     const seen = loadSeen(); let seenChanged=false;
     Object.keys(ids).forEach(function(sec){
+      if (sec === "daily") { seen[sec] = []; return; } // الرسالة اليومية: الشارة تبقى حتى القراءة الفعلية
       const curSet={}; ids[sec].forEach(function(id){curSet[id]=1;});
       const pruned=(seen[sec]||[]).filter(function(id){return curSet[id];});
       if (pruned.length !== (seen[sec]||[]).length) seenChanged=true;
@@ -255,6 +257,7 @@
       const badges = await computeBadges(currentUser);
       badgeCounts = badges;
       applyBadges();
+      maybeDailyReminder(badges.daily);
       maybeToastSummary(badges);
     } finally {
       refreshInFlight = false;
@@ -271,7 +274,7 @@
 
     const parts = [];
     if (badges.chat > 0) parts.push("💬 " + badges.chat + " رسالة");
-    if (badges.daily > 0) parts.push("💌 رسالة يومية");
+    if (badges.daily > 0) parts.push("💌 " + badges.daily + " رسالة يومية غير مقروءة");
     if (badges.time_capsule > 0) parts.push("⏳ " + badges.time_capsule + " كبسولة");
     if (badges.surprise > 0) parts.push("🎁 " + badges.surprise + " مفاجأة");
     if (badges.calendar > 0) parts.push("📅 " + badges.calendar + " مناسبة");
@@ -286,6 +289,50 @@
         showLocalToast("🔔 لديك: " + parts.slice(0, 4).join(" • ") + (parts.length > 4 ? " والمزيد" : ""));
       }, 1200);
     }
+  }
+
+
+  /* ===== تذكير الرسالة اليومية غير المقروءة: مرة كل يوم عند الدخول حتى تُقرأ ===== */
+  let dailyBannerShownFor = null;
+  function maybeDailyReminder(count) {
+    if (!currentUser) return;
+    if (!count) { const b = document.getElementById("dailyReminderBanner"); if (b) b.remove(); return; }
+    const appView = document.getElementById("appView");
+    if (appView && appView.classList.contains("hidden")) { setTimeout(function(){ maybeDailyReminder(badgeCounts.daily || 0); }, 1500); return; }
+    if ((window.location.hash || "").indexOf("#/section/daily") === 0) return; // داخل القسم أصلاً
+    const key = "daily_reminder_" + currentUser.id;
+    const today = todayLocal() + ":" + (badgeIds.daily || []).slice().sort().join(",");
+    let last = null;
+    try { last = localStorage.getItem(key); } catch (_) {}
+    if (last === today || dailyBannerShownFor === today) return;
+    dailyBannerShownFor = today;
+    try { localStorage.setItem(key, today); } catch (_) {}
+    let box = document.getElementById("inAppToastBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "inAppToastBox";
+      box.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;left:10px;z-index:10000;display:flex;flex-direction:column;gap:8px;pointer-events:none";
+      document.body.appendChild(box);
+    }
+    if (document.getElementById("dailyReminderBanner")) return;
+    const el = document.createElement("div");
+    el.id = "dailyReminderBanner";
+    el.style.cssText = "pointer-events:auto;background:var(--color-surface,#fff);color:var(--color-text,#222);border:1px solid var(--color-border,#ddd);border-inline-start:4px solid #7c3aed;border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;font-family:inherit";
+    el.innerHTML = '<div style="font-weight:800;font-size:14px">💌 لديك رسالة لم تقرأها بعد في الرسالة اليومية</div>' +
+      '<div style="font-size:13px;opacity:.85">' + (count > 1 ? ("لديك " + count + " رسائل غير مقروءة — ") : "") + 'اضغط لفتحها وقراءتها</div>' +
+      '<div style="display:flex;gap:8px;margin-top:6px">' +
+      '<button data-act="open" style="border:0;border-radius:8px;padding:4px 10px;background:#7c3aed;color:#fff;font-family:inherit;cursor:pointer">فتح الرسالة اليومية</button>' +
+      '<button data-act="close" style="border:0;border-radius:8px;padding:4px 10px;background:rgba(127,127,127,.15);font-family:inherit;cursor:pointer">لاحقاً ✕</button></div>';
+    const timer = setTimeout(function () { el.remove(); }, 15000);
+    el.onclick = function (e) {
+      const act = e.target && e.target.dataset ? e.target.dataset.act : "";
+      clearTimeout(timer); el.remove();
+      if (act === "close") return; // يُعاد التذكير غداً إن لم تُقرأ
+      if (window.__appOpenSection) window.__appOpenSection("daily");
+      else location.hash = "#/section/daily";
+    };
+    box.appendChild(el);
+    while (box.children.length > 3) box.firstChild.remove();
   }
 
   function scheduleRefresh() {

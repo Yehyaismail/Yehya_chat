@@ -244,6 +244,32 @@
 
     renderToday(todayMsg);
     renderList();
+    markDueUnreadAsRead();
+  }
+
+  // فتح المستلم للقسم يعرض له الرسائل المستحقة (اليوم والأرشيف) فيُسجَّل أنه قرأها؛
+  // رسائل المستقبل لا تُحسب، وفتح الكاتب/المدير لا يسجّل قراءة عن المستلم
+  let markingDue = false;
+  function markDueUnreadAsRead() {
+    if (markingDue) return;
+    const tk = todayKey();
+    const due = messages.filter(function (m) {
+      const day = m.scheduled_for ? String(m.scheduled_for).slice(0, 10)
+        : (m.created_at ? String(m.created_at).slice(0, 10) : null);
+      return day && day <= tk && isRecipient(m) && !hasReadByMe(m);
+    });
+    if (!due.length) return;
+    markingDue = true;
+    Promise.all(due.map(function (m) { return markAsRead(m.id); })).then(function () {
+      due.forEach(function (m) {
+        if (!Array.isArray(m.daily_message_reads)) m.daily_message_reads = [];
+        if (!m.daily_message_reads.some(function (r) { return r.user_id === myId(); })) {
+          m.daily_message_reads.push({ user_id: myId(), read_at: new Date().toISOString() });
+        }
+      });
+      markingDue = false;
+      if (window.NotifyPro && window.NotifyPro.refresh) window.NotifyPro.refresh();
+    }).catch(function () { markingDue = false; });
   }
 
   function renderToday(msg) {
