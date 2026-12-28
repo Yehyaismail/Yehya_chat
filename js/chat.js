@@ -6,6 +6,12 @@
 
   if (document.getElementById("chatpro-styles")) return;
 
+  // صورة رمزية لا تُحمّل (شبكة تحجب مصدرها): تُزال فيظهر الحرف الأول خلفها
+  document.addEventListener("error", function (e) {
+    const t = e.target;
+    if (t && t.tagName === "IMG" && t.closest && t.closest(".chat-avatar")) t.remove();
+  }, true);
+
   const style = document.createElement("style");
   style.id = "chatpro-styles";
   style.textContent = `
@@ -219,7 +225,7 @@
   }
   function renderAvatarHtml(conv) {
     const o = getOtherUser(conv);
-    const img = (u) => `${esc(convInitial(conv))}<img src="${esc(safeUrl(u))}" alt="" onerror="this.remove()">`;
+    const img = (u) => `${esc(convInitial(conv))}<img src="${esc(safeUrl(u))}" alt="">`;
     if (o && o.avatar_url) return img(o.avatar_url);
     if (conv.avatar_url) return img(conv.avatar_url);
     return esc(convInitial(conv));
