@@ -22,8 +22,8 @@
     .chat-conv-list { display:flex; flex-direction:column; gap:8px; }
     .chat-conv-item { display:flex; align-items:center; gap:12px; padding:12px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; cursor:pointer; box-shadow:var(--shadow-sm); transition:transform .12s; }
     .chat-conv-item:active { transform:scale(.99); }
-    .chat-avatar { width:46px; height:46px; border-radius:50%; background:var(--color-brand-gradient); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; flex-shrink:0; overflow:hidden; background-size:cover; background-position:center; }
-    .chat-avatar img { width:100%; height:100%; object-fit:cover; }
+    .chat-avatar { position:relative; width:46px; height:46px; border-radius:50%; background:var(--color-brand-gradient); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; flex-shrink:0; overflow:hidden; background-size:cover; background-position:center; }
+    .chat-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
     .chat-conv-info { flex:1; min-width:0; }
     .chat-conv-title { font-size:14px; font-weight:700; display:flex; align-items:center; gap:5px; }
     .chat-conv-preview { font-size:12px; color:var(--color-text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
@@ -219,8 +219,9 @@
   }
   function renderAvatarHtml(conv) {
     const o = getOtherUser(conv);
-    if (o && o.avatar_url) return `<img src="${esc(safeUrl(o.avatar_url))}" alt="">`;
-    if (conv.avatar_url) return `<img src="${esc(safeUrl(conv.avatar_url))}" alt="">`;
+    const img = (u) => `${esc(convInitial(conv))}<img src="${esc(safeUrl(u))}" alt="" onerror="this.remove()">`;
+    if (o && o.avatar_url) return img(o.avatar_url);
+    if (conv.avatar_url) return img(conv.avatar_url);
     return esc(convInitial(conv));
   }
   function unsubscribeChannel() {
