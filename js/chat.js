@@ -43,11 +43,11 @@
     #appView.chat-active { height:100vh; height:100dvh; overflow:hidden; padding-bottom:0; }
     #mainContent.chat-active { flex:1; min-height:0; height:auto; max-height:none; overflow:hidden; padding:8px 10px 8px; display:flex; flex-direction:column; }
     .chat-room { display:flex; flex-direction:column; height:100%; min-height:0; width:100%; }
-    .chat-room-header { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; margin-bottom:8px; flex-shrink:0; box-shadow:var(--shadow-sm); }
-    .chat-back { background:none; border:none; font-size:20px; cursor:pointer; color:var(--color-text); padding:4px 8px; }
-    .chat-room-title { font-size:15px; font-weight:800; }
-    .chat-room-sub { font-size:11px; color:var(--color-success); }
-    .chat-select-btn { background:transparent; border:1px solid var(--color-border); border-radius:10px; padding:6px 10px; font-family:inherit; font-size:11px; font-weight:700; color:var(--color-text); cursor:pointer; }
+    .chat-room-header { display:flex; align-items:center; gap:6px; padding:6px 8px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:14px; margin-bottom:6px; flex-shrink:0; box-shadow:var(--shadow-sm); }
+    .chat-back { background:none; border:none; width:30px;height:30px;font-size:17px; cursor:pointer; color:var(--color-text); padding:0;flex-shrink:0;border-radius:50%; }
+    .chat-room-title { font-size:14px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+    .chat-room-sub { font-size:10px; color:var(--color-success); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+    .chat-select-btn { background:transparent; border:1px solid var(--color-border); border-radius:50%; width:30px;height:30px;padding:0; font-family:inherit; font-size:13px; color:var(--color-text); cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center; }
     .chat-select-btn.active { background:var(--color-brand-primary); color:#fff; border-color:transparent; }
     .chat-messages { flex:1; min-height:0; overflow-y:auto; padding:10px 4px; display:flex; flex-direction:column; gap:10px; -webkit-overflow-scrolling:touch; }
     .chat-msg-row { content-visibility:auto; contain-intrinsic-size:auto 64px; display:flex; flex-direction:column; align-self:flex-start; max-width:86%; position:relative; }
@@ -89,7 +89,7 @@
     .voice-rec-btn { border:none;border-radius:12px;padding:9px 11px;font-family:inherit;font-weight:900;cursor:pointer;font-size:12px; }
     .voice-rec-cancel { background:#fee2e2;color:#991b1b; }
     .voice-rec-send { background:var(--color-brand-gradient);color:#fff; }
-    .chat-call-btn { width:36px;height:36px;border-radius:50%;border:1px solid var(--color-border);background:var(--color-surface-muted);cursor:pointer;font-size:16px;flex-shrink:0; }
+    .chat-call-btn { width:30px;height:30px;border-radius:50%;border:1px solid var(--color-border);background:var(--color-surface-muted);cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0; } .chat-head-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;}
     .call-overlay { position:fixed;inset:0;z-index:1200;background:linear-gradient(160deg,#1e1b4b,#4c1d95);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center; }
     .call-avatar { width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900; }
     .call-name { font-size:24px;font-weight:900; }
@@ -1952,14 +1952,12 @@
       <div class="chat-room">
         <div class="chat-room-header">
           <button class="chat-back" id="chatBackBtn">←</button>
-          <div class="chat-avatar" style="width:40px;height:40px;font-size:15px;">${conv ? renderAvatarHtml(conv) : "💬"}</div>
+          <div class="chat-avatar" style="width:34px;height:34px;font-size:13px;flex-shrink:0;">${conv ? renderAvatarHtml(conv) : "💬"}</div>
           <div style="flex:1;min-width:0;">
             <div class="chat-room-title">${esc(conv ? convTitle(conv) : "محادثة")}</div>
             <div class="chat-room-sub" id="chatRoomSub"></div>
           </div>
-          <button class="chat-call-btn" id="chatAudioCallBtn" title="مكالمة صوتية" aria-label="مكالمة صوتية">📞</button>
-          <button class="chat-call-btn" id="chatVideoCallBtn" title="مكالمة فيديو" aria-label="مكالمة فيديو">🎥</button>
-          <button class="chat-select-btn" id="chatSelectBtn" title="تحديد رسائل">☑️ تحديد</button>
+          <div class="chat-head-actions"><button class="chat-call-btn" id="chatAudioCallBtn" title="مكالمة صوتية" aria-label="مكالمة صوتية">📞</button><button class="chat-call-btn" id="chatVideoCallBtn" title="مكالمة فيديو" aria-label="مكالمة فيديو">🎥</button><button class="chat-select-btn" id="chatSelectBtn" title="تحديد رسائل" aria-label="تحديد رسائل">☑️</button></div>
         </div>
         <div class="chat-messages" id="chatMessagesBox"></div>
         <div class="chat-composer-wrap" id="chatComposerWrap">
