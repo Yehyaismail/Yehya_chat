@@ -517,7 +517,7 @@
     if (!studyPromise) {
       studyPromise = new Promise(function (resolve, reject) {
         const sc = document.createElement("script");
-        sc.src = "js/study.js?v=74";
+        sc.src = "js/study.js?v=75";
         sc.onload = function () { resolve(); };
         sc.onerror = function () { studyPromise = null; reject(new Error("study load")); };
         document.head.appendChild(sc);
@@ -530,7 +530,7 @@
     const run = function () {
       if (window.StudyPro) return;
       const l = document.createElement("link");
-      l.rel = "prefetch"; l.as = "script"; l.href = "js/study.js?v=74";
+      l.rel = "prefetch"; l.as = "script"; l.href = "js/study.js?v=75";
       document.head.appendChild(l);
     };
     if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 });

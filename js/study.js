@@ -10901,7 +10901,7 @@
       </div>
       <div class="st-panel">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <b>🕘 أسئلتي السابقة (${hist.length})</b>
+          <b id="hwHistTitle">🕘 أسئلتي السابقة (${hist.length})</b>
           ${hist.length ? '<button class="btn-secondary" id="hwClear">🗑️ مسح الكل</button>' : ""}
         </div>
         <div id="hwHist">${hist.length ? hist.map(function (h, i) {
@@ -10914,6 +10914,37 @@
       </div>
     </div>`;
     bindBack(opts.back || renderHome);
+    // تحديث عدّاد «أسئلتي السابقة» والقائمة فوراً دون إعادة تحميل الصفحة
+    function refreshHist(list) {
+      const title = rootEl.querySelector("#hwHistTitle");
+      if (title) title.textContent = "🕘 أسئلتي السابقة (" + list.length + ")";
+      const box = rootEl.querySelector("#hwHist");
+      if (box) {
+        box.innerHTML = list.length ? list.map(function (h, i) {
+          return `<div style="border-top:1px solid #eee;padding:10px 0">
+            <div style="font-size:13px;opacity:.75">${esc(h.date || "")}${h.subject ? " • " + esc(h.subject) : ""}${h.hasImage ? " • 📷 صورة" : ""}</div>
+            <b>${esc(h.question || "سؤال من صورة")}</b>
+            <div style="white-space:pre-wrap;margin-top:6px">${esc(h.answer || "")}</div>
+            <button class="btn-secondary" data-hw-del="${i}" style="margin-top:6px">حذف</button></div>`;
+        }).join("") : "<p>لا أسئلة محفوظة بعد.</p>";
+        box.querySelectorAll("[data-hw-del]").forEach(function (b) {
+          b.onclick = function () {
+            const l = hwLoad(); l.splice(Number(b.getAttribute("data-hw-del")), 1);
+            hwSave(l); refreshHist(l);
+          };
+        });
+      }
+      let clear = rootEl.querySelector("#hwClear");
+      if (list.length && !clear && title && title.parentElement) {
+        clear = document.createElement("button");
+        clear.className = "btn-secondary"; clear.id = "hwClear"; clear.textContent = "🗑️ مسح الكل";
+        title.parentElement.appendChild(clear);
+      }
+      if (clear) {
+        if (!list.length) clear.remove();
+        else clear.onclick = function () { hwSave([]); refreshHist([]); };
+      }
+    }
     rootEl.querySelector("#hwCamera").onclick = function () { rootEl.querySelector("#hwFileCam").click(); };
     rootEl.querySelector("#hwLibrary").onclick = function () { rootEl.querySelector("#hwFileLib").click(); };
     const fileEls = [rootEl.querySelector("#hwFileCam"), rootEl.querySelector("#hwFileLib")];
@@ -10988,6 +11019,7 @@
         list.unshift({ question: q, subject: subject + (opts.lessonTitle ? " • " + opts.lessonTitle : ""), hasImage: !!imgData, answer: data.answer,
           date: new Date().toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) });
         hwSave(list);
+        refreshHist(list);
       } catch (e) {
         out.innerHTML = `<p>⚠️ ${esc(e.message || "حدث خطأ")}. تأكد من الإنترنت وجرّب مرة أخرى.</p>`;
       } finally {
@@ -10995,11 +11027,11 @@
       }
     };
     const clearBtn = rootEl.querySelector("#hwClear");
-    if (clearBtn) clearBtn.onclick = function () { hwSave([]); renderHomework(opts); };
+    if (clearBtn) clearBtn.onclick = function () { hwSave([]); refreshHist([]); };
     rootEl.querySelectorAll("[data-hw-del]").forEach(function (b) {
       b.onclick = function () {
         const list = hwLoad(); list.splice(Number(b.getAttribute("data-hw-del")), 1);
-        hwSave(list); renderHomework(opts);
+        hwSave(list); refreshHist(list);
       };
     });
   }
