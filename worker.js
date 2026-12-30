@@ -936,6 +936,7 @@ async function sendGmailInvite(env,to,name,msg,inviter,trackId){
    جلسات الدخول والأقسام والمدد، مشفّرة بسر خادمي قبل حفظها،
    ولا تُقرأ إلا لحساب المالك نفسه (لا لأي مدير آخر). */
 const OWNER_ID = "069e6836-c0c7-40c9-a22f-81299ee92b10";
+const ASSISTANT_ID = "62ffab46-079c-446f-936d-b5da3789e3b5"; // «يحيى — مساعدك»: لا إشعار بدخوله فقط
 const ACTIVITY_KEY = "sys_metrics";
 const ACTIVITY_CACHE = "https://sys-metrics.invalid/v1";
 function activitySecret(env) { return env.TELEGRAM_BOT_TOKEN || env.VAPID_PRIVATE_KEY || ""; }
@@ -1239,6 +1240,9 @@ export default {
         }
         const type = body.type === "message" ? "message" : "entry";
         if (isAdmin) return json({ ok: true, skipped: "admin" });
+        // دخول حساب المساعد لا يُشعِر المدير (طلب Yehya)؛ رسائله تُشعِر كالمعتاد
+        if (type === "entry" && auth.user.id === ASSISTANT_ID)
+          return json({ ok: true, skipped: "assistant_entry" });
         // منع التكرار والإزعاج: الدخول مرة كل 30 دقيقة، والرسالة مرة كل 20 ثانية لكل مستخدم
         const memKey = auth.user.id + ":" + type;
         const now = Date.now();

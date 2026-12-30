@@ -10,7 +10,8 @@
   if (!window.APP_CONFIG || !window.supabase) return;
   const cfg = window.APP_CONFIG;
   const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
-  let myRole = null, entryPinged = false;
+  let myRole = null, entryPinged = false, myUserId = null;
+  const ASSISTANT_ID = "62ffab46-079c-446f-936d-b5da3789e3b5"; // لا إشعار بدخوله فقط
 
   function b64u(buf) {
     const bytes = new Uint8Array(buf); let s = "";
@@ -46,6 +47,7 @@
   async function ping(type) {
     try {
       if (myRole === "admin") return;
+      if (type === "entry" && myUserId === ASSISTANT_ID) return;
       await api("/api/notify", { type: type });
     } catch (_) { /* صامت: الإشعار لا يعطّل الموقع أبداً */ }
   }
@@ -55,6 +57,7 @@
   async function initRoleAndEntry(userId) {
     if (initDoneFor === userId) return;
     initDoneFor = userId;
+    myUserId = userId;
     try {
       const { data } = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
       myRole = data ? data.role : null;
