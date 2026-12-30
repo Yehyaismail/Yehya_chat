@@ -342,14 +342,15 @@
     const senders={};
     msgs.forEach(function(m){ const n=(profilesMap[m.sender_id]&&profilesMap[m.sender_id].display_name)||(m.sender_id===currentUserId()?"أنت":"مستخدم"); senders[n]=1; });
     function linkify(t){ return esc(t).replace(/(https:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'); }
-    let lastDay="",rows="";
+    let lastDay="",lastSender="",rows="";
     msgs.forEach(function(m){
       const d=new Date(m.created_at);
       const dayKey=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
       const day=d.toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
-      if(dayKey!==lastDay){ lastDay=dayKey; rows+='<div class="day"><span>'+esc(day)+' • '+esc(dayKey)+'</span></div>'; }
+      if(dayKey!==lastDay){ lastDay=dayKey; lastSender=""; rows+='<div class="day"><span>'+esc(day)+' • '+esc(dayKey)+'</span></div>'; }
       const sender=(profilesMap[m.sender_id]&&profilesMap[m.sender_id].display_name)||(m.sender_id===currentUserId()?"أنت":"مستخدم");
       const mine=m.sender_id===currentUserId();
+      const grouped=(m.sender_id===lastSender); lastSender=m.sender_id;
       let media="";
       (m.media||[]).forEach(function(md){
         const u=safeUrl(md.url); if(!u||u==="#") return;
@@ -361,33 +362,47 @@
       });
       const reply=m.reply_to_id&&byId[m.reply_to_id]?'<div class="reply">↩ '+esc(String(byId[m.reply_to_id].body||"📎 مرفق").slice(0,120))+'</div>':"";
       const reacts=(m.message_reactions||[]).map(function(r){return r.emoji;}).join(" ");
-      rows+='<div class="row '+(mine?"me":"other")+'"><div class="bubble"><div class="who">'+esc(sender)+'</div>'+reply+media+
-        (m.deleted_at?'<div class="body deleted">🚫 تم حذف هذه الرسالة</div>':(m.body?'<div class="body">'+linkify(m.body)+'</div>':""))+
-        '<div class="meta">'+esc(d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}))+(m.edited_at?" • معدّل":"")+(reacts?" • "+esc(reacts):"")+'</div></div></div>';
+      const meta='<span class="meta">'+esc(d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}))+(m.edited_at?" • معدّل":"")+(reacts?" • "+esc(reacts):"")+'</span>';
+      const body=m.deleted_at?'<span class="body deleted">🚫 تم حذف هذه الرسالة</span>':(m.body?'<span class="body">'+linkify(m.body)+'</span>':"");
+      rows+='<div class="row '+(mine?"me":"other")+(grouped?" grouped":" first")+'"><div class="bubble">'
+        +(grouped?"":'<div class="who">'+esc(sender)+'</div>')
+        +reply+media+body+meta+'</div></div>';
     });
     if(!msgs.length) rows='<div class="empty">لا توجد رسائل في هذه المحادثة بعد.</div>';
     const exportedAt=new Date();
+    const range=msgs.length?("من "+new Date(msgs[0].created_at).toLocaleDateString("ar-EG")+" إلى "+new Date(msgs[msgs.length-1].created_at).toLocaleDateString("ar-EG")):"—";
+    const css=''
+      +'@page{size:A4 portrait;margin:9mm}'
+      +'*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+      +'body{font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:#e9e4f7;background-image:radial-gradient(#d9cffb 1px,transparent 1px);background-size:22px 22px;color:#241b3a;margin:0;padding:16px 10px 28px;font-size:13px}'
+      +'.wrap{max-width:840px;margin:0 auto;background:#fbfaff;border:1.5px solid #c9b8f5;outline:1px solid #e6defc;outline-offset:3px;border-radius:16px;padding:14px 16px 10px;box-shadow:0 8px 30px rgba(91,33,182,.16)}'
+      +'header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;border-radius:12px;padding:10px 14px;margin-bottom:6px}'
+      +'h1{margin:0;font-size:17px;line-height:1.45}.brand{font-size:11px;opacity:.9;margin-top:2px}'
+      +'.stats{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}.chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:2px 9px;font-size:11px;white-space:nowrap}'
+      +'.day{display:flex;align-items:center;gap:10px;text-align:center;margin:12px 0 7px;break-after:avoid}.day:before,.day:after{content:"";flex:1;border-top:1px solid #ddd0fb}.day span{background:#ede7ff;color:#5b21b6;border:1px solid #d6c8ff;border-radius:999px;padding:2px 12px;font-size:11.5px;font-weight:800}'
+      +'.row{display:flex;margin:2px 0;break-inside:avoid}.row.first{margin-top:7px}.row.other{justify-content:flex-start}.row.me{justify-content:flex-end}'
+      +'.bubble{background:#fff;border:1px solid #e7e0fb;border-radius:13px 13px 13px 4px;padding:4px 9px 5px;max-width:min(70%,520px);box-shadow:0 1px 3px rgba(60,30,120,.08);overflow-wrap:anywhere}'
+      +'.row.grouped.other .bubble{border-radius:13px}.row.grouped.me .bubble{border-radius:13px}'
+      +'.row.me .bubble{background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border-color:#6d28d9;border-radius:13px 13px 4px 13px}'
+      +'.who{font-size:10.5px;font-weight:800;color:#7c3aed;line-height:1.5}.row.me .who{color:#e9e2ff}'
+      +'.body{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:13px}.body a{color:#6d28d9;word-break:break-all}.row.me .body a{color:#fff;text-decoration:underline}.deleted{opacity:.75;font-style:italic}'
+      +'.meta{display:inline-block;font-size:9.5px;opacity:.75;margin-inline-start:8px;white-space:nowrap;vertical-align:baseline}'
+      +'.reply{background:rgba(124,58,237,.10);border-inline-start:3px solid #7c3aed;border-radius:7px;padding:2px 7px;font-size:11px;margin:2px 0 3px;line-height:1.5}.row.me .reply{background:rgba(255,255,255,.18);border-inline-start-color:#fff}'
+      +'img,video{max-width:min(320px,100%);max-height:240px;border-radius:10px;display:block;margin:3px 0}audio{width:min(280px,100%);display:block;margin:3px 0}'
+      +'.open,.file{display:inline-block;font-size:11px;font-weight:700;margin:1px 0 2px;color:#6d28d9}.row.me .open,.row.me .file{color:#fff}'
+      +'.empty{text-align:center;color:#7c7396;padding:28px 10px}footer{text-align:center;color:#958bab;font-size:10.5px;margin-top:14px;border-top:1px solid #e9e2fb;padding-top:7px}'
+      +'@media(max-width:560px){body{padding:8px 5px 18px}.wrap{padding:10px 9px 8px;border-radius:12px}.bubble{max-width:84%}h1{font-size:15px}header{flex-direction:column;align-items:flex-start}.stats{justify-content:flex-start}}'
+      +'@media print{body{background:#fff;padding:0;font-size:10.5px}.wrap{max-width:none;border:1.2px solid #b9a3ef;outline-offset:2px;border-radius:8px;padding:9px 11px 6px;box-shadow:none}'
+      +'header{padding:7px 11px;border-radius:8px}h1{font-size:14px}.chip{font-size:9.5px;padding:1px 7px}'
+      +'.day{margin:9px 0 5px}.day span{font-size:10px;padding:1px 10px}.row{margin:1.5px 0}.row.first{margin-top:5px}'
+      +'.bubble{padding:2.5px 8px 3px;max-width:72%;box-shadow:none}.body{font-size:10.5px;line-height:1.45}.who{font-size:9.5px}.meta{font-size:8.5px}'
+      +'img,video{max-height:52mm;max-width:72mm}.reply{font-size:9.5px}footer{margin-top:9px}}';
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-      +'<title>محادثة '+esc(title)+' — ChatPro</title><style>'
-      +'*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:linear-gradient(180deg,#ede9fe,#f5f1ff 220px,#f7f5ff);color:#241b3a;margin:0;padding:18px 12px 36px}'
-      +'.wrap{max-width:780px;margin:0 auto}header{background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 28px rgba(91,33,182,.28);margin-bottom:16px}'
-      +'h1{margin:0 0 6px;font-size:24px;line-height:1.4}.sub{opacity:.92;font-size:13px;line-height:1.9}'
-      +'.day{position:sticky;top:8px;text-align:center;margin:20px 0 12px;z-index:2}.day span{display:inline-block;background:#e9e2ff;color:#5b21b6;border:1px solid #d6c8ff;border-radius:999px;padding:5px 16px;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(91,33,182,.12)}'
-      +'.row{display:flex;margin:7px 0}.row.other{justify-content:flex-start}.row.me{justify-content:flex-end}'
-      +'.bubble{background:#fff;border:1px solid #e7e0fb;border-radius:18px 18px 18px 5px;padding:10px 14px;max-width:min(82%,560px);box-shadow:0 2px 8px rgba(60,30,120,.10);overflow-wrap:anywhere}'
-      +'.row.me .bubble{background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;border-radius:18px 18px 5px 18px}'
-      +'.who{font-size:12px;font-weight:800;color:#7c3aed;margin-bottom:4px}.row.me .who{color:#ede9fe}'
-      +'.body{white-space:pre-wrap;word-break:break-word;line-height:1.75;font-size:15px}.body a{color:#6d28d9;word-break:break-all}.row.me .body a{color:#fff;text-decoration:underline}.deleted{opacity:.75;font-style:italic}'
-      +'.meta{font-size:11px;opacity:.78;margin-top:5px;text-align:left}'
-      +'.reply{background:rgba(124,58,237,.12);border-inline-start:3px solid #7c3aed;border-radius:10px;padding:6px 10px;font-size:12.5px;margin-bottom:6px;line-height:1.6}.row.me .reply{background:rgba(255,255,255,.18);border-inline-start-color:#fff}'
-      +'img,video{max-width:100%;max-height:420px;border-radius:14px;display:block;margin:4px 0}audio{width:min(300px,100%);display:block;margin:4px 0}'
-      +'.open,.file{display:inline-block;font-size:12.5px;font-weight:700;margin:3px 0 5px;color:#6d28d9}.row.me .open,.row.me .file{color:#fff}'
-      +'.empty{text-align:center;color:#7c7396;padding:36px 10px}footer{text-align:center;color:#958bab;font-size:12px;margin-top:28px}'
-      +'@media(max-width:560px){.bubble{max-width:88%}h1{font-size:20px}}'
-      +'@media print{body{background:#fff;padding:8px}.day{position:static}header,.bubble{box-shadow:none}.bubble{border:1px solid #ddd}.row.me .bubble{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
-      +'</style></head><body><div class="wrap"><header><h1>💬 محادثة '+esc(title)+'</h1>'
-      +'<div class="sub">ChatPro — Our World Together<br>'+msgs.length+' رسالة • المشاركون: '+esc(Object.keys(senders).join("، ")||"—")+'<br>تاريخ التصدير: '+esc(exportedAt.toLocaleString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</div></header>'
-      +rows+'<footer>نسخة مصدّرة من ChatPro — الروابط والوسائط تفتح من مصدرها الأصلي</footer></div></body></html>';
+      +'<title>محادثة '+esc(title)+' — ChatPro</title><style>'+css+'</style></head><body><div class="wrap">'
+      +'<header><div><h1>💬 محادثة '+esc(title)+'</h1><div class="brand">ChatPro — Our World Together 💜</div></div>'
+      +'<div class="stats"><span class="chip">'+msgs.length+' رسالة</span><span class="chip">'+esc(Object.keys(senders).join("، ")||"—")+'</span>'
+      +'<span class="chip">'+esc(range)+'</span><span class="chip">التصدير: '+esc(exportedAt.toLocaleDateString("ar-EG"))+'</span></div></header>'
+      +rows+'<footer>نسخة مصدّرة من ChatPro — الوسائط والروابط تفتح من مصدرها الأصلي</footer></div></body></html>';
   }
   async function exportConversation(convId,mode){
     const conv=conversations.find(function(c){return c.conversation_id===convId||c.id===convId;});
