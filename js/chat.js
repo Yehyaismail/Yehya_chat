@@ -1095,7 +1095,11 @@
         return m._pending && m.sender_id === row.sender_id && (m.body || null) === (row.body || null) && (m.reply_to_id||null)===(row.reply_to_id||null);
       });
       if (ti >= 0) confirmPendingInPlace(messages[ti].id, row);
-      else { const nm=Object.assign({}, row, { message_reactions: [], media: [] }); messages.push(nm); appendMessageRow(nm); }
+      else { const nm=Object.assign({}, row, { message_reactions: [], media: [] });
+        let idx=messages.findIndex(function(m){return String(m.created_at)>String(nm.created_at);});
+        if(idx<0){ messages.push(nm); appendMessageRow(nm); }
+        else { const nextId=messages[idx].id; messages.splice(idx,0,nm); flushDomAppends(); const box=msgBoxEl(); const nextEl=box&&box.querySelector('[data-msg-row="'+CSS.escape(String(nextId))+'"]'); if(nextEl) nextEl.before(buildMessageRow(nm)); else appendMessageRow(nm); }
+      }
       if (row.sender_id !== currentUserId()) scheduleMarkRead();
       // إن كانت فيها مرفقات، حدّث بهدوء لاحقاً لجلبها
       if (!row.body) scheduleRefresh();
@@ -1239,8 +1243,11 @@
         }
       }
     };
-    sendChains[convId]=(sendChains[convId]||Promise.resolve()).then(run,run);
-    return sendChains[convId];
+    // 3 مسارات متوازية: تأكيد أسرع في التتابع، والترتيب محفوظ بوقت الإنشاء وإدراج المستلم في الموضع الصحيح
+    const q=sendChains[convId]||(sendChains[convId]={active:0,items:[]});
+    q.items.push(run);
+    const pump=function(){ while(q.active<3&&q.items.length){ q.active++; const fn=q.items.shift(); fn().then(function(){q.active--;pump();},function(){q.active--;pump();}); } };
+    pump();
   }
   async function sendMessage(text, file) {
     if (!currentConvId) return;
