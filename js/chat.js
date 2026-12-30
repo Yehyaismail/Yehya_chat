@@ -69,6 +69,38 @@
     .chat-img-lightbox img.zoomed { transform:scale(2); cursor:zoom-out; }
     .chat-img-lightbox-close { position:fixed; top:calc(14px + env(safe-area-inset-top)); inset-inline-start:14px; z-index:901; background:rgba(255,255,255,.94); color:#1e1b4b; border:none; border-radius:12px; padding:9px 13px; font-family:inherit; font-weight:800; font-size:13px; cursor:pointer; }
     .chat-media-audio { width:220px; margin-bottom:6px; }
+    .voice-note { display:flex; align-items:center; gap:8px; min-width:min(250px,68vw); direction:ltr; padding:2px 0 4px; }
+    .voice-play { width:38px;height:38px;border-radius:50%;border:none;background:#7c3aed;color:#fff;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center; }
+    .chat-msg-row.me .voice-play { background:#fff;color:#6d28d9; }
+    .voice-wave { flex:1;display:flex;align-items:center;gap:2px;height:34px;cursor:pointer;min-width:90px; }
+    .voice-wave i { flex:1;min-width:2px;border-radius:99px;background:rgba(124,58,237,.28); }
+    .chat-msg-row.me .voice-wave i { background:rgba(255,255,255,.38); }
+    .voice-wave i.on { background:#7c3aed; }
+    .chat-msg-row.me .voice-wave i.on { background:#fff; }
+    .voice-time { font-size:11px;font-weight:800;min-width:34px;text-align:center;direction:ltr; }
+    .voice-speed { border:1px solid rgba(124,58,237,.35);background:rgba(255,255,255,.75);color:#6d28d9;border-radius:99px;padding:2px 6px;font-size:10px;font-weight:900;cursor:pointer; }
+    .chat-mic-btn.recording { background:#dc2626;color:#fff;border-color:#dc2626;animation:voicePulse 1s infinite; }
+    @keyframes voicePulse { 50% { transform:scale(1.08); } }
+    .voice-rec-bar { display:flex;align-items:center;gap:8px; }
+    .voice-rec-dot { width:11px;height:11px;border-radius:50%;background:#dc2626;animation:voicePulse 1s infinite;flex-shrink:0; }
+    .voice-rec-wave { flex:1;display:flex;align-items:center;gap:2px;height:34px;direction:ltr;overflow:hidden; }
+    .voice-rec-wave i { flex:1;min-width:2px;border-radius:99px;background:#7c3aed;transition:height .08s; }
+    .voice-rec-time { font-weight:900;font-size:13px;direction:ltr;min-width:42px;text-align:center; }
+    .voice-rec-btn { border:none;border-radius:12px;padding:9px 11px;font-family:inherit;font-weight:900;cursor:pointer;font-size:12px; }
+    .voice-rec-cancel { background:#fee2e2;color:#991b1b; }
+    .voice-rec-send { background:var(--color-brand-gradient);color:#fff; }
+    .chat-call-btn { width:36px;height:36px;border-radius:50%;border:1px solid var(--color-border);background:var(--color-surface-muted);cursor:pointer;font-size:16px;flex-shrink:0; }
+    .call-overlay { position:fixed;inset:0;z-index:1200;background:linear-gradient(160deg,#1e1b4b,#4c1d95);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center; }
+    .call-avatar { width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900; }
+    .call-name { font-size:24px;font-weight:900; }
+    .call-status { opacity:.88;font-size:14px; }
+    .call-remote-video { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#111; }
+    .call-local-video { position:absolute;top:calc(16px + env(safe-area-inset-top));inset-inline-end:16px;width:104px;height:140px;object-fit:cover;border-radius:16px;border:2px solid rgba(255,255,255,.7);z-index:2;background:#222; }
+    .call-ui { position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;gap:14px; }
+    .call-actions { display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap; }
+    .call-action { width:58px;height:58px;border-radius:50%;border:none;background:rgba(255,255,255,.18);color:#fff;font-size:23px;cursor:pointer; }
+    .call-action.accept { background:#16a34a; } .call-action.end { background:#dc2626; }
+    .call-action.off { background:#fff;color:#4c1d95; }
     .chat-media-file { display:inline-flex; align-items:center; gap:6px; color:inherit; text-decoration:underline; font-size:12px; margin-bottom:6px; }
     .chat-reactions { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
     .chat-react-pill { background:var(--color-surface); border:1px solid var(--color-border); border-radius:999px; padding:2px 8px; font-size:12px; cursor:pointer; }
@@ -227,6 +259,7 @@
   }
   function stopListSync() { if (listSyncTimer) { clearInterval(listSyncTimer); listSyncTimer = null; } }
   function cleanupChatUI() {
+    if (typeof cancelVoiceRecording === 'function') cancelVoiceRecording(true);
     stopPolling();
     stopListSync();
     unsubscribeChannel();
@@ -646,7 +679,7 @@
       </div>
     `;
 
-    conversations.slice(0, 60).forEach(function (c) { ensureTypingChannel(c.conversation_id); });
+    conversations.slice(0, 60).forEach(function (c) { ensureTypingChannel(c.conversation_id); ensureCallChannel(c.conversation_id); });
     const pickerArea = rootRef.querySelector("#chatPickerArea");
     const convList = rootRef.querySelector("#chatConvList");
     const otherUsers = Object.values(profilesMap).filter(function (u) { return u.id !== currentUserId(); });
@@ -950,14 +983,14 @@
               mediaHtml += `<img loading="lazy" decoding="async" src="${esc(safeUrl(m.url))}" data-chat-image="${esc(safeUrl(m.url))}" class="chat-media-img" alt="" role="button" aria-label="افتح الصورة">`;
             } else if (m.resource_type === "video") {
               const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
-              if (isAudio) mediaHtml += `<audio controls src="${esc(safeUrl(m.url))}" class="chat-media-audio"></audio>`;
+              if (isAudio) mediaHtml += voiceNoteHtml(m, msg);
               else mediaHtml += `<video preload="metadata" src="${esc(safeUrl(m.url))}" controls playsinline webkit-playsinline class="chat-media-video"></video>`;
             } else {
               mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
             }
           });
         }
-        const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
+        const bodyHtml = (msg.body && msg.body !== "🎤 رسالة صوتية") ? `<div>${esc(msg.body)}</div>` : "";
         const editedMark = (msg.edited_at ? " • معدّل" : "") + (msg._pending ? " • جارٍ الإرسال…" : "") + (msg._failed ? " • ⚠️ لم تُرسل — اضغط لإعادة المحاولة" : "");
         const isRead = isMe && msgReadByOthers(msg);
         const ticksHtml = isMe ? `<span class="chat-ticks${msg._pending ? " pending" : ""}" title="${msg._pending ? "جارٍ الإرسال" : (isRead ? "قرأها المستلم" : "أُرسلت")}">${isRead ? "✓✓" : "✓"}</span>` : "";
@@ -986,10 +1019,11 @@
       if (bubble) {
         bubble.onclick = function () {
           if (selectionMode) { toggleMsgSelection(msg.id); return; }
-          if (msg._failed) { msg._failed=false; msg._pending=true; replaceMessageRow(msg); enqueueTextSend(msg); return; }
+          if (msg._failed) { msg._failed=false; msg._pending=true; replaceMessageRow(msg); if (msg._voiceBlob) sendVoiceTemp(msg); else enqueueTextSend(msg); return; }
           openMessageSheet(msg);
         };
       }
+      row.querySelectorAll(".voice-note").forEach(function (el) { bindVoiceNote(el); });
       const chk = row.querySelector("[data-chk]");
       if (chk) chk.onclick = function (e) { e.stopPropagation(); toggleMsgSelection(msg.id); };
 
@@ -1643,6 +1677,238 @@
     }
   }
 
+
+  /* ================= الرسائل الصوتية ================= */
+  function fmtDur(sec){ sec=Math.max(0,Math.round(Number(sec)||0)); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
+  function voiceBars(seed,n){ let h=0; const str=String(seed||"voice"); for(let i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0;
+    let out=""; for(let i=0;i<(n||28);i++){ h=(h*1103515245+12345)>>>0; const v=18+((h>>8)%72); out+='<i style="height:'+v+'%"></i>'; } return out; }
+  function voiceNoteHtml(m,msg){
+    const src=String(m.url||"").startsWith("blob:")?m.url:safeUrl(m.url);
+    const dur=m.duration_seconds||0;
+    return '<div class="voice-note" data-voice data-duration="'+esc(dur)+'">'
+      +'<button type="button" class="voice-play" aria-label="تشغيل الرسالة الصوتية">▶</button>'
+      +'<div class="voice-wave" role="slider" aria-label="موضع التشغيل">'+voiceBars((msg&&msg.id)||src,28)+'</div>'
+      +'<span class="voice-time">'+fmtDur(dur)+'</span>'
+      +'<button type="button" class="voice-speed" aria-label="سرعة التشغيل">1×</button>'
+      +'<audio preload="metadata" src="'+esc(src)+'" style="display:none"></audio></div>';
+  }
+  function bindVoiceNote(el){
+    const audio=el.querySelector("audio"), play=el.querySelector(".voice-play"), wave=el.querySelector(".voice-wave"),
+      time=el.querySelector(".voice-time"), speed=el.querySelector(".voice-speed"), bars=Array.from(wave.querySelectorAll("i"));
+    let dur=Number(el.dataset.duration)||0;
+    function paint(){ const d=(isFinite(audio.duration)&&audio.duration>0)?audio.duration:dur;
+      const cur=audio.currentTime||0; const ratio=d?Math.min(1,cur/d):0;
+      bars.forEach(function(b,i){ b.classList.toggle("on", i/bars.length<=ratio); });
+      time.textContent=fmtDur(audio.paused&&cur===0?d:cur); play.textContent=audio.paused?"▶":"⏸"; }
+    audio.addEventListener("loadedmetadata",function(){ if(isFinite(audio.duration)&&audio.duration>0) dur=audio.duration; paint(); });
+    audio.addEventListener("timeupdate",paint); audio.addEventListener("play",paint);
+    audio.addEventListener("pause",paint); audio.addEventListener("ended",function(){ audio.currentTime=0; paint(); });
+    play.onclick=function(e){ e.stopPropagation();
+      document.querySelectorAll(".voice-note audio").forEach(function(a){ if(a!==audio&&!a.paused) a.pause(); });
+      if(audio.paused) audio.play().catch(function(){ ctxRef&&ctxRef.toast("تعذّر تشغيل الصوت — تحقق من النت"); }); else audio.pause(); };
+    wave.onclick=function(e){ e.stopPropagation(); const r=wave.getBoundingClientRect(); const ratio=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+      const d=(isFinite(audio.duration)&&audio.duration>0)?audio.duration:dur; if(d){ audio.currentTime=ratio*d; paint(); } };
+    speed.onclick=function(e){ e.stopPropagation(); const rates=[1,1.5,2]; const i=rates.indexOf(audio.playbackRate);
+      audio.playbackRate=rates[(i+1)%rates.length]; speed.textContent=String(audio.playbackRate).replace(".5",".5")+"×"; };
+    paint();
+  }
+  let voiceRec=null;
+  function stopVoiceTracks(){ if(voiceRec){ try{voiceRec.stream&&voiceRec.stream.getTracks().forEach(function(t){t.stop();});}catch(_){}
+    try{voiceRec.audioCtx&&voiceRec.audioCtx.close();}catch(_){} clearInterval(voiceRec.timer); cancelAnimationFrame(voiceRec.raf); } }
+  function cancelVoiceRecording(silent){ if(!voiceRec) return; const r=voiceRec; r.cancelled=true; stopVoiceTracks();
+    try{ if(r.recorder&&r.recorder.state!=="inactive") r.recorder.stop(); }catch(_){}
+    voiceRec=null; restoreComposer(); if(!silent&&ctxRef) ctxRef.toast("أُلغي التسجيل"); }
+  function restoreComposer(){ const bar=rootRef&&rootRef.querySelector("#voiceRecBar"); const comp=rootRef&&rootRef.querySelector("#chatComposerRow");
+    if(bar) bar.remove(); if(comp) comp.style.display=""; }
+  async function startVoiceRecording(){
+    if(voiceRec) return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==="undefined"){
+      ctxRef.toast("التسجيل الصوتي غير مدعوم في هذا المتصفح — افتح الرابط في Safari أو Chrome"); return; }
+    let stream;
+    try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
+    catch(err){ ctxRef.toast(err&&err.name==="NotAllowedError"?"لم يُسمح بالميكروفون — اسمح به من إعدادات المتصفح ثم حاول":"تعذّر فتح الميكروفون"); return; }
+    const candidates=["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/ogg"];
+    const mime=candidates.find(function(c){ try{return MediaRecorder.isTypeSupported(c);}catch(_){return false;} })||"";
+    let recorder; try{ recorder=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000}); }
+    catch(_){ recorder=new MediaRecorder(stream); }
+    const wrap=rootRef.querySelector("#chatComposerWrap"), comp=rootRef.querySelector("#chatComposerRow");
+    if(!wrap||!comp){ stream.getTracks().forEach(function(t){t.stop();}); return; }
+    comp.style.display="none";
+    const bar=document.createElement("div"); bar.id="voiceRecBar"; bar.className="voice-rec-bar";
+    bar.innerHTML='<span class="voice-rec-dot"></span><div class="voice-rec-wave">'+voiceBars("rec",24)+'</div>'
+      +'<span class="voice-rec-time" id="voiceRecTime">0:00</span>'
+      +'<button type="button" class="voice-rec-btn voice-rec-cancel" id="voiceCancelBtn">🗑 إلغاء</button>'
+      +'<button type="button" class="voice-rec-btn voice-rec-send" id="voiceSendBtn">إرسال ➤</button>';
+    wrap.appendChild(bar);
+    const started=Date.now(); const chunks=[];
+    voiceRec={stream:stream,recorder:recorder,chunks:chunks,started:started,mime:recorder.mimeType||mime||"audio/webm",cancelled:false,send:false};
+    recorder.ondataavailable=function(e){ if(e.data&&e.data.size) chunks.push(e.data); };
+    recorder.onstop=function(){ const r=voiceRec; const dur=Math.max(1,Math.round((Date.now()-started)/1000));
+      stopVoiceTracks(); voiceRec=null; restoreComposer();
+      if(!r||r.cancelled||!r.send) return;
+      const blob=new Blob(chunks,{type:r.mime}); if(blob.size<800){ ctxRef.toast("التسجيل قصير جداً"); return; }
+      queueVoiceMessage(blob,dur,r.mime); };
+    bar.querySelector("#voiceCancelBtn").onclick=function(){ cancelVoiceRecording(false); };
+    bar.querySelector("#voiceSendBtn").onclick=function(){ if(voiceRec){ voiceRec.send=true; try{recorder.stop();}catch(_){} } };
+    const timeEl=bar.querySelector("#voiceRecTime");
+    voiceRec.timer=setInterval(function(){ const sec=Math.floor((Date.now()-started)/1000); timeEl.textContent=fmtDur(sec);
+      if(sec>=300&&voiceRec){ voiceRec.send=true; try{recorder.stop();}catch(_){} } },250);
+    try{ const AC=window.AudioContext||window.webkitAudioContext; if(AC){ const ac=new AC(); voiceRec.audioCtx=ac;
+      const src=ac.createMediaStreamSource(stream), an=ac.createAnalyser(); an.fftSize=256; src.connect(an);
+      const data=new Uint8Array(an.frequencyBinCount), bars=Array.from(bar.querySelectorAll(".voice-rec-wave i"));
+      const draw=function(){ if(!voiceRec) return; an.getByteFrequencyData(data);
+        bars.forEach(function(b,i){ const v=data[Math.floor(i/bars.length*data.length*0.7)]||0; b.style.height=(14+v/255*86)+"%"; });
+        voiceRec.raf=requestAnimationFrame(draw); }; draw(); } }catch(_){}
+    recorder.start(250);
+    if(navigator.vibrate) navigator.vibrate(30);
+  }
+  function queueVoiceMessage(blob,dur,mime){
+    const replyId=replyTo?replyTo.id:null; replyTo=null; renderComposerBanner();
+    const temp={id:newMsgId(),conversation_id:currentConvId,sender_id:currentUserId(),body:"🎤 رسالة صوتية",
+      reply_to_id:replyId,created_at:new Date().toISOString(),message_reactions:[],
+      media:[{resource_type:"video",mime:mime,url:URL.createObjectURL(blob),duration_seconds:dur,original_filename:"voice"}],
+      _pending:true,_voiceBlob:blob,_voiceDur:dur,_voiceMime:mime};
+    messages.push(temp); appendMessageRow(temp); sendVoiceTemp(temp);
+  }
+  async function sendVoiceTemp(temp){
+    const convId=temp.conversation_id;
+    try{
+      const ext=temp._voiceMime.indexOf("mp4")>=0?"m4a":(temp._voiceMime.indexOf("ogg")>=0?"ogg":"webm");
+      const file=new File([temp._voiceBlob],"voice-"+Date.now()+"."+ext,{type:temp._voiceMime});
+      const uploaded=await window.CLCloud.uploadAuto(file);
+      const {data:msg,error:msgErr}=await ctxRef.sb.from("messages").insert({id:temp.id,
+        conversation_id:convId,sender_id:temp.sender_id,body:"🎤 رسالة صوتية",reply_to_id:temp.reply_to_id,
+        created_at:temp.created_at}).select().single();
+      if(msgErr) throw msgErr;
+      // نسخة m4a من Cloudinary تشتغل على آيفون وأندرويد مهما كانت صيغة التسجيل
+      const playUrl=String(uploaded.url||"").replace("/video/upload/","/video/upload/f_m4a/").replace(/\.[a-z0-9]+(\?.*)?$/i,".m4a");
+      const mediaRow={message_id:msg.id,owner_id:temp.sender_id,cloudinary_public_id:uploaded.cloudinary_public_id,
+        resource_type:uploaded.resource_type,url:playUrl,mime:"audio/mp4",size_bytes:uploaded.size_bytes,
+        width:null,height:null,duration_seconds:uploaded.duration_seconds||temp._voiceDur,
+        original_filename:file.name,folder:uploaded.folder};
+      const {error:medErr}=await ctxRef.sb.from("media").insert(mediaRow); if(medErr) throw medErr;
+      const saved=Object.assign({},msg,{message_reactions:[],media:[mediaRow]});
+      const i=messages.findIndex(function(m){return m.id===temp.id;}); if(i>=0) messages[i]=saved;
+      if(currentConvId===convId) replaceMessageRow(saved,temp.id);
+      pingNotifySoon();
+    }catch(err){ console.error(err); temp._pending=false; temp._failed=true;
+      if(currentConvId===convId) replaceMessageRow(temp);
+      ctxRef.toast("تعذّر إرسال الصوت — اضغط الرسالة لإعادة المحاولة"); }
+  }
+
+  /* ================= مكالمات صوت وفيديو WebRTC ================= */
+  const callChannels={}; let callState=null, callMe=null, callInitStarted=false;
+  function callSb(){ return (ctxRef&&ctxRef.sb)||window.ChatProSB||null; }
+  function callToast(t){ if(ctxRef&&ctxRef.toast) ctxRef.toast(t); else { const d=document.createElement("div");
+    d.textContent=t; d.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e1b4b;color:#fff;padding:11px 18px;border-radius:14px;z-index:1300;font-weight:800;font-family:inherit";
+    document.body.appendChild(d); setTimeout(function(){d.remove();},3500); } }
+  function ensureCallChannel(convId){ const sb=callSb(); if(!sb||!convId||callChannels[convId]) return callChannels[convId];
+    const ch=sb.channel("chat_call_"+convId,{config:{broadcast:{self:false}}});
+    ch.on("broadcast",{event:"call"},function(p){ handleCallSignal(convId,p&&p.payload); });
+    ch.subscribe(); callChannels[convId]=ch; return ch; }
+  function sendCallSignal(convId,payload){ const ch=ensureCallChannel(convId); if(!ch) return;
+    try{ ch.send({type:"broadcast",event:"call",payload:payload}); }catch(_){} }
+  async function initCallListener(){ if(callInitStarted) return; callInitStarted=true;
+    const tick=async function(){ try{ const sb=window.ChatProSB; if(!sb) return;
+      const {data}=await sb.auth.getSession(); const user=data&&data.session&&data.session.user; if(!user) return;
+      callMe=user.id;
+      const {data:convs}=await sb.rpc("get_my_conversations");
+      (convs||[]).forEach(function(c){ ensureCallChannel(c.conversation_id||c.id); });
+    }catch(_){} };
+    tick(); setInterval(tick,60000); }
+  function callOverlay(){ let el=document.getElementById("callOverlay"); if(el) return el;
+    el=document.createElement("div"); el.id="callOverlay"; el.className="call-overlay"; document.body.appendChild(el); return el; }
+  function paintCall(){ if(!callState) return; const el=callOverlay(); const c=callState;
+    const secs=c.connectedAt?Math.floor((Date.now()-c.connectedAt)/1000):0;
+    el.innerHTML=(c.kind==="video"?'<video class="call-remote-video" id="callRemoteVideo" autoplay playsinline></video><video class="call-local-video" id="callLocalVideo" autoplay playsinline muted></video>':'')
+      +'<div class="call-ui">'+(c.kind==="video"?"":'<div class="call-avatar">'+esc((c.peerName||"؟").trim()[0]||"؟")+'</div>')
+      +'<div class="call-name">'+esc(c.peerName||"مكالمة")+'</div>'
+      +'<div class="call-status">'+esc(c.status)+(c.connectedAt?" • "+fmtDur(secs):"")+'</div>'
+      +'<div class="call-actions">'
+      +(c.incoming&&!c.accepted?'<button class="call-action accept" id="callAccept" aria-label="رد">📞</button>':"")
+      +'<button class="call-action'+(c.muted?" off":"")+'" id="callMute" aria-label="كتم">🎙️</button>'
+      +(c.kind==="video"?'<button class="call-action'+(c.camOff?" off":"")+'" id="callCam" aria-label="الكاميرا">🎥</button>':"")
+      +'<button class="call-action end" id="callEnd" aria-label="إنهاء">📞</button></div></div>';
+    const rv=el.querySelector("#callRemoteVideo"), lv=el.querySelector("#callLocalVideo");
+    if(rv&&c.remoteStream) rv.srcObject=c.remoteStream;
+    if(lv&&c.localStream) lv.srcObject=c.localStream;
+    const acc=el.querySelector("#callAccept"); if(acc) acc.onclick=acceptCall;
+    el.querySelector("#callEnd").onclick=function(){ endCall(true); };
+    el.querySelector("#callMute").onclick=function(){ c.muted=!c.muted;
+      if(c.localStream) c.localStream.getAudioTracks().forEach(function(t){t.enabled=!c.muted;}); paintCall(); };
+    const cam=el.querySelector("#callCam"); if(cam) cam.onclick=function(){ c.camOff=!c.camOff;
+      if(c.localStream) c.localStream.getVideoTracks().forEach(function(t){t.enabled=!c.camOff;}); paintCall(); };
+  }
+  function newPeer(){ const pc=new RTCPeerConnection({iceServers:[
+      {urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+    pc.onicecandidate=function(e){ if(e.candidate&&callState) sendCallSignal(callState.convId,
+      {type:"ice",callId:callState.callId,from:callMe,to:callState.peerId,candidate:e.candidate.toJSON()}); };
+    pc.ontrack=function(e){ if(!callState) return; callState.remoteStream=e.streams[0]||new MediaStream([e.track]);
+      if(!callState.connectedAt){ callState.connectedAt=Date.now(); callState.status="متصل"; startCallTimer(); } paintCall(); };
+    pc.onconnectionstatechange=function(){ if(!callState) return;
+      if(pc.connectionState==="connected"&&!callState.connectedAt){ callState.connectedAt=Date.now(); callState.status="متصل"; startCallTimer(); paintCall(); }
+      if(pc.connectionState==="failed"){ callToast("تعذّر اتصال المكالمة على هذه الشبكة"); endCall(true); }
+      if(pc.connectionState==="disconnected") callState.status="جارٍ إعادة الاتصال…",paintCall(); };
+    return pc; }
+  function startCallTimer(){ if(callState&&!callState.timer) callState.timer=setInterval(paintCall,1000); }
+  async function getCallMedia(kind){ return navigator.mediaDevices.getUserMedia(
+    kind==="video"?{audio:{echoCancellation:true,noiseSuppression:true},video:{facingMode:"user"}}
+                  :{audio:{echoCancellation:true,noiseSuppression:true}}); }
+  async function startCall(kind){ const conv=conversations.find(function(c){return c.conversation_id===currentConvId;});
+    const other=conv&&getOtherUser(conv); if(!other){ callToast("المكالمات للمحادثات الفردية حالياً"); return; }
+    if(callState){ callToast("أنت في مكالمة الآن"); return; }
+    if(!navigator.mediaDevices||!window.RTCPeerConnection){ callToast("المكالمات غير مدعومة في هذا المتصفح"); return; }
+    callMe=currentUserId();
+    callState={callId:newMsgId(),convId:currentConvId,peerId:other.id,peerName:other.display_name||convTitle(conv),
+      kind:kind,status:"جارٍ الاتصال…",incoming:false,accepted:true,iceQueue:[]};
+    paintCall();
+    try{ callState.localStream=await getCallMedia(kind); }
+    catch(err){ callToast(err&&err.name==="NotAllowedError"?"اسمح بالميكروفون"+(kind==="video"?" والكاميرا":"")+" لبدء المكالمة":"تعذّر فتح الميكروفون"); cleanupCall(); return; }
+    if(!callState) return;
+    callState.pc=newPeer(); callState.localStream.getTracks().forEach(function(t){callState.pc.addTrack(t,callState.localStream);});
+    paintCall();
+    const offer=await callState.pc.createOffer(); await callState.pc.setLocalDescription(offer);
+    const me=(ctxRef.state.profile||{}).display_name||"";
+    sendCallSignal(currentConvId,{type:"offer",callId:callState.callId,from:callMe,to:other.id,name:me,kind:kind,sdp:offer});
+    callState.timeout=setTimeout(function(){ if(callState&&!callState.connectedAt){ logCallMessage("📞 مكالمة لم يُرد عليها"); endCall(true); } },45000);
+  }
+  async function acceptCall(){ const c=callState; if(!c||!c.offer) return; c.accepted=true; c.status="جارٍ الاتصال…"; paintCall();
+    try{ c.localStream=await getCallMedia(c.kind); }
+    catch(err){ callToast("اسمح بالميكروفون"+(c.kind==="video"?" والكاميرا":"")+" للرد"); endCall(true); return; }
+    if(callState!==c) return;
+    c.pc=newPeer(); c.localStream.getTracks().forEach(function(t){c.pc.addTrack(t,c.localStream);});
+    await c.pc.setRemoteDescription(c.offer);
+    for(const cand of c.iceQueue){ try{await c.pc.addIceCandidate(cand);}catch(_){} } c.iceQueue=[];
+    const ans=await c.pc.createAnswer(); await c.pc.setLocalDescription(ans); paintCall();
+    sendCallSignal(c.convId,{type:"answer",callId:c.callId,from:callMe,to:c.peerId,sdp:ans}); }
+  async function handleCallSignal(convId,p){ if(!p||!callMe||p.from===callMe||p.to!==callMe) return;
+    if(p.type==="offer"){ if(callState){ sendCallSignal(convId,{type:"busy",callId:p.callId,from:callMe,to:p.from}); return; }
+      callState={callId:p.callId,convId:convId,peerId:p.from,peerName:p.name||"مكالمة واردة",kind:p.kind||"audio",
+        status:(p.kind==="video"?"مكالمة فيديو واردة…":"مكالمة صوتية واردة…"),incoming:true,accepted:false,offer:p.sdp,iceQueue:[]};
+      paintCall(); if(navigator.vibrate) navigator.vibrate([300,150,300,150,300]);
+      callState.timeout=setTimeout(function(){ if(callState&&callState.callId===p.callId&&!callState.accepted) cleanupCall(); },45000);
+      return; }
+    if(!callState||p.callId!==callState.callId) return;
+    if(p.type==="answer"&&callState.pc){ await callState.pc.setRemoteDescription(p.sdp);
+      for(const cand of callState.iceQueue){ try{await callState.pc.addIceCandidate(cand);}catch(_){} } callState.iceQueue=[]; }
+    else if(p.type==="ice"){ if(callState.pc&&callState.pc.remoteDescription){ try{await callState.pc.addIceCandidate(p.candidate);}catch(_){} }
+      else callState.iceQueue.push(p.candidate); }
+    else if(p.type==="reject"){ callToast("رُفضت المكالمة"); logCallMessage("📞 مكالمة مرفوضة"); cleanupCall(); }
+    else if(p.type==="busy"){ callToast("الطرف الآخر مشغول بمكالمة"); cleanupCall(); }
+    else if(p.type==="end"){ callToast("انتهت المكالمة"); cleanupCall(); } }
+  function logCallMessage(text){ try{ const sb=callSb(); if(!sb||!callState) return;
+    sb.from("messages").insert({conversation_id:callState.convId,sender_id:callMe,body:text}).then(function(){},function(){}); }catch(_){} }
+  function cleanupCall(){ const c=callState; callState=null;
+    if(c){ clearTimeout(c.timeout); clearInterval(c.timer);
+      try{c.localStream&&c.localStream.getTracks().forEach(function(t){t.stop();});}catch(_){}
+      try{c.pc&&c.pc.close();}catch(_){} }
+    const el=document.getElementById("callOverlay"); if(el) el.remove(); }
+  function endCall(notify){ const c=callState; if(!c) return;
+    if(c.incoming&&!c.accepted){ sendCallSignal(c.convId,{type:"reject",callId:c.callId,from:callMe,to:c.peerId}); }
+    else if(notify){ sendCallSignal(c.convId,{type:"end",callId:c.callId,from:callMe,to:c.peerId});
+      if(!c.incoming&&c.connectedAt) logCallMessage((c.kind==="video"?"🎥 مكالمة فيديو":"📞 مكالمة صوتية")+" • "+fmtDur((Date.now()-c.connectedAt)/1000)); }
+    cleanupCall(); }
+
   async function openConversation(convId) {
     stopListSync();
     allMsgMeta = {}; allMetaLoaded = false;
@@ -1669,14 +1935,17 @@
             <div class="chat-room-title">${esc(conv ? convTitle(conv) : "محادثة")}</div>
             <div class="chat-room-sub" id="chatRoomSub"></div>
           </div>
+          <button class="chat-call-btn" id="chatAudioCallBtn" title="مكالمة صوتية" aria-label="مكالمة صوتية">📞</button>
+          <button class="chat-call-btn" id="chatVideoCallBtn" title="مكالمة فيديو" aria-label="مكالمة فيديو">🎥</button>
           <button class="chat-select-btn" id="chatSelectBtn" title="تحديد رسائل">☑️ تحديد</button>
         </div>
         <div class="chat-messages" id="chatMessagesBox"></div>
         <div class="chat-composer-wrap" id="chatComposerWrap">
           <div class="chat-banner" id="chatComposerBanner" style="display:none;"></div>
-          <div class="chat-composer">
+          <div class="chat-composer" id="chatComposerRow">
             <input type="file" id="chatFileInput" style="display:none;" accept="image/*,video/*,audio/*,.pdf">
             <button class="chat-icon-btn" id="chatAttachBtn" title="إرفاق">📎</button>
+            <button class="chat-icon-btn chat-mic-btn" id="chatMicBtn" title="تسجيل صوتي" aria-label="تسجيل رسالة صوتية">🎙️</button>
             <textarea id="chatTextInput" rows="1" placeholder="اكتب رسالتك هنا..."></textarea>
             <button class="chat-send-btn" id="chatSendBtn" title="إرسال">➤</button>
           </div>
@@ -1730,6 +1999,13 @@
       }
     };
     attachBtn.onclick = function () { fileInput.click(); };
+    const micBtn = rootRef.querySelector("#chatMicBtn");
+    if (micBtn) micBtn.onclick = function () { startVoiceRecording(); };
+    const acBtn = rootRef.querySelector("#chatAudioCallBtn");
+    if (acBtn) acBtn.onclick = function () { startCall("audio"); };
+    const vcBtn = rootRef.querySelector("#chatVideoCallBtn");
+    if (vcBtn) vcBtn.onclick = function () { startCall("video"); };
+    ensureCallChannel(convId);
     fileInput.onchange = async function () {
       if (!fileInput.files || !fileInput.files.length) return;
       const file = fileInput.files[0];
@@ -1758,6 +2034,7 @@
 
   window.addEventListener("resize", fitChatHeight);
 
+  initCallListener();
   window.ChatPro = {
     cleanup() { cleanupChatUI(); window.__chatOpenConvId = null; },
     openById(convId) {
