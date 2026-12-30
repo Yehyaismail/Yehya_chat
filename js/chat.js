@@ -1805,7 +1805,9 @@
   function ensureCallChannel(convId){ const sb=callSb(); if(!sb||!convId||callChannels[convId]) return callChannels[convId];
     const ch=sb.channel("chat_call_"+convId,{config:{broadcast:{self:false}}});
     ch.on("broadcast",{event:"call"},function(p){ handleCallSignal(convId,p&&p.payload); });
-    ch.subscribe(); callChannels[convId]=ch; return ch; }
+    ch.subscribe(function(status){ if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
+      if(callChannels[convId]===ch) delete callChannels[convId]; } });
+    callChannels[convId]=ch; return ch; }
   function sendCallSignal(convId,payload){ const ch=ensureCallChannel(convId); if(!ch) return;
     try{ ch.send({type:"broadcast",event:"call",payload:payload}); }catch(_){} }
   async function initCallListener(){ if(callInitStarted) return; callInitStarted=true;
@@ -1815,7 +1817,14 @@
       const {data:convs}=await sb.rpc("get_my_conversations");
       (convs||[]).forEach(function(c){ ensureCallChannel(c.conversation_id||c.id); });
     }catch(_){} };
-    tick(); setInterval(tick,60000); }
+    tick();
+    // Retry quickly until the listener is actually subscribed (the first
+    // tick can run before the session/client exists, which made incoming
+    // calls ring nowhere for up to a minute), then refresh once a minute.
+    let ticks=0;
+    setInterval(function(){ ticks++;
+      if(!callMe||!Object.keys(callChannels).length||ticks%12===0) tick();
+    },5000); }
   function callOverlay(){ let el=document.getElementById("callOverlay"); if(el) return el;
     el=document.createElement("div"); el.id="callOverlay"; el.className="call-overlay"; document.body.appendChild(el); return el; }
   function paintCall(){ if(!callState) return; const el=callOverlay(); const c=callState;
