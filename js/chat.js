@@ -1932,7 +1932,7 @@
     sendCallSignal(currentConvId,{type:"offer",callId:callState.callId,from:callMe,to:other.id,name:me,kind:kind,sdp:offer});
     callState.timeout=setTimeout(function(){ if(callState&&!callState.connectedAt){ logCallMessage("📞 مكالمة لم يُرد عليها"); endCall(true); } },45000);
   }
-  async function acceptCall(){ const c=callState; if(!c||!c.offer) return; c.accepted=true; c.status="جارٍ الاتصال…"; paintCall();
+  async function acceptCall(){ const c=callState; if(!c||!c.offer||c.accepted) return; c.accepted=true; c.status="جارٍ الاتصال…"; paintCall();
     let iceServers=null;
     try{ const both=await Promise.all([getCallMedia(c.kind),fetchIceServers()]);
       c.localStream=both[0]; iceServers=both[1]; }
