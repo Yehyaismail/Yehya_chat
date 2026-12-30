@@ -1820,24 +1820,51 @@
     el=document.createElement("div"); el.id="callOverlay"; el.className="call-overlay"; document.body.appendChild(el); return el; }
   function paintCall(){ if(!callState) return; const el=callOverlay(); const c=callState;
     const secs=c.connectedAt?Math.floor((Date.now()-c.connectedAt)/1000):0;
-    el.innerHTML=(c.kind==="video"?'<video class="call-remote-video" id="callRemoteVideo" autoplay playsinline></video><video class="call-local-video" id="callLocalVideo" autoplay playsinline muted></video>':'')
-      +'<div class="call-ui">'+(c.kind==="video"?"":'<div class="call-avatar">'+esc((c.peerName||"؟").trim()[0]||"؟")+'</div>')
-      +'<div class="call-name">'+esc(c.peerName||"مكالمة")+'</div>'
-      +'<div class="call-status">'+esc(c.status)+(c.connectedAt?" • "+fmtDur(secs):"")+'</div>'
-      +'<div class="call-actions">'
-      +(c.incoming&&!c.accepted?'<button class="call-action accept" id="callAccept" aria-label="رد">📞</button>':"")
-      +'<button class="call-action'+(c.muted?" off":"")+'" id="callMute" aria-label="كتم">🎙️</button>'
-      +(c.kind==="video"?'<button class="call-action'+(c.camOff?" off":"")+'" id="callCam" aria-label="الكاميرا">🎥</button>':"")
-      +'<button class="call-action end" id="callEnd" aria-label="إنهاء">📞</button></div></div>';
-    const rv=el.querySelector("#callRemoteVideo"), lv=el.querySelector("#callLocalVideo");
-    if(rv&&c.remoteStream) rv.srcObject=c.remoteStream;
-    if(lv&&c.localStream) lv.srcObject=c.localStream;
-    const acc=el.querySelector("#callAccept"); if(acc) acc.onclick=acceptCall;
-    el.querySelector("#callEnd").onclick=function(){ endCall(true); };
-    el.querySelector("#callMute").onclick=function(){ c.muted=!c.muted;
-      if(c.localStream) c.localStream.getAudioTracks().forEach(function(t){t.enabled=!c.muted;}); paintCall(); };
-    const cam=el.querySelector("#callCam"); if(cam) cam.onclick=function(){ c.camOff=!c.camOff;
-      if(c.localStream) c.localStream.getVideoTracks().forEach(function(t){t.enabled=!c.camOff;}); paintCall(); };
+    // Build the overlay ONCE per call. Rebuilding it every second (timer)
+    // destroyed the remote media element and cut the incoming audio, and
+    // audio calls had no playback element at all, so they were silent.
+    if(el.dataset.callId!==c.callId){
+      el.dataset.callId=c.callId;
+      el.innerHTML=(c.kind==="video"
+          ?'<video class="call-remote-video" id="callRemoteVideo" autoplay playsinline></video><video class="call-local-video" id="callLocalVideo" autoplay playsinline muted></video>'
+          :'<audio id="callRemoteAudio" autoplay playsinline></audio>')
+        +'<div class="call-ui">'+(c.kind==="video"?"":'<div class="call-avatar">'+esc((c.peerName||"؟").trim()[0]||"؟")+'</div>')
+        +'<div class="call-name">'+esc(c.peerName||"مكالمة")+'</div>'
+        +'<div class="call-status" id="callStatus"></div>'
+        +'<div class="call-actions">'
+        +'<button class="call-action accept" id="callAccept" aria-label="رد" style="display:none">📞</button>'
+        +'<button class="call-action" id="callMute" aria-label="كتم">🎙️</button>'
+        +(c.kind==="video"?'<button class="call-action" id="callCam" aria-label="الكاميرا">🎥</button>':"")
+        +'<button class="call-action end" id="callEnd" aria-label="إنهاء">📞</button></div></div>';
+      el.querySelector("#callAccept").onclick=acceptCall;
+      el.querySelector("#callEnd").onclick=function(){ endCall(true); };
+      el.querySelector("#callMute").onclick=function(){ c.muted=!c.muted;
+        if(c.localStream) c.localStream.getAudioTracks().forEach(function(t){t.enabled=!c.muted;}); paintCall(); };
+      const cam=el.querySelector("#callCam");
+      if(cam) cam.onclick=function(){ c.camOff=!c.camOff;
+        if(c.localStream) c.localStream.getVideoTracks().forEach(function(t){t.enabled=!c.camOff;}); paintCall(); };
+      // If the browser blocks autoplay, the first tap anywhere retries it.
+      el.addEventListener("click",function(){ playRemoteMedia(); });
+    }
+    const st=el.querySelector("#callStatus");
+    if(st) st.textContent=c.status+(c.connectedAt?" • "+fmtDur(secs):"");
+    const acc=el.querySelector("#callAccept");
+    if(acc) acc.style.display=(c.incoming&&!c.accepted)?"":"none";
+    const mute=el.querySelector("#callMute");
+    if(mute) mute.className="call-action"+(c.muted?" off":"");
+    const cam2=el.querySelector("#callCam");
+    if(cam2) cam2.className="call-action"+(c.camOff?" off":"");
+    const lv=el.querySelector("#callLocalVideo");
+    if(lv&&c.localStream&&lv.srcObject!==c.localStream){ lv.srcObject=c.localStream; lv.play&&lv.play().catch(function(){}); }
+    playRemoteMedia();
+  }
+  function playRemoteMedia(){ const c=callState; if(!c||!c.remoteStream) return;
+    const el=document.getElementById("callOverlay"); if(!el) return;
+    const rv=el.querySelector("#callRemoteVideo")||el.querySelector("#callRemoteAudio");
+    if(!rv) return;
+    if(rv.srcObject!==c.remoteStream) rv.srcObject=c.remoteStream;
+    rv.muted=false; rv.volume=1;
+    if(rv.paused){ const pr=rv.play&&rv.play(); if(pr&&pr.catch) pr.catch(function(){}); }
   }
   let iceCache=null;
   async function fetchIceServers(){
@@ -1861,7 +1888,11 @@
       {urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun.l.google.com:19302"}]});
     pc.onicecandidate=function(e){ if(e.candidate&&callState) sendCallSignal(callState.convId,
       {type:"ice",callId:callState.callId,from:callMe,to:callState.peerId,candidate:e.candidate.toJSON()}); };
-    pc.ontrack=function(e){ if(!callState) return; callState.remoteStream=e.streams[0]||new MediaStream([e.track]);
+    pc.ontrack=function(e){ if(!callState) return;
+      if(!callState.remoteStream) callState.remoteStream=new MediaStream();
+      if(!callState.remoteStream.getTracks().some(function(t){return t.id===e.track.id;}))
+        callState.remoteStream.addTrack(e.track);
+      e.track.onunmute=function(){ playRemoteMedia(); };
       if(!callState.connectedAt){ callState.connectedAt=Date.now(); callState.status="متصل"; startCallTimer(); } paintCall(); };
     pc.onconnectionstatechange=function(){ if(!callState) return;
       if(pc.connectionState==="connected"&&!callState.connectedAt){ callState.connectedAt=Date.now(); callState.status="متصل"; startCallTimer(); paintCall(); }
