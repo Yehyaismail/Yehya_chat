@@ -32,6 +32,7 @@
     .chat-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
     .chat-conv-info { flex:1; min-width:0; }
     .chat-conv-title { font-size:14px; font-weight:700; display:flex; align-items:center; gap:5px; }
+    .chat-conv-preview.typing { color:#059669; font-weight:800; }
     .chat-conv-preview { font-size:12px; color:var(--color-text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
     .chat-conv-meta { display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0; }
     .chat-conv-time { font-size:10px; color:var(--color-text-muted); }
@@ -310,6 +311,55 @@
       ctxRef.sb.removeChannel(activeChannel);
       activeChannel = null;
     }
+  }
+  // «جاري الكتابة…» كواتساب: قناة ثابتة لكل محادثة تعمل في القائمة وداخل المحادثة
+  const typingChannels = {}; // convId -> channel
+  const typingState = {}; // convId -> {user_id,name,timer}
+  function typingLabel(convId) {
+    const t = typingState[convId]; if (!t) return null;
+    const conv = conversations.find(function (c) { return c.conversation_id === convId; });
+    if (conv && conv.type === "group" && t.name) return t.name + " يكتب…";
+    return "جاري الكتابة…";
+  }
+  function paintTyping(convId) {
+    const label = typingLabel(convId);
+    document.querySelectorAll('[data-conv-preview="' + convId + '"]').forEach(function (el) {
+      if (label) { el.textContent = label; el.classList.add("typing"); }
+      else {
+        el.classList.remove("typing");
+        const conv = conversations.find(function (c) { return c.conversation_id === convId; });
+        el.textContent = conv && conv.last_message ? (conv.last_message.body || "📎 مرفق") : "ابدأ المحادثة...";
+      }
+    });
+    if (currentConvId === convId) updateRoomSub();
+  }
+  function setTyping(convId, payload) {
+    if (!payload || payload.user_id === currentUserId()) return;
+    const prev = typingState[convId];
+    if (prev) clearTimeout(prev.timer);
+    typingState[convId] = { user_id: payload.user_id, name: payload.name || "",
+      timer: setTimeout(function () { delete typingState[convId]; paintTyping(convId); }, 3500) };
+    paintTyping(convId);
+  }
+  function clearTyping(convId, userId) {
+    const t = typingState[convId];
+    if (!t || (userId && t.user_id !== userId)) return;
+    clearTimeout(t.timer); delete typingState[convId]; paintTyping(convId);
+  }
+  function ensureTypingChannel(convId) {
+    if (!convId || !ctxRef || !ctxRef.sb || typingChannels[convId]) return typingChannels[convId];
+    const ch = ctxRef.sb.channel("chat_typing_" + convId, { config: { broadcast: { self: false } } });
+    ch.on("broadcast", { event: "typing" }, function (p) { setTyping(convId, p && p.payload); });
+    ch.on("broadcast", { event: "typing_stop" }, function (p) { clearTyping(convId, p && p.payload && p.payload.user_id); });
+    ch.subscribe();
+    typingChannels[convId] = ch;
+    return ch;
+  }
+  function sendTyping(convId, stop) {
+    const ch = ensureTypingChannel(convId); if (!ch) return;
+    const me = ctxRef.state.profile || {};
+    try { ch.send({ type: "broadcast", event: stop ? "typing_stop" : "typing",
+      payload: { user_id: currentUserId(), name: me.display_name || "" } }); } catch (_) {}
   }
   let lastTouchAt = 0;
   async function touchLastSeen() {
@@ -596,6 +646,7 @@
       </div>
     `;
 
+    conversations.slice(0, 60).forEach(function (c) { ensureTypingChannel(c.conversation_id); });
     const pickerArea = rootRef.querySelector("#chatPickerArea");
     const convList = rootRef.querySelector("#chatConvList");
     const otherUsers = Object.values(profilesMap).filter(function (u) { return u.id !== currentUserId(); });
@@ -673,7 +724,7 @@
           <div class="chat-avatar">${renderAvatarHtml(conv)}</div>
           <div class="chat-conv-info">
             <div class="chat-conv-title">${esc(convTitle(conv))}${conv.is_pinned ? " 📌" : ""}${online ? ' <span style="width:8px;height:8px;background:#10b981;border-radius:50%;display:inline-block;"></span>' : ""}</div>
-            <div class="chat-conv-preview">${esc(preview)}</div>
+            <div class="chat-conv-preview${typingLabel(conv.conversation_id) ? " typing" : ""}" data-conv-preview="${esc(conv.conversation_id)}">${esc(typingLabel(conv.conversation_id) || preview)}</div>
           </div>
           <div class="chat-conv-meta">
             <span class="chat-conv-time">${conv.last_message ? fmtTime(conv.last_message.created_at) : ""}</span>
@@ -1437,17 +1488,7 @@
       if (conv.other_user) conv.other_user = Object.assign({}, conv.other_user, payload.new);
       updateRoomSub();
     });
-    ch.on("broadcast", { event: "typing" }, function (payload) {
-      if (!payload || !payload.payload) return;
-      if (payload.payload.user_id === currentUserId()) return;
-      const sub = rootRef.querySelector("#chatRoomSub");
-      if (sub) {
-        sub.textContent = "جاري الكتابة…";
-        sub.style.color = "var(--color-brand-primary)";
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(function () { updateRoomSub(); }, 2500);
-      }
-    });
+    ensureTypingChannel(convId);
     ch.subscribe(function (status) {
       if (status === "SUBSCRIBED") { refreshMessages(); }
       else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
@@ -1465,6 +1506,9 @@
     const conv = conversations.find(function (c) { return c.conversation_id === currentConvId; });
     const sub = rootRef.querySelector("#chatRoomSub");
     if (!conv || !sub) return;
+    const tLabel = typingLabel(currentConvId);
+    if (tLabel) { sub.textContent = tLabel; sub.style.color = "#059669"; sub.style.fontWeight = "800"; return; }
+    sub.style.fontWeight = "";
 
     if (conv.type === "group") {
       sub.textContent = "مجموعة";
@@ -1536,6 +1580,7 @@
     if (!currentConvId) return;
     const body = (text || "").trim();
     if (!file && !body && !editingMsg) return;
+    sendTyping(currentConvId, true); lastTypingSent = 0;
     const inp = rootRef.querySelector("#chatTextInput");
     try {
       if (editingMsg) {
@@ -1679,9 +1724,9 @@
     textInput.oninput = function () {
       growInput();
       const now = Date.now();
-      if (activeChannel && now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 6000 : 3000)) {
+      if (now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 4000 : 2000)) {
         lastTypingSent = now;
-        activeChannel.send({ type: "broadcast", event: "typing", payload: { user_id: currentUserId() } });
+        sendTyping(currentConvId, false);
       }
     };
     attachBtn.onclick = function () { fileInput.click(); };
