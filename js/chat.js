@@ -254,6 +254,24 @@
     }
   }
 
+  // محادثة يتيمة: مباشرة بلا طرف آخر وبلا أي رسالة (بقايا حساب محذوف غالباً)
+  function isOrphanConv(conv) {
+    return !!(conv && conv.type === "direct" && !getOtherUser(conv) && !conv.last_message);
+  }
+  const orphanCleanupTried = new Set();
+  async function cleanupOrphanConvs(list) {
+    // تنظيف صامت للمدير فقط، مرة واحدة لكل محادثة في الجلسة، وبتحقق من الحذف فعلياً
+    if (!isAdminUser()) return;
+    for (const conv of list) {
+      const id = conv.conversation_id || conv.id;
+      if (!id || orphanCleanupTried.has(id)) continue;
+      orphanCleanupTried.add(id);
+      try {
+        const { data, error } = await ctxRef.sb.from("conversations").delete().eq("id", id).select("id");
+        if (!error && data && data.length) console.info("[ChatPro] orphan conversation cleaned:", id);
+      } catch (_) {}
+    }
+  }
   async function loadConversations() {
     const { data, error } = await ctxRef.sb.rpc("get_my_conversations");
     if (error) {
@@ -262,6 +280,8 @@
       return;
     }
     conversations = data || [];
+    const orphans = conversations.filter(isOrphanConv);
+    if (orphans.length) cleanupOrphanConvs(orphans);
   }
 
   function getOtherUser(conv) {
@@ -272,7 +292,7 @@
   function convTitle(conv) {
     if (conv.type === "group") return conv.title || "مجموعة";
     const o = getOtherUser(conv);
-    return (o && o.display_name) || "محادثة خاصة";
+    return (o && o.display_name) || (conv.last_message ? "محادثة خاصة" : "محادثة فارغة — بدون طرف آخر");
   }
   function convInitial(conv) {
     const t = convTitle(conv).trim();
@@ -319,41 +339,55 @@
   function buildExportHtml(conv,msgs){
     const byId={}; msgs.forEach(function(m){byId[m.id]=m;});
     const title=conv?convTitle(conv):"محادثة";
+    const senders={};
+    msgs.forEach(function(m){ const n=(profilesMap[m.sender_id]&&profilesMap[m.sender_id].display_name)||(m.sender_id===currentUserId()?"أنت":"مستخدم"); senders[n]=1; });
+    function linkify(t){ return esc(t).replace(/(https:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'); }
     let lastDay="",rows="";
     msgs.forEach(function(m){
       const d=new Date(m.created_at);
+      const dayKey=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
       const day=d.toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
-      if(day!==lastDay){ lastDay=day; rows+='<div class="day">'+esc(day)+'</div>'; }
+      if(dayKey!==lastDay){ lastDay=dayKey; rows+='<div class="day"><span>'+esc(day)+' • '+esc(dayKey)+'</span></div>'; }
       const sender=(profilesMap[m.sender_id]&&profilesMap[m.sender_id].display_name)||(m.sender_id===currentUserId()?"أنت":"مستخدم");
       const mine=m.sender_id===currentUserId();
       let media="";
       (m.media||[]).forEach(function(md){
-        const u=safeUrl(md.url); if(!u) return;
-        if(md.resource_type==="image") media+='<img src="'+esc(u)+'" alt="">';
-        else if((md.mime||"").indexOf("audio/")===0) media+='<audio controls src="'+esc(u)+'"></audio>';
-        else if(md.resource_type==="video") media+='<video controls playsinline src="'+esc(u)+'"></video>';
-        else media+='<a href="'+esc(u)+'">📄 '+esc(md.original_filename||"ملف مرفق")+'</a>';
+        const u=safeUrl(md.url); if(!u||u==="#") return;
+        const open='<a class="open" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">فتح الوسائط ↗</a>';
+        if(md.resource_type==="image") media+='<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(u)+'" alt="'+esc(md.original_filename||"صورة")+'" loading="lazy"></a>'+open;
+        else if((md.mime||"").indexOf("audio/")===0) media+='<audio controls preload="metadata" src="'+esc(u)+'"></audio>'+open;
+        else if(md.resource_type==="video") media+='<video controls playsinline preload="metadata" src="'+esc(u)+'"></video>'+open;
+        else media+='<a class="file" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">📄 '+esc(md.original_filename||"ملف مرفق")+' ↗</a>';
       });
       const reply=m.reply_to_id&&byId[m.reply_to_id]?'<div class="reply">↩ '+esc(String(byId[m.reply_to_id].body||"📎 مرفق").slice(0,120))+'</div>':"";
       const reacts=(m.message_reactions||[]).map(function(r){return r.emoji;}).join(" ");
-      rows+='<div class="row '+(mine?"me":"")+'"><div class="bubble"><div class="who">'+esc(sender)+'</div>'+reply+media+
-        (m.deleted_at?'<div>🚫 تم حذف هذه الرسالة</div>':(m.body?'<div class="body">'+esc(m.body)+'</div>':""))+
+      rows+='<div class="row '+(mine?"me":"other")+'"><div class="bubble"><div class="who">'+esc(sender)+'</div>'+reply+media+
+        (m.deleted_at?'<div class="body deleted">🚫 تم حذف هذه الرسالة</div>':(m.body?'<div class="body">'+linkify(m.body)+'</div>':""))+
         '<div class="meta">'+esc(d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}))+(m.edited_at?" • معدّل":"")+(reacts?" • "+esc(reacts):"")+'</div></div></div>';
     });
+    if(!msgs.length) rows='<div class="empty">لا توجد رسائل في هذه المحادثة بعد.</div>';
+    const exportedAt=new Date();
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       +'<title>محادثة '+esc(title)+' — ChatPro</title><style>'
-      +'body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#f5f1ff;color:#241b3a;margin:0;padding:20px}'
-      +'h1{color:#6d28d9;text-align:center;margin:0 0 4px}.sub{text-align:center;color:#7c7396;margin-bottom:18px;font-size:13px}'
-      +'.day{text-align:center;background:#e9e2ff;color:#5b21b6;border-radius:999px;padding:4px 14px;width:fit-content;margin:18px auto 10px;font-size:13px;font-weight:700}'
-      +'.row{display:flex;margin:6px 0}.row.me{justify-content:flex-start}.bubble{background:#fff;border-radius:16px;padding:9px 13px;max-width:82%;box-shadow:0 1px 4px rgba(60,30,120,.12)}'
-      +'.row.me .bubble{background:#7c3aed;color:#fff}.who{font-size:12px;font-weight:800;color:#7c3aed;margin-bottom:3px}.row.me .who{color:#e9e2ff}'
-      +'.body{white-space:pre-wrap;word-break:break-word;line-height:1.7}.meta{font-size:11px;opacity:.75;margin-top:4px}'
-      +'.reply{background:rgba(124,58,237,.12);border-radius:10px;padding:5px 9px;font-size:12px;margin-bottom:5px}'
-      +'img,video{max-width:100%;border-radius:12px;display:block;margin:4px 0}audio{width:100%}'
-      +'@media print{body{background:#fff}.bubble{box-shadow:none;border:1px solid #ddd}}'
-      +'</style></head><body><h1>💬 محادثة '+esc(title)+'</h1>'
-      +'<div class="sub">ChatPro — Our World Together • '+msgs.length+' رسالة • صُدّرت '+esc(new Date().toLocaleString("ar-EG"))+'</div>'
-      +rows+'</body></html>';
+      +'*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:linear-gradient(180deg,#ede9fe,#f5f1ff 220px,#f7f5ff);color:#241b3a;margin:0;padding:18px 12px 36px}'
+      +'.wrap{max-width:780px;margin:0 auto}header{background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 10px 28px rgba(91,33,182,.28);margin-bottom:16px}'
+      +'h1{margin:0 0 6px;font-size:24px;line-height:1.4}.sub{opacity:.92;font-size:13px;line-height:1.9}'
+      +'.day{position:sticky;top:8px;text-align:center;margin:20px 0 12px;z-index:2}.day span{display:inline-block;background:#e9e2ff;color:#5b21b6;border:1px solid #d6c8ff;border-radius:999px;padding:5px 16px;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(91,33,182,.12)}'
+      +'.row{display:flex;margin:7px 0}.row.other{justify-content:flex-start}.row.me{justify-content:flex-end}'
+      +'.bubble{background:#fff;border:1px solid #e7e0fb;border-radius:18px 18px 18px 5px;padding:10px 14px;max-width:min(82%,560px);box-shadow:0 2px 8px rgba(60,30,120,.10);overflow-wrap:anywhere}'
+      +'.row.me .bubble{background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border:none;border-radius:18px 18px 5px 18px}'
+      +'.who{font-size:12px;font-weight:800;color:#7c3aed;margin-bottom:4px}.row.me .who{color:#ede9fe}'
+      +'.body{white-space:pre-wrap;word-break:break-word;line-height:1.75;font-size:15px}.body a{color:#6d28d9;word-break:break-all}.row.me .body a{color:#fff;text-decoration:underline}.deleted{opacity:.75;font-style:italic}'
+      +'.meta{font-size:11px;opacity:.78;margin-top:5px;text-align:left}'
+      +'.reply{background:rgba(124,58,237,.12);border-inline-start:3px solid #7c3aed;border-radius:10px;padding:6px 10px;font-size:12.5px;margin-bottom:6px;line-height:1.6}.row.me .reply{background:rgba(255,255,255,.18);border-inline-start-color:#fff}'
+      +'img,video{max-width:100%;max-height:420px;border-radius:14px;display:block;margin:4px 0}audio{width:min(300px,100%);display:block;margin:4px 0}'
+      +'.open,.file{display:inline-block;font-size:12.5px;font-weight:700;margin:3px 0 5px;color:#6d28d9}.row.me .open,.row.me .file{color:#fff}'
+      +'.empty{text-align:center;color:#7c7396;padding:36px 10px}footer{text-align:center;color:#958bab;font-size:12px;margin-top:28px}'
+      +'@media(max-width:560px){.bubble{max-width:88%}h1{font-size:20px}}'
+      +'@media print{body{background:#fff;padding:8px}.day{position:static}header,.bubble{box-shadow:none}.bubble{border:1px solid #ddd}.row.me .bubble{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
+      +'</style></head><body><div class="wrap"><header><h1>💬 محادثة '+esc(title)+'</h1>'
+      +'<div class="sub">ChatPro — Our World Together<br>'+msgs.length+' رسالة • المشاركون: '+esc(Object.keys(senders).join("، ")||"—")+'<br>تاريخ التصدير: '+esc(exportedAt.toLocaleString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</div></header>'
+      +rows+'<footer>نسخة مصدّرة من ChatPro — الروابط والوسائط تفتح من مصدرها الأصلي</footer></div></body></html>';
   }
   async function exportConversation(convId,mode){
     const conv=conversations.find(function(c){return c.conversation_id===convId||c.id===convId;});
@@ -361,7 +395,8 @@
     const msgs=await fetchAllMessages(convId);
     const html=buildExportHtml(conv,msgs);
     const stamp=new Date().toISOString().slice(0,10);
-    const name="ChatPro-"+String(conv?convTitle(conv):"محادثة").replace(/[\\/:*?"<>|]/g,"-")+"-"+stamp+".html";
+    const cleanTitle=String(conv?convTitle(conv):"محادثة").replace(/[\\/:*?"<>|]/g,"-").replace(/\s+/g,"-").replace(/^-+|-+$/g,"")||"محادثة";
+    const name="محادثة-"+cleanTitle+"-"+stamp+".html";
     const blob=new Blob([html],{type:"text/html;charset=utf-8"});
     if(mode==="drive"){
       const file=new File([blob],name,{type:"text/html"});
@@ -391,8 +426,9 @@
         try { await exportConversation(convId,"download"); } catch(e){ ctxRef.toast("تعذّر التصدير: "+(e.message||e)); return; }
       }
       if (!confirm("حذف المحادثة نهائياً من قاعدة البيانات (للجميع)؟ سيتم حذف كل الرسائل ولا يمكن التراجع.")) return;
-      const { error } = await ctxRef.sb.from("conversations").delete().eq("id", convId);
+      const { data, error } = await ctxRef.sb.from("conversations").delete().eq("id", convId).select("id");
       if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+      if (!data || !data.length) { ctxRef.toast("⚠️ لم تُحذف المحادثة فعلياً — الصلاحيات منعت الحذف. أخبر المدير."); return; }
       ctxRef.toast("تم حذف المحادثة للجميع ✅");
     } else {
       if (!confirm("إخفاء هذه المحادثة عنك فقط؟")) return;
@@ -406,12 +442,50 @@
     renderListView("all", "", false, false);
   }
 
+  /* حذف المحادثة ومستخدمها نهائياً — للمدير فقط، بتأكيد قوي وخيار تصدير أولاً.
+     الترتيب مقصود: المحادثة أولاً (حتى لا تبقى يتيمة)، ثم حساب المستخدم عبر
+     دالة الخادم admin_delete_user نفسها المستخدمة في لوحة إدارة المستخدمين. */
+  async function deleteConversationAndUser(conv) {
+    if (!isAdminUser()) { ctxRef.toast("⛔ هذا الخيار للمدير فقط"); return; }
+    const other = getOtherUser(conv);
+    if (!other || !other.id) { ctxRef.toast("لا يوجد مستخدم آخر في هذه المحادثة"); return; }
+    if (other.id === currentUserId()) { ctxRef.toast("⛔ لا يمكنك حذف حسابك بهذا الخيار"); return; }
+    const otherProfile = profilesMap[other.id] || other;
+    if (otherProfile.role === "admin") { ctxRef.toast("⛔ لا يمكن حذف حساب مدير آخر من هنا"); return; }
+    const convId = conv.conversation_id || conv.id;
+    const name = other.display_name || convTitle(conv);
+    if (confirm("قبل الحذف النهائي: هل تريد تصدير نسخة منظمة من محادثة «" + name + "» أولاً؟\n(موافق = تصدير ثم متابعة، إلغاء = متابعة دون تصدير)")) {
+      try { await exportConversation(convId, "download"); }
+      catch (e) { ctxRef.toast("تعذّر التصدير، أُلغي الحذف: " + (e.message || e)); return; }
+    }
+    const typed = prompt("⚠️ حذف نهائي لا يمكن التراجع عنه:\n• محادثة «" + name + "» وكل رسائلها\n• حساب المستخدم «" + name + "» نفسه\n\nللتأكيد اكتب اسم المستخدم تماماً كما هو:\n" + name);
+    if (typed === null) return;
+    if (typed.trim() !== String(name).trim()) { ctxRef.toast("الاسم غير مطابق — أُلغي الحذف ✅"); return; }
+    if (!confirm("تأكيد أخير: حذف محادثة وحساب «" + name + "» نهائياً الآن؟")) return;
+    const del = await ctxRef.sb.from("conversations").delete().eq("id", convId).select("id");
+    if (del.error) { ctxRef.toast("خطأ في حذف المحادثة: " + del.error.message); return; }
+    if (!del.data || !del.data.length) { ctxRef.toast("⚠️ لم تُحذف المحادثة فعلياً (صلاحيات) — لم يُحذف المستخدم."); return; }
+    const r = await ctxRef.sb.rpc("admin_delete_user", { p_user_id: other.id });
+    if (r.error) {
+      ctxRef.toast("حُذفت المحادثة ✅ لكن تعذّر حذف حساب «" + name + "»: " + r.error.message + " — احذفه من إدارة المستخدمين.");
+    } else {
+      ctxRef.toast("تم حذف محادثة وحساب «" + name + "» نهائياً ✅");
+    }
+    await loadProfiles();
+    await loadConversations();
+    renderListView("all", "", false, false);
+  }
+
   function openConvMenu(conv) {
     const overlay = document.createElement("div");
     overlay.className = "chat-overlay";
     const uid = currentUserId();
     const isCreator = conv.created_by === uid;
     const showAll = isAdminUser() || isCreator;
+    const orphan = isOrphanConv(conv);
+    const otherUser = getOtherUser(conv);
+    const canDelUser = isAdminUser() && conv.type === "direct" && otherUser && otherUser.id !== uid &&
+      ((profilesMap[otherUser.id] || otherUser).role !== "admin");
 
     overlay.innerHTML = `
       <div class="chat-sheet">
@@ -421,6 +495,8 @@
         <button class="chat-sheet-btn" id="cmPdf">🖨️ تصدير PDF</button>
         <button class="chat-sheet-btn danger" id="cmHide">🙈 حذف لدي (إخفاء فقط)</button>
         ${showAll ? `<button class="chat-sheet-btn red" id="cmDelAll">🗑️ حذف للجميع (نهائي)</button>` : ""}
+        ${orphan && !showAll ? `<button class="chat-sheet-btn red" id="cmDelOrphan">🗑️ حذف هذه المحادثة الفارغة نهائياً</button>` : ""}
+        ${canDelUser ? `<button class="chat-sheet-btn red" id="cmDelUser" style="background:#7f1d1d;">☠️ حذف المحادثة والمستخدم نهائياً (مدير فقط)</button>` : ""}
         <button class="chat-sheet-btn" id="cmCancel">إلغاء</button>
       </div>
     `;
@@ -438,6 +514,16 @@
     if (allBtn) allBtn.onclick = async function () {
       overlay.remove();
       await deleteConversation(convId, true);
+    };
+    const orphanBtn = overlay.querySelector("#cmDelOrphan");
+    if (orphanBtn) orphanBtn.onclick = async function () {
+      overlay.remove();
+      await deleteConversation(convId, true);
+    };
+    const delUserBtn = overlay.querySelector("#cmDelUser");
+    if (delUserBtn) delUserBtn.onclick = async function () {
+      overlay.remove();
+      await deleteConversationAndUser(conv);
     };
     document.body.appendChild(overlay);
   }
@@ -563,6 +649,8 @@
         const online = o && isRecent(o.last_seen_at, 90);
         let preview = "ابدأ المحادثة...";
         if (conv.last_message) preview = conv.last_message.body ? conv.last_message.body : "📎 مرفق";
+        const orphanConv = isOrphanConv(conv);
+        if (orphanConv) preview = "فارغة وبدون طرف آخر — احذفها من 🗑️";
 
         const item = document.createElement("div");
         item.className = "chat-conv-item";
@@ -575,16 +663,31 @@
           <div class="chat-conv-meta">
             <span class="chat-conv-time">${conv.last_message ? fmtTime(conv.last_message.created_at) : ""}</span>
             ${conv.unread_count > 0 ? `<span class="chat-badge">${conv.unread_count}</span>` : ""}
+            ${orphanConv ? `<button class="chat-conv-menu-btn" data-orphan-del="${esc(conv.conversation_id)}" title="حذف المحادثة الفارغة نهائياً" style="color:#dc2626;">🗑️</button>` : ""}
             <button class="chat-conv-menu-btn" data-conv-menu="${esc(conv.conversation_id)}" title="خيارات">⋮</button>
           </div>
         `;
         item.onclick = function (e) {
           if (e.target && e.target.closest && e.target.closest(".chat-conv-menu-btn")) return;
+          if (orphanConv) { openConvMenu(conv); return; }
           openConversation(conv.conversation_id);
         };
         convList.appendChild(item);
       });
 
+      convList.querySelectorAll("[data-orphan-del]").forEach(function (btn) {
+        btn.onclick = async function (e) {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-orphan-del");
+          if (!confirm("حذف هذه المحادثة الفارغة (بدون طرف آخر وبدون رسائل) نهائياً؟")) return;
+          const { data, error } = await ctxRef.sb.from("conversations").delete().eq("id", id).select("id");
+          if (error) { ctxRef.toast("خطأ: " + error.message); return; }
+          if (!data || !data.length) { ctxRef.toast("⚠️ لم تُحذف فعلياً — الصلاحيات منعت الحذف."); return; }
+          ctxRef.toast("تم حذف المحادثة الفارغة ✅");
+          await loadConversations();
+          renderListView(tab, searchQuery, false, false);
+        };
+      });
       convList.querySelectorAll("[data-conv-menu]").forEach(function (btn) {
         btn.onclick = function (e) {
           e.stopPropagation();
