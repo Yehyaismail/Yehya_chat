@@ -213,6 +213,10 @@
   let allMsgMeta = {}; // id -> sender_id لكل رسائل المحادثة (للتحديد الكامل لا المحمّلة فقط)
   let allMetaLoaded = false;
   let listSyncTimer = null, listTab = "all", listSearch = "", listSig = "";
+  let domAppendQueue = [], domFlushScheduled = false, notifyPingTimer = null;
+  const sendChains = {}; // conversation_id -> Promise (إرسال متسلسل يحفظ الترتيب في الكلام السريع)
+  function newMsgId(){ try{ return crypto.randomUUID(); }catch(_){ return "tmp-"+Date.now()+"-"+(++tempSeq); } }
+  function pingNotifySoon(){ clearTimeout(notifyPingTimer); notifyPingTimer=setTimeout(function(){ if(window.NotifyPro) window.NotifyPro.ping("message"); },2500); }
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
@@ -662,7 +666,7 @@
           });
         }
         const bodyHtml = msg.body ? `<div>${esc(msg.body)}</div>` : "";
-        const editedMark = (msg.edited_at ? " • معدّل" : "") + (msg._pending ? " • جارٍ الإرسال…" : "");
+        const editedMark = (msg.edited_at ? " • معدّل" : "") + (msg._pending ? " • جارٍ الإرسال…" : "") + (msg._failed ? " • ⚠️ لم تُرسل — اضغط لإعادة المحاولة" : "");
         const isRead = isMe && msgReadByOthers(msg);
         const ticksHtml = isMe ? `<span class="chat-ticks${msg._pending ? " pending" : ""}" title="${msg._pending ? "جارٍ الإرسال" : (isRead ? "قرأها المستلم" : "أُرسلت")}">${isRead ? "✓✓" : "✓"}</span>` : "";
         inner = `<div class="chat-bubble" data-msg-id="${esc(msg.id)}">${replyHtml}${mediaHtml}${bodyHtml}<div class="chat-bubble-meta">${fmtTime(msg.created_at)}${editedMark}${ticksHtml}</div></div>`;
@@ -690,6 +694,7 @@
       if (bubble) {
         bubble.onclick = function () {
           if (selectionMode) { toggleMsgSelection(msg.id); return; }
+          if (msg._failed) { msg._failed=false; msg._pending=true; replaceMessageRow(msg); enqueueTextSend(msg); return; }
           openMessageSheet(msg);
         };
       }
@@ -708,22 +713,44 @@
       return row;
   }
   function msgBoxEl(){ return rootRef && rootRef.querySelector("#chatMessagesBox"); }
-  function appendMessageRow(msg){
-    const box = msgBoxEl(); if(!box) return;
-    const empty = box.querySelector("p"); if(empty && messages.length===1) empty.remove();
+  function flushDomAppends(){
+    domFlushScheduled=false;
+    const box=msgBoxEl(); if(!box||!domAppendQueue.length){domAppendQueue=[];return;}
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 220;
-    box.appendChild(buildMessageRow(msg));
-    if (nearBottom || msg.sender_id === currentUserId()) box.scrollTop = box.scrollHeight;
+    const mine = domAppendQueue.some(function(m){return m.sender_id===currentUserId();});
+    const frag=document.createDocumentFragment();
+    domAppendQueue.forEach(function(m){ if(!box.querySelector('[data-msg-row="'+CSS.escape(String(m.id))+'"]')) frag.appendChild(buildMessageRow(m)); });
+    domAppendQueue=[];
+    const empty=box.querySelector("p"); if(empty&&frag.children.length) empty.remove();
+    box.appendChild(frag);
+    if(nearBottom||mine) box.scrollTop=box.scrollHeight;
   }
-  function replaceMessageRow(msg){
+  function appendMessageRow(msg){
+    if(!msgBoxEl()) return;
+    if(domAppendQueue.some(function(m){return m.id===msg.id;})) return;
+    domAppendQueue.push(msg);
+    if(!domFlushScheduled){ domFlushScheduled=true; requestAnimationFrame(flushDomAppends); }
+  }
+  function replaceMessageRow(msg, oldId){
+    flushDomAppends();
     const box = msgBoxEl(); if(!box) return;
-    const old = box.querySelector('[data-msg-row="' + CSS.escape(String(msg.id)) + '"]');
+    const old = box.querySelector('[data-msg-row="' + CSS.escape(String(oldId||msg.id)) + '"]');
     if (old) old.replaceWith(buildMessageRow(msg)); else appendMessageRow(msg);
   }
   function removeMessageRow(id){
+    domAppendQueue=domAppendQueue.filter(function(m){return m.id!==id;});
     const box = msgBoxEl(); if(!box) return;
     const old = box.querySelector('[data-msg-row="' + CSS.escape(String(id)) + '"]');
     if (old) old.remove();
+  }
+  // تأكيد رسالة مؤقتة في موضعها نفسه — لا حذف وإلحاق بآخر المحادثة (كان يبدّل الترتيب ويعلّق عند التتابع)
+  function confirmPendingInPlace(tempId, saved){
+    const ti=messages.findIndex(function(m){return m.id===tempId;});
+    if(ti<0){ if(!messages.some(function(m){return m.id===saved.id;})){ const nm=Object.assign({},saved,{message_reactions:[],media:saved.media||[]}); messages.push(nm); appendMessageRow(nm);} return; }
+    const dup=messages.findIndex(function(m,i){return i!==ti&&m.id===saved.id;});
+    if(dup>=0){ messages.splice(ti,1); removeMessageRow(tempId); return; }
+    messages[ti]=Object.assign({},saved,{message_reactions:messages[ti].message_reactions||[],media:saved.media||messages[ti].media||[]});
+    replaceMessageRow(messages[ti], tempId);
   }
 
   function toggleMsgSelection(id) {
@@ -1018,16 +1045,31 @@
       const convId = currentConvId;
       const fresh = await loadMessages(convId, null, messages.length > MSG_PAGE);
       if (!fresh || convId !== currentConvId) return;
-      const pending = messages.filter(function (m) { return m._pending; });
       const freshIds = {}; fresh.forEach(function(m){ freshIds[m.id]=true; });
-      const olderKept = messages.filter(function(m){ return !m._pending && !freshIds[m.id] && fresh.length && m.created_at < fresh[0].created_at; });
-      const merged = olderKept.concat(fresh, pending);
-      const sig = function(list){ return list.map(function(m){ return m.id+"|"+(m.edited_at||"")+"|"+(m.deleted_at||"")+"|"+((m.message_reactions||[]).length)+"|"+((m.media||[]).length)+"|"+(m._pending?1:0); }).join(","); };
-      if (sig(merged) === sig(messages)) { messages = merged; return; }
-      const oldIds = {}; messages.forEach(function(m){ oldIds[m.id]=true; });
-      const onlyAppended = merged.length >= messages.length && messages.every(function(m,i){ return merged[i] && merged[i].id===m.id; });
+      // رسالة مؤقتة وصلت نسختها المؤكدة في الجلب: لا نُبقي الاثنتين (كان يكرّر ويفرض إعادة رسم كاملة)
+      const freshPool = fresh.slice();
+      const pending = messages.filter(function (m) {
+        if(!m._pending && !m._failed) return false;
+        if(freshIds[m.id]) return false;
+        const ci=freshPool.findIndex(function(f){ return f.sender_id===m.sender_id && (f.body||null)===(m.body||null) && (f.reply_to_id||null)===(m.reply_to_id||null); });
+        if(ci>=0){ freshPool.splice(ci,1); return false; }
+        return true;
+      });
+      const olderKept = messages.filter(function(m){ return !m._pending && !m._failed && !freshIds[m.id] && fresh.length && m.created_at < fresh[0].created_at; });
+      const merged = olderKept.concat(fresh, pending).sort(function(a,b){ return String(a.created_at).localeCompare(String(b.created_at)); });
+      const sig1 = function(m){ return m.id+"|"+(m.edited_at||"")+"|"+(m.deleted_at||"")+"|"+((m.message_reactions||[]).length)+"|"+((m.media||[]).length)+"|"+(m._pending?1:0)+"|"+(m.body||""); };
+      const oldList = messages, oldById={}; oldList.forEach(function(m){oldById[m.id]=m;});
+      const mergedIds={}; merged.forEach(function(m){mergedIds[m.id]=true;});
       messages = merged;
-      if (onlyAppended) merged.filter(function(m){ return !oldIds[m.id]; }).forEach(appendMessageRow);
+      const sameOrder = merged.length===oldList.length && merged.every(function(m,i){return oldList[i].id===m.id;});
+      const appendedOnly = merged.length>oldList.length && oldList.every(function(m,i){return merged[i]&&merged[i].id===m.id;});
+      const removedOnly = merged.length<oldList.length && merged.every(function(m,i){return oldById[m.id];}) && merged.every(function(m){return true;});
+      if (sameOrder) { merged.forEach(function(m){ if(sig1(m)!==sig1(oldById[m.id])) replaceMessageRow(m); }); }
+      else if (appendedOnly) { merged.slice(oldList.length).forEach(appendMessageRow); }
+      else if (removedOnly && merged.every(function(m,i){return oldList.indexOf(oldById[m.id])>=i;})) {
+        oldList.forEach(function(m){ if(!mergedIds[m.id]) removeMessageRow(m.id); });
+        merged.forEach(function(m){ if(sig1(m)!==sig1(oldById[m.id])) replaceMessageRow(m); });
+      }
       else renderFromMemory();
     } finally {
       refreshInFlight = false;
@@ -1046,12 +1088,13 @@
       const row = payload.new;
       if (window.ChatProOffline) ChatProOffline.dropMessages([row.id]); // وصلت فعلاً: لا تبقَ معلّقة
       allMsgMeta[row.id] = row.sender_id;
-      if (messages.some(function (m) { return m.id === row.id; })) return;
-      // رسالتي المؤقتة: استبدلها بالمؤكدة
+      const exist = messages.find(function (m) { return m.id === row.id; });
+      if (exist) { if(exist._pending) confirmPendingInPlace(row.id, row); return; }
+      // رسالتي المؤقتة: أكّدها في موضعها نفسه دون نقلها لآخر المحادثة
       const ti = messages.findIndex(function (m) {
-        return m._pending && m.sender_id === row.sender_id && (m.body || null) === (row.body || null);
+        return m._pending && m.sender_id === row.sender_id && (m.body || null) === (row.body || null) && (m.reply_to_id||null)===(row.reply_to_id||null);
       });
-      if (ti >= 0) { const oldId=messages[ti].id; messages[ti] = Object.assign({}, row, { message_reactions: [], media: messages[ti].media || [] }); removeMessageRow(oldId); appendMessageRow(messages[ti]); }
+      if (ti >= 0) confirmPendingInPlace(messages[ti].id, row);
       else { const nm=Object.assign({}, row, { message_reactions: [], media: [] }); messages.push(nm); appendMessageRow(nm); }
       if (row.sender_id !== currentUserId()) scheduleMarkRead();
       // إن كانت فيها مرفقات، حدّث بهدوء لاحقاً لجلبها
@@ -1078,7 +1121,6 @@
     stopPolling();
     const tick = async function () {
       if (currentConvId !== convId || document.hidden) return;
-      loadMemberReads(convId);
       try {
         const { data, error } = await ctxRef.sb.from("messages").select("id,edited_at,deleted_at")
           .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
@@ -1088,7 +1130,7 @@
         if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
     };
-    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 6000 : 2500);
+    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 8000 : 4000);
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && currentConvId) { refreshMessages(); loadMemberReads(currentConvId); }
@@ -1171,6 +1213,35 @@
     sub.style.color = (o && isRecent(o.last_seen_at, 90)) ? "var(--color-success)" : "var(--color-text-muted)";
   }
 
+  // إرسال نصي متسلسل لكل محادثة: تظهر الرسائل فوراً، وتُحفظ واحدة تلو الأخرى بنفس الترتيب
+  // (واتساب يعتمد اتصالاً دائماً وطابوراً محلياً؛ هنا Realtime + هذا الطابور). إعادة محاولة دون إسقاط بقية المعلّقة.
+  function enqueueTextSend(temp){
+    const convId=temp.conversation_id;
+    const run=async function(){
+      for(let attempt=0; attempt<3; attempt++){
+        try{
+          const { data: saved, error } = await ctxRef.sb.from("messages").insert({
+            id: temp.id, conversation_id: convId, sender_id: temp.sender_id, body: temp.body,
+            reply_to_id: temp.reply_to_id, created_at: temp.created_at
+          }).select().single();
+          if(error) throw error;
+          if(currentConvId===convId) confirmPendingInPlace(temp.id, saved);
+          else { const i=messages.findIndex(function(m){return m.id===temp.id;}); if(i>=0) messages[i]=Object.assign({},saved,{message_reactions:[],media:[]}); }
+          pingNotifySoon();
+          return;
+        }catch(err){
+          // نسخة موجودة أصلاً (وصلت رغم انقطاع الرد): اعتبرها مؤكدة ولا تكرّرها
+          if(err && (err.code==="23505" || /duplicate|already exists/i.test(err.message||""))){
+            temp._pending=false; if(currentConvId===convId) replaceMessageRow(temp); pingNotifySoon(); return;
+          }
+          if(attempt<2) await new Promise(function(r){setTimeout(r, 900*(attempt+1));});
+          else { temp._pending=false; temp._failed=true; if(currentConvId===convId) replaceMessageRow(temp); ctxRef.toast("تعذّر إرسال رسالة — اضغط عليها لإعادة المحاولة"); }
+        }
+      }
+    };
+    sendChains[convId]=(sendChains[convId]||Promise.resolve()).then(run,run);
+    return sendChains[convId];
+  }
   async function sendMessage(text, file) {
     if (!currentConvId) return;
     const body = (text || "").trim();
@@ -1213,7 +1284,7 @@
           const nm2=Object.assign({}, msg, { message_reactions: [], media: [mediaRow] }); messages.push(nm2); appendMessageRow(nm2);
         }
         ctxRef.toast("تم إرسال المرفق ✅");
-        if (window.NotifyPro) window.NotifyPro.ping("message");
+        pingNotifySoon();
         return;
       }
       // إرسال فوري: تظهر الرسالة مباشرة وتُحفظ في الخلفية
@@ -1222,34 +1293,17 @@
       if (inp) inp.value = "";
       renderComposerBanner();
       const temp = {
-        id: "tmp-" + Date.now() + "-" + (++tempSeq),
+        id: newMsgId(),
         conversation_id: currentConvId, sender_id: currentUserId(), body: body,
         reply_to_id: replyId, created_at: new Date().toISOString(),
         message_reactions: [], media: [], _pending: true
       };
       messages.push(temp);
       appendMessageRow(temp);
-      const { data: saved, error } = await ctxRef.sb.from("messages").insert({
-        conversation_id: currentConvId, sender_id: currentUserId(), body: body,
-        reply_to_id: replyId
-      }).select().single();
-      if (error) throw error;
-      const ti = messages.findIndex(function (m) { return m.id === temp.id; });
-      if (ti >= 0 && saved) {
-        if (messages.some(function (m) { return m.id === saved.id; })) { messages.splice(ti, 1); removeMessageRow(temp.id); }
-        else { messages[ti] = Object.assign({}, saved, { message_reactions: [], media: [] }); removeMessageRow(temp.id); appendMessageRow(messages[ti]); }
-      }
-      if (window.NotifyPro) window.NotifyPro.ping("message");
+      enqueueTextSend(temp); // لا انتظار: الكتابة التالية فوراً حتى في الكلام السريع
     } catch (err) {
       console.error(err);
-      // أزل المؤقتة وأعد النص حتى لا يضيع
-      const before = messages.length;
-      messages = messages.filter(function (m) { return !m._pending; });
-      if (messages.length !== before) {
-        renderFromMemory();
-        const inp2 = rootRef.querySelector("#chatTextInput");
-        if (inp2 && body) inp2.value = body;
-      }
+      // لا نمسّ بقية الرسائل المعلّقة أبداً (كان خطأ واحد يمسحها كلها ويعلّق المحادثة)
       ctxRef.toast("خطأ: " + (err.message || err));
     }
   }
