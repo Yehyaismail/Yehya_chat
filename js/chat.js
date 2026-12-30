@@ -62,6 +62,11 @@
     .chat-ticks.pending { opacity:.65; letter-spacing:0; }
     .chat-bubble.deleted { opacity:.65; font-style:italic; }
     .chat-media-img, .chat-media-video { max-width:230px; max-height:240px; border-radius:12px; margin-bottom:6px; display:block; }
+    .chat-media-img, .sbx-gallery-item img, .tc-gallery-item img, .mem-detail-cover, .ft-cover-preview img, .sd-photo-preview img, .gd-mock img { cursor:zoom-in; }
+    .chat-img-lightbox { position:fixed; inset:0; background:rgba(8,8,18,.94); z-index:900; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; touch-action:pinch-zoom; }
+    .chat-img-lightbox img { max-width:100%; max-height:92dvh; border-radius:12px; object-fit:contain; transition:transform .2s ease; }
+    .chat-img-lightbox img.zoomed { transform:scale(2); cursor:zoom-out; }
+    .chat-img-lightbox-close { position:fixed; top:calc(14px + env(safe-area-inset-top)); inset-inline-start:14px; z-index:901; background:rgba(255,255,255,.94); color:#1e1b4b; border:none; border-radius:12px; padding:9px 13px; font-family:inherit; font-weight:800; font-size:13px; cursor:pointer; }
     .chat-media-audio { width:220px; margin-bottom:6px; }
     .chat-media-file { display:inline-flex; align-items:center; gap:6px; color:inherit; text-decoration:underline; font-size:12px; margin-bottom:6px; }
     .chat-reactions { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
@@ -127,6 +132,47 @@
       return "#";
     }
   }
+  // عارض صور داخل الواجهة نفسها لكل الأسطح: لا تبويب ولا صفحة خارجية
+  function openImageLightbox(url) {
+    const src = String(url || "");
+    if (!src || (safeUrl(src) === "#" && !src.startsWith("blob:"))) return;
+    const old = document.querySelector(".chat-img-lightbox");
+    if (old) old.remove();
+    const box = document.createElement("div");
+    box.className = "chat-img-lightbox";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "عرض الصورة");
+    box.innerHTML = `<button type="button" class="chat-img-lightbox-close" aria-label="إغلاق الصورة">✕ إغلاق</button><img src="${esc(src)}" alt="">`;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function close() {
+      document.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = prevOverflow;
+      box.remove();
+    }
+    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); close(); } }
+    box.onclick = function (e) {
+      if (e.target === box || e.target.closest(".chat-img-lightbox-close")) close();
+    };
+    const img = box.querySelector("img");
+    img.ondblclick = function (e) { e.preventDefault(); img.classList.toggle("zoomed"); };
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(box);
+    box.querySelector(".chat-img-lightbox-close").focus();
+  }
+  window.ChatProOpenImage = openImageLightbox;
+  document.addEventListener("click", function (e) {
+    const img = e.target && e.target.closest ? e.target.closest(
+      "img.chat-media-img, .sbx-gallery-item img, .tc-gallery-item img, img.mem-detail-cover, .ft-cover-preview img, .sd-photo-preview img, .gd-mock img, a[target='_blank'] > img"
+    ) : null;
+    if (!img || img.hasAttribute("data-lightbox") || img.hasAttribute("data-full")) return;
+    if (img.closest(".chat-img-lightbox, .m-lightbox, .mem-lightbox, .st-lightbox, .ft-lightbox")) return;
+    if (img.closest(".chat-msg-row.selecting")) return; // وضع التحديد للحذف أولاً
+    e.preventDefault();
+    e.stopPropagation();
+    openImageLightbox(img.getAttribute("data-chat-image") || img.currentSrc || img.src);
+  }, true);
+
   function fmtTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -605,11 +651,11 @@
         if (Array.isArray(msg.media) && msg.media.length) {
           msg.media.forEach(function (m) {
             if (m.resource_type === "image") {
-              mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${esc(safeUrl(m.url))}" class="chat-media-img" alt=""></a>`;
+              mediaHtml += `<img loading="lazy" decoding="async" src="${esc(safeUrl(m.url))}" data-chat-image="${esc(safeUrl(m.url))}" class="chat-media-img" alt="" role="button" aria-label="افتح الصورة">`;
             } else if (m.resource_type === "video") {
               const isAudio = (m.mime || "").startsWith("audio/") || /\.(mp3|wav|m4a|webm|ogg)$/i.test(m.url);
               if (isAudio) mediaHtml += `<audio controls src="${esc(safeUrl(m.url))}" class="chat-media-audio"></audio>`;
-              else mediaHtml += `<video preload="none" src="${esc(safeUrl(m.url))}" controls class="chat-media-video"></video>`;
+              else mediaHtml += `<video preload="metadata" src="${esc(safeUrl(m.url))}" controls playsinline webkit-playsinline class="chat-media-video"></video>`;
             } else {
               mediaHtml += `<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener" class="chat-media-file">📄 ${esc(m.original_filename || "ملف")}</a>`;
             }
