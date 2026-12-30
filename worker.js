@@ -998,6 +998,43 @@ async function saveActivity(env, jwt, sessions) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/turn") {
+      // Cloudflare TURN: بيانات قصيرة العمر للمستخدم المسجل فقط.
+      // المفتاح الطويل يبقى سراً في Worker ولا يصل إلى الواجهة أبداً.
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host &&
+          !/\.vercel\.app$/.test(new URL(origin).host) &&
+          !/\.github\.io$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
+      let body = {};
+      try { body = await request.json(); } catch (_) {}
+      const auth = await verifyUser(env, requestToken(request, body));
+      if (!auth || auth.errorCode) return json({ error: "unauthorized" }, 401);
+      const keyId = env.TURN_KEY_ID || env.CLOUDFLARE_TURN_KEY_ID;
+      const keyToken = env.TURN_KEY_API_TOKEN || env.CLOUDFLARE_TURN_KEY_API_TOKEN;
+      if (!keyId || !keyToken) return json({ error: "turn_not_configured" }, 503);
+      try {
+        const r = await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/" +
+          encodeURIComponent(keyId) + "/credentials/generate-ice-servers", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + keyToken, "Content-Type": "application/json" },
+          body: JSON.stringify({ ttl: 3600, customIdentifier: auth.user.id })
+        });
+        if (!r.ok) return json({ error: "turn_upstream", status: r.status }, 502);
+        const data = await r.json();
+        let servers = data && data.iceServers;
+        if (servers && !Array.isArray(servers)) servers = [servers];
+        if (!Array.isArray(servers) || !servers.length) return json({ error: "turn_bad_response" }, 502);
+        servers = servers.map(s => {
+          const urls = (Array.isArray(s.urls) ? s.urls : [s.urls]).filter(u => u && !/:53(\?|$)/.test(u));
+          const out = { urls };
+          if (s.username) out.username = s.username;
+          if (s.credential) out.credential = s.credential;
+          return out;
+        }).filter(s => s.urls.length);
+        return json({ iceServers: servers, ttl: 3600 });
+      } catch (_) { return json({ error: "turn_unreachable" }, 502); }
+    }
     if (url.pathname === "/api/activity") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";

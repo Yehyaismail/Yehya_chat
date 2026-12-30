@@ -1839,8 +1839,26 @@
     const cam=el.querySelector("#callCam"); if(cam) cam.onclick=function(){ c.camOff=!c.camOff;
       if(c.localStream) c.localStream.getVideoTracks().forEach(function(t){t.enabled=!c.camOff;}); paintCall(); };
   }
-  function newPeer(){ const pc=new RTCPeerConnection({iceServers:[
-      {urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+  let iceCache=null;
+  async function fetchIceServers(){
+    const fallback=[{urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun.l.google.com:19302"}];
+    if(iceCache&&Date.now()-iceCache.at<3000000) return iceCache.servers;
+    try{
+      const sb=callSb(); const {data}=await sb.auth.getSession();
+      const token=data&&data.session&&data.session.access_token; if(!token) return fallback;
+      const ctl=new AbortController(); const to=setTimeout(function(){ctl.abort();},4000);
+      const r=await fetch("/api/turn",{method:"POST",signal:ctl.signal,
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+        body:JSON.stringify({token:token})});
+      clearTimeout(to);
+      if(!r.ok) return fallback;
+      const d=await r.json();
+      if(!d||!Array.isArray(d.iceServers)||!d.iceServers.length) return fallback;
+      iceCache={at:Date.now(),servers:d.iceServers}; return d.iceServers;
+    }catch(_){ return fallback; }
+  }
+  function newPeer(iceServers){ const pc=new RTCPeerConnection({iceServers:iceServers&&iceServers.length?iceServers:[
+      {urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun.l.google.com:19302"}]});
     pc.onicecandidate=function(e){ if(e.candidate&&callState) sendCallSignal(callState.convId,
       {type:"ice",callId:callState.callId,from:callMe,to:callState.peerId,candidate:e.candidate.toJSON()}); };
     pc.ontrack=function(e){ if(!callState) return; callState.remoteStream=e.streams[0]||new MediaStream([e.track]);
@@ -1862,10 +1880,12 @@
     callState={callId:newMsgId(),convId:currentConvId,peerId:other.id,peerName:other.display_name||convTitle(conv),
       kind:kind,status:"جارٍ الاتصال…",incoming:false,accepted:true,iceQueue:[]};
     paintCall();
-    try{ callState.localStream=await getCallMedia(kind); }
+    let iceServers=null;
+    try{ const both=await Promise.all([getCallMedia(kind),fetchIceServers()]);
+      callState.localStream=both[0]; iceServers=both[1]; }
     catch(err){ callToast(err&&err.name==="NotAllowedError"?"اسمح بالميكروفون"+(kind==="video"?" والكاميرا":"")+" لبدء المكالمة":"تعذّر فتح الميكروفون"); cleanupCall(); return; }
     if(!callState) return;
-    callState.pc=newPeer(); callState.localStream.getTracks().forEach(function(t){callState.pc.addTrack(t,callState.localStream);});
+    callState.pc=newPeer(iceServers); callState.localStream.getTracks().forEach(function(t){callState.pc.addTrack(t,callState.localStream);});
     paintCall();
     const offer=await callState.pc.createOffer(); await callState.pc.setLocalDescription(offer);
     const me=(ctxRef.state.profile||{}).display_name||"";
@@ -1873,10 +1893,12 @@
     callState.timeout=setTimeout(function(){ if(callState&&!callState.connectedAt){ logCallMessage("📞 مكالمة لم يُرد عليها"); endCall(true); } },45000);
   }
   async function acceptCall(){ const c=callState; if(!c||!c.offer) return; c.accepted=true; c.status="جارٍ الاتصال…"; paintCall();
-    try{ c.localStream=await getCallMedia(c.kind); }
+    let iceServers=null;
+    try{ const both=await Promise.all([getCallMedia(c.kind),fetchIceServers()]);
+      c.localStream=both[0]; iceServers=both[1]; }
     catch(err){ callToast("اسمح بالميكروفون"+(c.kind==="video"?" والكاميرا":"")+" للرد"); endCall(true); return; }
     if(callState!==c) return;
-    c.pc=newPeer(); c.localStream.getTracks().forEach(function(t){c.pc.addTrack(t,c.localStream);});
+    c.pc=newPeer(iceServers); c.localStream.getTracks().forEach(function(t){c.pc.addTrack(t,c.localStream);});
     await c.pc.setRemoteDescription(c.offer);
     for(const cand of c.iceQueue){ try{await c.pc.addIceCandidate(cand);}catch(_){} } c.iceQueue=[];
     const ans=await c.pc.createAnswer(); await c.pc.setLocalDescription(ans); paintCall();
