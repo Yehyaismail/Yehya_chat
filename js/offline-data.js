@@ -106,18 +106,57 @@
   // حدّث رمز الدخول في الطلبات المعلّقة من الجلسة الحالية قبل الإرسال
   function freshAuth(headers) {
     try {
+      var best = null, bestExp = -1;
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
         if (k && k.indexOf("-auth-token") > 0) {
           var s = JSON.parse(localStorage.getItem(k) || "null");
-          var tok = s && (s.access_token || (s.currentSession && s.currentSession.access_token));
-          if (tok) headers["authorization"] = "Bearer " + tok;
-          break;
+          var sess = s && s.access_token ? s : (s && s.currentSession);
+          var tok = sess && sess.access_token;
+          var exp = sess && sess.expires_at ? sess.expires_at : 0;
+          if (tok && exp >= bestExp) { best = tok; bestExp = exp; }
         }
       }
+      if (best) headers["authorization"] = "Bearer " + best;
     } catch (_) {}
     return headers;
   }
+  function isMsgInsert(item) {
+    return item && item.method === "POST" && /\/rest\/v1\/messages(\?|$)/.test(item.url || "");
+  }
+  function pendingMsgCount() { return queueAll().filter(isMsgInsert).length; }
+  // إسقاط رسائل معلّقة حُذفت من الخادم حتى لا تُعاد إرسالها ولا تبقى في العدّاد
+  function dropQueuedMessages(ids) {
+    if (!ids || !ids.length) return 0;
+    var set = {}; ids.forEach(function (id) { set[String(id)] = 1; });
+    var q = queueAll(), before = q.length;
+    q = q.filter(function (item) {
+      if (!isMsgInsert(item)) return true;
+      try {
+        var rows = JSON.parse(item.body || "null");
+        return !(Array.isArray(rows) ? rows : [rows]).some(function (r) { return r && set[String(r.id)]; });
+      } catch (_) { return true; }
+    });
+    if (q.length !== before) { lsSet(QUEUE_KEY, q); updateBanner(); }
+    return before - q.length;
+  }
+  // تنظيف طابور قديم: حذف/تعديل/تعليم قراءة ليست «رسائل معلّقة» ولا يجب أن تعلّق العدّاد
+  (function pruneQueue() {
+    try {
+      var seen = {}, q = queueAll().filter(function (item) {
+        if (!item || item.method !== "POST" || /\/rest\/v1\/rpc\//.test(item.url || "")) return false;
+        if (isMsgInsert(item)) {
+          try {
+            var rows = JSON.parse(item.body || "null");
+            var id = (Array.isArray(rows) ? rows[0] : rows) || {};
+            if (id.id) { if (seen[id.id]) return false; seen[id.id] = 1; }
+          } catch (_) {}
+        }
+        return true;
+      });
+      lsSet(QUEUE_KEY, q);
+    } catch (_) {}
+  })();
   function storedSession() {
     try {
       for (var i = 0; i < localStorage.length; i++) {
@@ -143,28 +182,40 @@
     var q = queueAll();
     if (!q.length) { updateBanner(); return Promise.resolve(0); }
     flushing = true;
-    var sent = 0;
+    var sent = 0, tried = {};
     function next() {
       var cur = queueAll();
       if (!cur.length) { flushing = false; updateBanner(); return Promise.resolve(sent); }
-      var item = cur[0];
+      var idx = -1;
+      for (var i = 0; i < cur.length; i++) { var key = cur[i].t + "|" + cur[i].url + "|" + (cur[i].body || ""); if (!tried[key]) { idx = i; tried[key] = 1; break; } }
+      if (idx < 0) { flushing = false; updateBanner(); scheduleFlush(); return Promise.resolve(sent); }
+      var item = cur[idx];
       var _t0 = Date.now();
       return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
         .then(function (res) {
-          if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
-            // نجح، أو رفض نهائي من الخادم (لا فائدة من إعادة المحاولة للأبد)
-            var rest = queueAll(); rest.shift(); lsSet(QUEUE_KEY, rest); sent++;
-            flushDelay = 5000;
+          var rest = queueAll();
+          var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
+          if (res.ok || res.status === 409 || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
+            if (at >= 0) rest.splice(at, 1);
+            lsSet(QUEUE_KEY, rest); sent++; flushDelay = 5000; updateBanner();
             return next();
           }
-          noteSlow(9999);
-          flushing = false; updateBanner(); scheduleFlush(); return sent;
+          // عنصر عالق لا يوقف بقية الطابور: يُنقل للنهاية وتُرسل الرسائل التي بعده
+          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; if (isMsgInsert(it) || it.attempts < 3) rest.push(it); lsSet(QUEUE_KEY, rest); }
+          noteSlow(9999); updateBanner();
+          return next();
         })
-        .catch(function () { noteSlow(9999); flushing = false; updateBanner(); scheduleFlush(); return sent; });
+        .catch(function () {
+          var rest = queueAll();
+          var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
+          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; rest.push(it); lsSet(QUEUE_KEY, rest); }
+          noteSlow(9999); updateBanner();
+          return next();
+        });
     }
     return next();
   }
-  window.ChatProOffline = { flush: flushQueue, pending: function () { return queueAll().length; } };
+  window.ChatProOffline = { flush: flushQueue, pending: pendingMsgCount, dropMessages: dropQueuedMessages };
 
   // ===== شريط حالة النت =====
   var banner = null, bannerTimer = null;
@@ -180,7 +231,7 @@
   }
   function updateBanner() {
     var b = ensureBanner(); if (!b) return;
-    var n = queueAll().length;
+    var n = pendingMsgCount();
     clearTimeout(bannerTimer);
     if (!navigator.onLine) {
       b.textContent = "📴 بغير نت — تعرض آخر نسخة محفوظة على جهازك" +
@@ -239,8 +290,10 @@
         var hit = cachedResponse(key);
         if (hit) return Promise.resolve(hit);
       }
-      // نت ضعيف: اعرض المحفوظة فوراً وحدّثها في الخلفية بهدوء
-      if (isSlow()) {
+      // نت ضعيف: اعرض المحفوظة فوراً للأقسام، لكن المحادثات شبكة أولاً حتى لا تظهر نسخة قديمة
+      var chatCritical = /\/rest\/v1\/(messages|conversation_members|message_hides|message_reactions)(\?|$)/.test(url.pathname + url.search) ||
+        /\/rpc\/(get_my_conversations|mark_conversation_read)$/.test(url.pathname);
+      if (isSlow() && !chatCritical) {
         var hitS = cachedResponse(key);
         if (hitS) {
           var nowS = Date.now();
@@ -270,7 +323,7 @@
     }
 
     // كتابة: بالنت طبيعية، وبغير نت أو عند فشل الشبكة تُحفظ في الطابور
-    var queueable = !rpc || QUEUE_RPC[rpc];
+    var queueable = !rpc && method === "POST"; // الحذف/التعديل/تعليم القراءة لا تدخل طابور «الإرسال المعلّق» أبداً
     function queueIt() {
       var sendBody = body, echo = null;
       if (method === "POST" && body && !rpc) {
@@ -322,7 +375,19 @@
       req,
       new Promise(function (resolve) { setTimeout(function () { resolve("__timeout__"); }, limit); })
     ]).then(function (res) {
-      if (res === "__timeout__") { noteSlow(9999); var qd = queueIt(); scheduleFlush(); return qd; }
+      if (res === "__timeout__") {
+        noteSlow(9999); var qd = queueIt(); scheduleFlush();
+        // إن وصل الطلب الأصلي لاحقاً، احذف نسخته المعلّقة حتى لا يبقى العدّاد ولا تتكرر
+        req.then(function (r) {
+          if (r && (r.ok || r.status === 409)) {
+            try {
+              var rows = JSON.parse(body || "null");
+              dropQueuedMessages((Array.isArray(rows) ? rows : [rows]).map(function (x) { return x && x.id; }).filter(Boolean));
+            } catch (_) {}
+          }
+        }).catch(function () {});
+        return qd;
+      }
       return res;
     }).catch(function (err) {
       noteSlow(9999);

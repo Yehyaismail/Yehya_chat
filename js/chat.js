@@ -164,6 +164,9 @@
   let pollTimer = null;
   let memberReadAt = {}; // user_id -> last_read_at للمحادثة الحالية
   let resubTimer = null;
+  let allMsgMeta = {}; // id -> sender_id لكل رسائل المحادثة (للتحديد الكامل لا المحمّلة فقط)
+  let allMetaLoaded = false;
+  let listSyncTimer = null, listTab = "all", listSearch = "", listSig = "";
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
@@ -171,8 +174,10 @@
   function currentUserId() {
     return ctxRef && ctxRef.state && ctxRef.state.user ? ctxRef.state.user.id : null;
   }
+  function stopListSync() { if (listSyncTimer) { clearInterval(listSyncTimer); listSyncTimer = null; } }
   function cleanupChatUI() {
     stopPolling();
+    stopListSync();
     unsubscribeChannel();
     selectionMode = false;
     selectedMsgs.clear();
@@ -297,6 +302,7 @@
 
   /* ================= قائمة المحادثات ================= */
   function renderListView(filterTab, searchQuery, showDirectPicker, showGroupPicker) {
+    listTab = filterTab || "all"; listSearch = searchQuery || "";
     cleanupChatUI();
     currentConvId = null;
     window.__chatOpenConvId = null;
@@ -465,6 +471,16 @@
         renderListView(tab, searchInput.value, false, false);
       }, 250);
     };
+    // مزامنة قائمة المحادثات لحظياً دون خروج ورجوع
+    listSig = JSON.stringify(conversations.map(function (c) { return [c.conversation_id, c.unread_count || 0, c.last_message && c.last_message.id, c.last_message && c.last_message.created_at]; }));
+    stopListSync();
+    listSyncTimer = setInterval(async function () {
+      if (currentConvId || document.hidden || !rootRef || !rootRef.querySelector("#chatSearchInput")) return;
+      if (document.activeElement === rootRef.querySelector("#chatSearchInput")) return;
+      await loadConversations();
+      const sig = JSON.stringify(conversations.map(function (c) { return [c.conversation_id, c.unread_count || 0, c.last_message && c.last_message.id, c.last_message && c.last_message.created_at]; }));
+      if (sig !== listSig && !currentConvId) renderListView(listTab, listSearch, false, false);
+    }, 4000);
   }
 
   /* ================= الرسائل ================= */
@@ -476,6 +492,18 @@
     if (error) { ctxRef.toast("خطأ في جلب الرسائل: " + error.message); return null; }
     if (!keepOlderState) hasOlderMessages = (data || []).length >= MSG_PAGE;
     return (data || []).slice().reverse();
+  }
+  async function fetchAllMessageMeta(convId) {
+    const meta = {}; let from = 0; const PAGE = 1000;
+    for (;;) {
+      const { data, error } = await ctxRef.sb.from("messages").select("id,sender_id")
+        .eq("conversation_id", convId).order("created_at", { ascending: true }).range(from, from + PAGE - 1);
+      if (error) throw error;
+      (data || []).forEach(function (r) { meta[r.id] = r.sender_id; });
+      if (!data || data.length < PAGE) break;
+      from += PAGE;
+    }
+    return meta;
   }
   async function loadOlderMessages(box) {
     if (!hasOlderMessages || loadingOlder || !currentConvId || !messages.length) return;
@@ -711,50 +739,68 @@
       <button class="chat-sel-btn primary" id="selDelBtn" disabled>🗑️ حذف للجميع</button>
     `;
     wrap.appendChild(bar);
-    bar.querySelector("#selAllBtn").onclick = function () {
-      if (selectedMsgs.size === messages.length) {
-        selectedMsgs.clear();
-      } else {
-        messages.forEach(function (m) { selectedMsgs.add(m.id); });
-      }
+    bar.querySelector("#selAllBtn").onclick = async function () {
+      const btn = bar.querySelector("#selAllBtn");
+      try {
+        if (!allMetaLoaded) {
+          btn.disabled = true; btn.textContent = "جارٍ تحديد الكل…";
+          allMsgMeta = await fetchAllMessageMeta(currentConvId); allMetaLoaded = true;
+        }
+        const allIds = Object.keys(allMsgMeta);
+        if (selectedMsgs.size >= allIds.length && allIds.length) selectedMsgs.clear();
+        else allIds.forEach(function (id) { selectedMsgs.add(id); });
+      } catch (e) { ctxRef.toast("خطأ في تحديد الكل: " + (e.message || e)); }
+      btn.disabled = false; btn.textContent = "تحديد الكل";
       updateSelectionBar();
       const box = rootRef.querySelector("#chatMessagesBox");
-      if (box) renderMessagesInto(box);
+      if (box) box.querySelectorAll("[data-msg-row]").forEach(function (row) {
+        const id = row.getAttribute("data-msg-row"); const on = selectedMsgs.has(id);
+        row.classList.toggle("selected", on);
+        const c = row.querySelector("[data-chk]"); if (c) { c.classList.toggle("on", on); c.textContent = on ? "✓" : ""; }
+      });
     };
     bar.querySelector("#selHideBtn").onclick = async function () {
       if (!selectedMsgs.size) return;
       if (!confirm(`إخفاء ${selectedMsgs.size} رسالة عنك فقط؟`)) return;
-      const ids = Array.from(selectedMsgs);
-      const uid = currentUserId();
-      const rows = ids.map(function (id) { return { message_id: id, user_id: uid }; });
-      const { error } = await ctxRef.sb.from("message_hides").insert(rows);
-      if (error && !error.message.includes("duplicate")) {
-        ctxRef.toast("خطأ: " + error.message);
-        return;
+      const ids = Array.from(selectedMsgs); const uid = currentUserId(); let done = 0;
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        const rows = chunk.map(function (id) { return { message_id: id, user_id: uid }; });
+        const { error } = await ctxRef.sb.from("message_hides").insert(rows);
+        if (error && /duplicate|23505/.test(error.message || "")) {
+          for (const r of rows) await ctxRef.sb.from("message_hides").insert(r); // تجاهل المكرر صفاً صفاً
+        } else if (error) { ctxRef.toast("خطأ: " + error.message); break; }
+        done += chunk.length;
       }
-      ctxRef.toast("تم حذف " + ids.length + " رسالة عنك ✅");
+      if (window.ChatProOffline) ChatProOffline.dropMessages(ids);
+      ctxRef.toast("تم حذف " + done + " رسالة عنك ✅");
       messages = messages.filter(function (m) { return ids.indexOf(m.id) === -1; });
-      exitSelectionMode();
+      ids.forEach(function (id) { delete allMsgMeta[id]; });
+      exitSelectionMode(); refreshMessages();
     };
     bar.querySelector("#selDelBtn").onclick = async function () {
       if (!selectedMsgs.size) return;
-      const uid = currentUserId();
-      const admin = isAdminUser();
-      const toDelete = messages.filter(function (m) {
-        if (!selectedMsgs.has(m.id)) return false;
-        return admin || m.sender_id === uid;
+      const uid = currentUserId(); const admin = isAdminUser();
+      try { if (!allMetaLoaded) { allMsgMeta = await fetchAllMessageMeta(currentConvId); allMetaLoaded = true; } } catch (_) {}
+      const ids = Array.from(selectedMsgs).filter(function (id) {
+        const sender = allMsgMeta[id] || (messages.find(function (m) { return m.id === id; }) || {}).sender_id;
+        return admin || sender === uid;
       });
-      if (!toDelete.length) {
-        ctxRef.toast("لا يمكنك حذف رسائل الآخرين للجميع");
-        return;
+      const skipped = selectedMsgs.size - ids.length;
+      if (!ids.length) { ctxRef.toast("لا يمكنك حذف رسائل الآخرين للجميع"); return; }
+      if (!confirm(`حذف ${ids.length} رسالة نهائياً من قاعدة البيانات للجميع؟`)) return;
+      let done = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const { error } = await ctxRef.sb.from("messages").delete().in("id", chunk);
+        if (error) { ctxRef.toast("خطأ: " + error.message); break; }
+        done += chunk.length;
       }
-      if (!confirm(`حذف ${toDelete.length} رسالة نهائياً من قاعدة البيانات للجميع؟`)) return;
-      const ids = toDelete.map(function (m) { return m.id; });
-      const { error } = await ctxRef.sb.from("messages").delete().in("id", ids);
-      if (error) { ctxRef.toast("خطأ: " + error.message); return; }
-      ctxRef.toast("تم حذف " + ids.length + " رسالة للجميع ✅");
+      if (window.ChatProOffline) ChatProOffline.dropMessages(ids);
+      ctxRef.toast("تم حذف " + done + " رسالة للجميع ✅" + (skipped ? " (بقيت " + skipped + " من رسائل الآخرين)" : ""));
       messages = messages.filter(function (m) { return ids.indexOf(m.id) === -1; });
-      exitSelectionMode();
+      ids.forEach(function (id) { delete allMsgMeta[id]; });
+      exitSelectionMode(); refreshMessages();
     };
     updateSelectionBar();
   }
@@ -952,6 +998,8 @@
     const type = payload.eventType;
     if (type === "INSERT" && payload.new) {
       const row = payload.new;
+      if (window.ChatProOffline) ChatProOffline.dropMessages([row.id]); // وصلت فعلاً: لا تبقَ معلّقة
+      allMsgMeta[row.id] = row.sender_id;
       if (messages.some(function (m) { return m.id === row.id; })) return;
       // رسالتي المؤقتة: استبدلها بالمؤكدة
       const ti = messages.findIndex(function (m) {
@@ -969,6 +1017,8 @@
         replaceMessageRow(messages[i]);
       }
     } else if (type === "DELETE" && payload.old) {
+      if (window.ChatProOffline) ChatProOffline.dropMessages([payload.old.id]); // حُذفت: لا تُعاد إرسالها من الطابور
+      delete allMsgMeta[payload.old.id]; selectedMsgs.delete(payload.old.id);
       const before = messages.length;
       messages = messages.filter(function (m) { return m.id !== payload.old.id; });
       if (messages.length !== before) removeMessageRow(payload.old.id);
@@ -980,21 +1030,27 @@
   function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; } }
   function startPolling(convId) {
     stopPolling();
-    pollTimer = setInterval(async function () {
+    const tick = async function () {
       if (currentConvId !== convId || document.hidden) return;
       loadMemberReads(convId);
       try {
-        const last = messages.filter(function (m) { return !m._pending && m.created_at; }).slice(-1)[0];
-        let q = ctxRef.sb.from("messages").select("id,created_at,sender_id").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(5);
-        const { data, error } = await q;
-        if (error || !data || !data.length) return;
-        const known = {};
-        messages.forEach(function (m) { known[m.id] = true; });
-        const hasNew = data.some(function (r) { return !known[r.id]; });
-        if (hasNew) { refreshMessages(); scheduleMarkRead(); }
+        const { data, error } = await ctxRef.sb.from("messages").select("id,edited_at,deleted_at")
+          .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
+        if (error || !data || currentConvId !== convId) return;
+        const tail = messages.filter(function (m) { return !m._pending; }).slice(-MSG_PAGE);
+        const sig = function (list) { return list.map(function (m) { return m.id + "|" + (m.edited_at || "") + "|" + (m.deleted_at || ""); }).join(","); };
+        if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
-    }, window.ChatProNet && ChatProNet.slow() ? 7000 : 3500);
+    };
+    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 6000 : 2500);
   }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && currentConvId) { refreshMessages(); loadMemberReads(currentConvId); }
+  });
+  window.addEventListener("online", function () {
+    if (currentConvId) { refreshMessages(); subscribeRealtime(currentConvId); }
+    if (window.ChatProOffline) ChatProOffline.flush();
+  });
 
   async function subscribeRealtime(convId) {
     unsubscribeChannel();
@@ -1029,7 +1085,7 @@
       else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
         if (currentConvId === convId) {
           clearTimeout(resubTimer);
-          resubTimer = setTimeout(function () { if (currentConvId === convId) subscribeRealtime(convId); }, 2500);
+          resubTimer = setTimeout(function () { if (currentConvId === convId) subscribeRealtime(convId); }, 1500);
         }
       }
     });
@@ -1153,6 +1209,8 @@
   }
 
   async function openConversation(convId) {
+    stopListSync();
+    allMsgMeta = {}; allMetaLoaded = false;
     currentConvId = convId;
     window.__chatOpenConvId = convId;
     selectionMode = false;

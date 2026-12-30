@@ -340,7 +340,7 @@
 
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshBadges, window.ChatProNet && ChatProNet.slow() ? 6000 : 1200);
+    refreshTimer = setTimeout(refreshBadges, 300);
   }
 
   /* ===== Realtime ===== */
@@ -352,13 +352,26 @@
     "memories", "story_chapters", "shared_notes", "future_goals"
   ];
 
-  function setupRealtime() {
+  let realtimeRetry = null;
+  async function setupRealtime() {
     teardownRealtime();
+    try {
+      const sess = await sb.auth.getSession();
+      const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : null;
+      if (tok && sb.realtime && sb.realtime.setAuth) sb.realtime.setAuth(tok);
+    } catch (_) {}
+    if (!currentUser) return;
     const ch = sb.channel("notify_pro_" + Date.now());
     REALTIME_TABLES.forEach(function (tbl) {
       ch.on("postgres_changes", { event: "*", schema: "public", table: tbl }, scheduleRefresh);
     });
-    ch.subscribe();
+    ch.subscribe(function (status) {
+      if (status === "SUBSCRIBED") scheduleRefresh();
+      else if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") && currentUser) {
+        clearTimeout(realtimeRetry);
+        realtimeRetry = setTimeout(function () { if (currentUser) setupRealtime(); }, 2000);
+      }
+    });
     channels = [ch];
   }
 
@@ -396,6 +409,7 @@
 
   /* ===== Auth watcher ===== */
   sb.auth.onAuthStateChange(function (_ev, session) {
+    if (session && session.access_token && sb.realtime && sb.realtime.setAuth) sb.realtime.setAuth(session.access_token);
     if (session && session.user) {
       setTimeout(function () { startForUser(session.user); }, 150);
     } else {
