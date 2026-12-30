@@ -302,9 +302,94 @@
     } catch (_) {}
   }
 
+
+  /* ================= تصدير المحادثة قبل الحذف ================= */
+  async function fetchAllMessages(convId){
+    const all=[]; let from=0; const PAGE=1000;
+    for(;;){
+      const {data,error}=await ctxRef.sb.from("messages").select("*, message_reactions(*), media(*)")
+        .eq("conversation_id",convId).order("created_at",{ascending:true}).range(from,from+PAGE-1);
+      if(error) throw error;
+      all.push.apply(all,data||[]);
+      if(!data||data.length<PAGE) break;
+      from+=PAGE;
+    }
+    return all;
+  }
+  function buildExportHtml(conv,msgs){
+    const byId={}; msgs.forEach(function(m){byId[m.id]=m;});
+    const title=conv?convTitle(conv):"محادثة";
+    let lastDay="",rows="";
+    msgs.forEach(function(m){
+      const d=new Date(m.created_at);
+      const day=d.toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+      if(day!==lastDay){ lastDay=day; rows+='<div class="day">'+esc(day)+'</div>'; }
+      const sender=(profilesMap[m.sender_id]&&profilesMap[m.sender_id].display_name)||(m.sender_id===currentUserId()?"أنت":"مستخدم");
+      const mine=m.sender_id===currentUserId();
+      let media="";
+      (m.media||[]).forEach(function(md){
+        const u=safeUrl(md.url); if(!u) return;
+        if(md.resource_type==="image") media+='<img src="'+esc(u)+'" alt="">';
+        else if((md.mime||"").indexOf("audio/")===0) media+='<audio controls src="'+esc(u)+'"></audio>';
+        else if(md.resource_type==="video") media+='<video controls playsinline src="'+esc(u)+'"></video>';
+        else media+='<a href="'+esc(u)+'">📄 '+esc(md.original_filename||"ملف مرفق")+'</a>';
+      });
+      const reply=m.reply_to_id&&byId[m.reply_to_id]?'<div class="reply">↩ '+esc(String(byId[m.reply_to_id].body||"📎 مرفق").slice(0,120))+'</div>':"";
+      const reacts=(m.message_reactions||[]).map(function(r){return r.emoji;}).join(" ");
+      rows+='<div class="row '+(mine?"me":"")+'"><div class="bubble"><div class="who">'+esc(sender)+'</div>'+reply+media+
+        (m.deleted_at?'<div>🚫 تم حذف هذه الرسالة</div>':(m.body?'<div class="body">'+esc(m.body)+'</div>':""))+
+        '<div class="meta">'+esc(d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}))+(m.edited_at?" • معدّل":"")+(reacts?" • "+esc(reacts):"")+'</div></div></div>';
+    });
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      +'<title>محادثة '+esc(title)+' — ChatPro</title><style>'
+      +'body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#f5f1ff;color:#241b3a;margin:0;padding:20px}'
+      +'h1{color:#6d28d9;text-align:center;margin:0 0 4px}.sub{text-align:center;color:#7c7396;margin-bottom:18px;font-size:13px}'
+      +'.day{text-align:center;background:#e9e2ff;color:#5b21b6;border-radius:999px;padding:4px 14px;width:fit-content;margin:18px auto 10px;font-size:13px;font-weight:700}'
+      +'.row{display:flex;margin:6px 0}.row.me{justify-content:flex-start}.bubble{background:#fff;border-radius:16px;padding:9px 13px;max-width:82%;box-shadow:0 1px 4px rgba(60,30,120,.12)}'
+      +'.row.me .bubble{background:#7c3aed;color:#fff}.who{font-size:12px;font-weight:800;color:#7c3aed;margin-bottom:3px}.row.me .who{color:#e9e2ff}'
+      +'.body{white-space:pre-wrap;word-break:break-word;line-height:1.7}.meta{font-size:11px;opacity:.75;margin-top:4px}'
+      +'.reply{background:rgba(124,58,237,.12);border-radius:10px;padding:5px 9px;font-size:12px;margin-bottom:5px}'
+      +'img,video{max-width:100%;border-radius:12px;display:block;margin:4px 0}audio{width:100%}'
+      +'@media print{body{background:#fff}.bubble{box-shadow:none;border:1px solid #ddd}}'
+      +'</style></head><body><h1>💬 محادثة '+esc(title)+'</h1>'
+      +'<div class="sub">ChatPro — Our World Together • '+msgs.length+' رسالة • صُدّرت '+esc(new Date().toLocaleString("ar-EG"))+'</div>'
+      +rows+'</body></html>';
+  }
+  async function exportConversation(convId,mode){
+    const conv=conversations.find(function(c){return c.conversation_id===convId||c.id===convId;});
+    ctxRef.toast("جارٍ تجهيز ملف المحادثة…");
+    const msgs=await fetchAllMessages(convId);
+    const html=buildExportHtml(conv,msgs);
+    const stamp=new Date().toISOString().slice(0,10);
+    const name="ChatPro-"+String(conv?convTitle(conv):"محادثة").replace(/[\\/:*?"<>|]/g,"-")+"-"+stamp+".html";
+    const blob=new Blob([html],{type:"text/html;charset=utf-8"});
+    if(mode==="drive"){
+      const file=new File([blob],name,{type:"text/html"});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:name,text:"اختر Google Drive لحفظ نسخة المحادثة"});
+        ctxRef.toast("اختر Google Drive من قائمة المشاركة لحفظ النسخة ☁️");
+        return msgs.length;
+      }
+      ctxRef.toast("المشاركة المباشرة غير متاحة هنا — نزّلت الملف، ارفعه إلى Google Drive من تطبيق Drive");
+    }
+    if(mode==="pdf"){
+      const url=URL.createObjectURL(blob); const w=window.open(url,"_blank");
+      if(w){ w.onload=function(){ setTimeout(function(){ w.print(); },600); }; ctxRef.toast("اختر «حفظ كـ PDF» من نافذة الطباعة 🖨️"); return msgs.length; }
+      ctxRef.toast("حُجب فتح النافذة — نزّلت الملف بدلاً من ذلك");
+    }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+    ctxRef.toast("تم تصدير المحادثة: "+msgs.length+" رسالة ✅");
+    return msgs.length;
+  }
+
   /* ================= حذف المحادثة ================= */
   async function deleteConversation(convId, forAll) {
     if (forAll) {
+      if (confirm("قبل الحذف: هل تريد تصدير نسخة منظمة من المحادثة أولاً؟ (موافق = تصدير، إلغاء = متابعة دون تصدير)")) {
+        try { await exportConversation(convId,"download"); } catch(e){ ctxRef.toast("تعذّر التصدير: "+(e.message||e)); return; }
+      }
       if (!confirm("حذف المحادثة نهائياً من قاعدة البيانات (للجميع)؟ سيتم حذف كل الرسائل ولا يمكن التراجع.")) return;
       const { error } = await ctxRef.sb.from("conversations").delete().eq("id", convId);
       if (error) { ctxRef.toast("خطأ: " + error.message); return; }
@@ -331,21 +416,28 @@
     overlay.innerHTML = `
       <div class="chat-sheet">
         <h4>${esc(convTitle(conv))}</h4>
+        <button class="chat-sheet-btn" id="cmExport">📤 تصدير المحادثة (ملف منظم)</button>
+        <button class="chat-sheet-btn" id="cmDrive">☁️ حفظ نسخة في Google Drive</button>
+        <button class="chat-sheet-btn" id="cmPdf">🖨️ تصدير PDF</button>
         <button class="chat-sheet-btn danger" id="cmHide">🙈 حذف لدي (إخفاء فقط)</button>
         ${showAll ? `<button class="chat-sheet-btn red" id="cmDelAll">🗑️ حذف للجميع (نهائي)</button>` : ""}
         <button class="chat-sheet-btn" id="cmCancel">إلغاء</button>
       </div>
     `;
+    const convId = conv.conversation_id || conv.id;
+    [["#cmExport","download"],["#cmDrive","drive"],["#cmPdf","pdf"]].forEach(function(pair){
+      overlay.querySelector(pair[0]).onclick = async function(){ overlay.remove(); try{ await exportConversation(convId,pair[1]); }catch(e){ if(e&&e.name!=="AbortError") ctxRef.toast("تعذّر التصدير: "+(e.message||e)); } };
+    });
     overlay.onclick = function (e) { if (e.target === overlay) overlay.remove(); };
     overlay.querySelector("#cmCancel").onclick = function () { overlay.remove(); };
     overlay.querySelector("#cmHide").onclick = async function () {
       overlay.remove();
-      await deleteConversation(conv.id, false);
+      await deleteConversation(convId, false);
     };
     const allBtn = overlay.querySelector("#cmDelAll");
     if (allBtn) allBtn.onclick = async function () {
       overlay.remove();
-      await deleteConversation(conv.id, true);
+      await deleteConversation(convId, true);
     };
     document.body.appendChild(overlay);
   }
@@ -808,6 +900,7 @@
     bar.innerHTML = `
       <span class="chat-selection-count" id="selCount">0 محدد</span>
       <button class="chat-sel-btn" id="selAllBtn">تحديد الكل</button>
+      <button class="chat-sel-btn" id="selExportBtn">📤 تصدير قبل الحذف</button>
       <button class="chat-sel-btn danger" id="selHideBtn" disabled>🙈 حذف لدي</button>
       <button class="chat-sel-btn primary" id="selDelBtn" disabled>🗑️ حذف للجميع</button>
     `;
@@ -831,6 +924,9 @@
         row.classList.toggle("selected", on);
         const c = row.querySelector("[data-chk]"); if (c) { c.classList.toggle("on", on); c.textContent = on ? "✓" : ""; }
       });
+    };
+    bar.querySelector("#selExportBtn").onclick = async function () {
+      try { await exportConversation(currentConvId, "download"); } catch(e){ ctxRef.toast("تعذّر التصدير: "+(e.message||e)); }
     };
     bar.querySelector("#selHideBtn").onclick = async function () {
       if (!selectedMsgs.size) return;
