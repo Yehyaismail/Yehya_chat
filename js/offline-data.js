@@ -344,7 +344,13 @@
         }
       }
       var _rt0 = Date.now();
-      return nativeFetch(input, init).then(function (res) {
+      var _netReq = nativeFetch(input, init);
+      if (chatCritical) {
+        _netReq = Promise.race([_netReq, new Promise(function (_, rej) {
+          setTimeout(function () { rej(new Error("chat_timeout")); }, 9000);
+        })]);
+      }
+      return _netReq.then(function (res) {
         noteSlow(Date.now() - _rt0);
         if (res.ok) { try { res.clone().text().then(function (t) { saveCache(key, t); }).catch(function () {}); } catch (_) {} }
         return res; // لا ننتظر قراءة النص وحفظ الكاش قبل تسليم الرد

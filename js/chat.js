@@ -744,14 +744,45 @@
   }
 
   /* ================= الرسائل ================= */
+  // نسخة محفوظة لآخر رسائل كل محادثة: تظهر فوراً عند الفتح ثم تُحدَّث من الشبكة
+  function msgCacheKey(convId){ return "chatpro_msgs_" + convId; }
+  function readMsgCache(convId){
+    try { const v = JSON.parse(localStorage.getItem(msgCacheKey(convId)) || "null");
+      return Array.isArray(v) && v.length ? v : null; } catch (_) { return null; }
+  }
+  function writeMsgCache(convId, list){
+    try {
+      const slim = list.filter(function(m){return !m._pending && !m._failed;}).slice(-MSG_PAGE)
+        .map(function(m){ return {id:m.id,conversation_id:m.conversation_id,sender_id:m.sender_id,body:m.body,
+          reply_to_id:m.reply_to_id,created_at:m.created_at,edited_at:m.edited_at,deleted_at:m.deleted_at,
+          message_reactions:m.message_reactions||[],media:m.media||[]}; });
+      if (slim.length) localStorage.setItem(msgCacheKey(convId), JSON.stringify(slim));
+    } catch (_) {}
+  }
+  function withTimeout(promise, ms){
+    return Promise.race([promise, new Promise(function(_, rej){
+      setTimeout(function(){ rej(new Error("timeout")); }, ms); })]);
+  }
   async function loadMessages(convId, beforeIso, keepOlderState) {
-    let q = ctxRef.sb.from("messages").select("*, message_reactions(*), media(*)")
-      .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
-    if (beforeIso) q = q.lt("created_at", beforeIso);
-    const { data, error } = await q;
-    if (error) { ctxRef.toast("خطأ في جلب الرسائل: " + error.message); return null; }
-    if (!keepOlderState) hasOlderMessages = (data || []).length >= MSG_PAGE;
-    return (data || []).slice().reverse();
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        let q = ctxRef.sb.from("messages").select("*, message_reactions(*), media(*)")
+          .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
+        if (beforeIso) q = q.lt("created_at", beforeIso);
+        const { data, error } = await withTimeout(q, attempt ? 12000 : 7000);
+        if (error) throw error;
+        if (!keepOlderState) hasOlderMessages = (data || []).length >= MSG_PAGE;
+        const list = (data || []).slice().reverse();
+        if (!beforeIso) writeMsgCache(convId, list);
+        return list;
+      } catch (e) {
+        lastErr = e;
+        if (attempt === 0) await new Promise(function(r){ setTimeout(r, 600); });
+      }
+    }
+    console.warn("loadMessages failed", lastErr && lastErr.message);
+    return null;
   }
   async function fetchAllMessageMeta(convId) {
     const meta = {}; let from = 0; const PAGE = 1000;
@@ -1284,6 +1315,7 @@
       const oldList = messages, oldById={}; oldList.forEach(function(m){oldById[m.id]=m;});
       const mergedIds={}; merged.forEach(function(m){mergedIds[m.id]=true;});
       messages = merged;
+      writeMsgCache(convId, merged);
       const sameOrder = merged.length===oldList.length && merged.every(function(m,i){return oldList[i].id===m.id;});
       const appendedOnly = merged.length>oldList.length && oldList.every(function(m,i){return merged[i]&&merged[i].id===m.id;});
       const removedOnly = merged.length<oldList.length && merged.every(function(m,i){return oldById[m.id];}) && merged.every(function(m){return true;});
@@ -1661,10 +1693,22 @@
     };
     subscribeRealtime(convId);
     startPolling(convId);
-    const readsP = loadMemberReads(convId);
+    loadMemberReads(convId); // بالخلفية: لا يحجب عرض الرسائل أبداً
+    const cached = readMsgCache(convId);
+    if (cached) { messages = cached; renderMessagesInto(msgBox); } // فوري من الجهاز
     const initial = await loadMessages(convId);
-    await readsP;
-    if (currentConvId === convId && initial) { const pend=messages.filter(function(m){return m._pending;}); const ids={}; initial.forEach(function(m){ids[m.id]=true;}); messages = initial.concat(messages.filter(function(m){return !ids[m.id] && (m._pending || (initial.length && m.created_at>=initial[0].created_at));})); renderMessagesInto(msgBox); }
+    if (currentConvId !== convId) return;
+    if (initial) {
+      const ids={}; initial.forEach(function(m){ids[m.id]=true;});
+      messages = initial.concat(messages.filter(function(m){return !ids[m.id] && (m._pending || (initial.length && m.created_at>=initial[0].created_at));}));
+      renderMessagesInto(msgBox);
+    } else if (!cached) {
+      msgBox.innerHTML = `<div style="text-align:center;padding:28px 16px;color:var(--color-text-muted)">
+        <p style="font-size:14px;margin:0 0 12px">تعذّر تحميل الرسائل — تحقق من النت</p>
+        <button id="chatRetryLoad" style="border:0;border-radius:10px;padding:9px 22px;background:#7c3aed;color:#fff;font-family:inherit;font-weight:800;cursor:pointer">🔄 إعادة المحاولة</button></div>`;
+      const rb = msgBox.querySelector("#chatRetryLoad");
+      if (rb) rb.onclick = function(){ openConversation(convId); };
+    }
   }
 
   window.addEventListener("resize", fitChatHeight);
