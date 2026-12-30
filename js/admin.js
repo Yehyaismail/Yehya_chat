@@ -122,7 +122,8 @@
           const div = document.createElement("div");
           div.className = "list-row";
           div.innerHTML = `
-            <div style="flex:1;min-width:0;"><strong>${esc(sec.icon || "")} ${esc(title)}</strong><small>${esc(sec.id)}</small></div>
+            <div style="flex:1;min-width:0;"><strong>${esc(sec.icon || "")} ${esc(title)}</strong><small>${esc(sec.id)}</small>
+            <input class="input" style="margin:4px 0 0;" value="${esc(title)}" data-sec-name="${esc(sec.id)}" placeholder="اسم القسم عند جميع المستخدمين"></div>
             <label style="font-size:12px;display:flex;align-items:center;gap:4px;">
               <input type="checkbox" ${sec.is_enabled ? "checked" : ""} data-sec-en="${esc(sec.id)}"> مفعّل
             </label>
@@ -134,10 +135,18 @@
           btn.onclick = async function () {
             const id = btn.getAttribute("data-sec");
             const chk = list.querySelector(`input[data-sec-en="${id}"]`);
+            const nameInp = list.querySelector(`input[data-sec-name="${id}"]`);
+            const secRow = rows.find(function (x) { return x.id === id; });
             const { error } = await sb.from("sections").update({ is_enabled: chk.checked }).eq("id", id);
             if (error) { toast("خطأ: " + error.message); return; }
+            if (secRow && nameInp && nameInp.value.trim()) {
+              const up = await sb.from("ui_strings").upsert({ key: secRow.title_key, locale: "ar", value: nameInp.value.trim() }, { onConflict: "key,locale" });
+              if (up.error) { toast("خطأ في الاسم: " + up.error.message); return; }
+              state.strings[secRow.title_key] = nameInp.value.trim();
+            }
             await loadDynamicData();
-            toast("تم تحديث القسم ✅");
+            applyStrings();
+            toast("تم تحديث القسم واسمه عند جميع المستخدمين ✅");
           };
         });
       }

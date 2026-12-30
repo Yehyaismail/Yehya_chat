@@ -996,6 +996,28 @@
     } catch (_) { return false; }
   }
 
+  // أسماء الأقسام والنصوص من الإدارة تصل للمستخدم وهو داخل الموقع دون إعادة فتح
+  let dynRefreshTimer = null;
+  function refreshDynamicLive() {
+    clearTimeout(dynRefreshTimer);
+    dynRefreshTimer = setTimeout(async function () {
+      const before = JSON.stringify([state.strings, state.sections, state.settings]);
+      await loadDynamicData();
+      if (JSON.stringify([state.strings, state.sections, state.settings]) === before) return;
+      applyTokens(); applyStrings();
+      if (state.currentView === "home" && state.user) renderHome();
+    }, 400);
+  }
+  try {
+    sb.channel("dynamic-names-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "ui_strings" }, refreshDynamicLive)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sections" }, refreshDynamicLive)
+      .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, refreshDynamicLive)
+      .subscribe();
+  } catch (_) {}
+  setInterval(function () { if (!document.hidden && state.user) refreshDynamicLive(); }, 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && state.user) refreshDynamicLive(); });
+
   (async function boot() {
     const dynPromise = loadDynamicData();
     if (recoveryError && !state.recoveryMode) {
