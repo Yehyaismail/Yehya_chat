@@ -146,6 +146,7 @@
       var seen = {}, q = queueAll().filter(function (item) {
         if (!item || item.method !== "POST" || /\/rest\/v1\/rpc\//.test(item.url || "")) return false;
         if (isMsgInsert(item)) {
+          if (item.t && Date.now() - item.t > 24 * 3600 * 1000) return false; // معلّقة قديمة جداً: لا تُحيي محادثة نُظّفت
           try {
             var rows = JSON.parse(item.body || "null");
             var id = (Array.isArray(rows) ? rows[0] : rows) || {};
@@ -191,7 +192,33 @@
       if (idx < 0) { flushing = false; updateBanner(); scheduleFlush(); return Promise.resolve(sent); }
       var item = cur[idx];
       var _t0 = Date.now();
-      return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
+      var preCheck = Promise.resolve(false);
+      if (isMsgInsert(item)) {
+        try {
+          var row0 = JSON.parse(item.body || "null"); row0 = Array.isArray(row0) ? row0[0] : row0;
+          if (row0 && row0.id && row0.conversation_id) {
+            var base = item.url.replace(/\/rest\/v1\/messages.*$/, "/rest/v1/messages");
+            var hdrs = freshAuth(Object.assign({}, item.headers));
+            preCheck = nativeFetch(base + "?select=id,created_at&conversation_id=eq." + row0.conversation_id + "&order=created_at.desc&limit=1", { headers: hdrs })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (latest) {
+                if (!latest || !latest.length) return false;
+                if (latest[0].id === row0.id) return true; // وصلت فعلاً
+                var mine = row0.created_at ? new Date(row0.created_at).getTime() : item.t;
+                return new Date(latest[0].created_at).getTime() > mine + 5 * 60 * 1000; // توجد رسائل أحدث: هذه حُذفت/تجاوزها الزمن
+              }).catch(function () { return false; });
+          }
+        } catch (_) {}
+      }
+      return preCheck.then(function (stale) {
+        if (stale) {
+          var rest0 = queueAll();
+          var at0 = rest0.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
+          if (at0 >= 0) rest0.splice(at0, 1);
+          lsSet(QUEUE_KEY, rest0); updateBanner();
+          return next();
+        }
+        return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
         .then(function (res) {
           var rest = queueAll();
           var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
@@ -212,6 +239,7 @@
           noteSlow(9999); updateBanner();
           return next();
         });
+      });
     }
     return next();
   }
