@@ -43,8 +43,19 @@
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
-  function cacheAll() { return lsGet(CACHE_KEY, {}); }
-  function queueAll() { return lsGet(QUEUE_KEY, []); }
+  var _cacheMem = null, _queueMem = null, _cacheSaveTimer = null;
+  function cacheAll() { if (!_cacheMem) _cacheMem = lsGet(CACHE_KEY, {}); return _cacheMem; }
+  function queueAll() { if (!_queueMem) _queueMem = lsGet(QUEUE_KEY, []); return _queueMem; }
+  function queueSave(q) { _queueMem = q; queueSave(q); }
+  function cacheSaveSoon() {
+    // كتابة الكاش كله (حتى 3.5MB) كانت متزامنة مع كل قراءة فتجمّد الواجهة أثناء التتابع.
+    // الآن تُجمَّع وتُكتب مرة واحدة في وقت خامل.
+    if (_cacheSaveTimer) return;
+    var run = function () { _cacheSaveTimer = null; if (_cacheMem) lsSet(CACHE_KEY, _cacheMem); };
+    _cacheSaveTimer = setTimeout(function () {
+      if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 3000 }); else run();
+    }, 2000);
+  }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
@@ -63,10 +74,8 @@
     var total = 0, keys = Object.keys(all).sort(function (a, b) { return all[a].t - all[b].t; });
     keys.forEach(function (k) { total += (all[k].body || "").length; });
     while (total > MAX_TOTAL && keys.length > 1) { var old = keys.shift(); total -= (all[old].body || "").length; delete all[old]; }
-    if (!lsSet(CACHE_KEY, all)) { // امتلأ التخزين: احذف الأقدم وحاول مرة
-      keys.slice(0, Math.ceil(keys.length / 2)).forEach(function (k) { delete all[k]; });
-      lsSet(CACHE_KEY, all);
-    }
+    _cacheMem = all;
+    cacheSaveSoon();
   }
 
   // دمج الكتابات المعلّقة في قراءة محفوظة حتى تظهر بغير نت بعد إعادة الفتح
@@ -137,7 +146,7 @@
         return !(Array.isArray(rows) ? rows : [rows]).some(function (r) { return r && set[String(r.id)]; });
       } catch (_) { return true; }
     });
-    if (q.length !== before) { lsSet(QUEUE_KEY, q); updateBanner(); }
+    if (q.length !== before) { queueSave(q); updateBanner(); }
     return before - q.length;
   }
   // تنظيف طابور قديم: حذف/تعديل/تعليم قراءة ليست «رسائل معلّقة» ولا يجب أن تعلّق العدّاد
@@ -155,7 +164,7 @@
         }
         return true;
       });
-      lsSet(QUEUE_KEY, q);
+      queueSave(q);
     } catch (_) {}
   })();
   function storedSession() {
@@ -215,7 +224,7 @@
           var rest0 = queueAll();
           var at0 = rest0.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
           if (at0 >= 0) rest0.splice(at0, 1);
-          lsSet(QUEUE_KEY, rest0); updateBanner();
+          queueSave(rest0); updateBanner();
           return next();
         }
         return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
@@ -224,18 +233,18 @@
           var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
           if (res.ok || res.status === 409 || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
             if (at >= 0) rest.splice(at, 1);
-            lsSet(QUEUE_KEY, rest); sent++; flushDelay = 5000; updateBanner();
+            queueSave(rest); sent++; flushDelay = 5000; updateBanner();
             return next();
           }
           // عنصر عالق لا يوقف بقية الطابور: يُنقل للنهاية وتُرسل الرسائل التي بعده
-          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; if (isMsgInsert(it) || it.attempts < 3) rest.push(it); lsSet(QUEUE_KEY, rest); }
+          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; if (isMsgInsert(it) || it.attempts < 3) rest.push(it); queueSave(rest); }
           noteSlow(9999); updateBanner();
           return next();
         })
         .catch(function () {
           var rest = queueAll();
           var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
-          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; rest.push(it); lsSet(QUEUE_KEY, rest); }
+          if (at >= 0) { var it = rest.splice(at, 1)[0]; it.attempts = (it.attempts || 0) + 1; rest.push(it); queueSave(rest); }
           noteSlow(9999); updateBanner();
           return next();
         });
@@ -337,11 +346,8 @@
       var _rt0 = Date.now();
       return nativeFetch(input, init).then(function (res) {
         noteSlow(Date.now() - _rt0);
-        if (!res.ok) return res;
-        return res.text().then(function (t) {
-          saveCache(key, t);
-          return new Response(t, { status: res.status, headers: { "Content-Type": "application/json" } });
-        }).catch(function () { return res; });
+        if (res.ok) { try { res.clone().text().then(function (t) { saveCache(key, t); }).catch(function () {}); } catch (_) {} }
+        return res; // لا ننتظر قراءة النص وحفظ الكاش قبل تسليم الرد
       }).catch(function (err) {
         noteSlow(9999);
         var hit2 = cachedResponse(key);
@@ -371,7 +377,7 @@
       var q = queueAll();
       var dup = sendBody && q.some(function (x) { return x.url === url.href && x.body === sendBody; });
       if (!dup) q.push({ url: url.href, method: method, headers: headersObj(init && init.headers), body: sendBody, t: Date.now() });
-      lsSet(QUEUE_KEY, q);
+      queueSave(q);
       updateBanner();
       var prefer = headersObj(init && init.headers)["prefer"] || "";
       if (echo !== null && prefer.indexOf("return=representation") >= 0) return jsonResponse(echo, 201);

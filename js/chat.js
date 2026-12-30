@@ -216,7 +216,7 @@
   let domAppendQueue = [], domFlushScheduled = false, notifyPingTimer = null;
   const sendChains = {}; // conversation_id -> Promise (إرسال متسلسل يحفظ الترتيب في الكلام السريع)
   function newMsgId(){ try{ return crypto.randomUUID(); }catch(_){ return "tmp-"+Date.now()+"-"+(++tempSeq); } }
-  function pingNotifySoon(){ clearTimeout(notifyPingTimer); notifyPingTimer=setTimeout(function(){ if(window.NotifyPro) window.NotifyPro.ping("message"); },2500); }
+  function pingNotifySoon(){ clearTimeout(notifyPingTimer); notifyPingTimer=setTimeout(function(){ if(window.NotifyPro) window.NotifyPro.ping("message"); },10000); }
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
@@ -315,7 +315,7 @@
   async function touchLastSeen() {
     if (!ctxRef || !ctxRef.state.user) return;
     var _now = Date.now();
-    if (_now - lastTouchAt < (window.ChatProNet && ChatProNet.slow() ? 120000 : 30000)) return;
+    if (_now - lastTouchAt < (window.ChatProNet && ChatProNet.slow() ? 120000 : 60000)) return;
     lastTouchAt = _now;
     try {
       await ctxRef.sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", ctxRef.state.user.id);
@@ -740,7 +740,7 @@
       await loadConversations();
       const sig = JSON.stringify(conversations.map(function (c) { return [c.conversation_id, c.unread_count || 0, c.last_message && c.last_message.id, c.last_message && c.last_message.created_at]; }));
       if (sig !== listSig && !currentConvId) renderListView(listTab, listSearch, false, false);
-    }, 4000);
+    }, 10000);
   }
 
   /* ================= الرسائل ================= */
@@ -818,13 +818,13 @@
   }
   function updateTicksDom() {
     const box = msgBoxEl(); if (!box) return;
-    messages.forEach(function (msg) {
-      if (msg.sender_id !== currentUserId()) return;
-      const row = box.querySelector('[data-msg-row="' + CSS.escape(String(msg.id)) + '"]');
-      const el = row && row.querySelector(".chat-ticks");
-      if (!el) return;
+    const byId = {}; messages.forEach(function (m) { byId[m.id] = m; });
+    box.querySelectorAll("[data-msg-row] .chat-ticks").forEach(function (el) {
+      const row = el.closest("[data-msg-row]"); const msg = row && byId[row.dataset.msgRow];
+      if (!msg || msg.sender_id !== currentUserId()) return;
       const read = msgReadByOthers(msg);
-      el.textContent = read ? "✓✓" : "✓";
+      const txt = read ? "✓✓" : "✓";
+      if (el.textContent !== txt) el.textContent = txt;
       el.title = msg._pending ? "جارٍ الإرسال" : (read ? "قرأها المستلم" : "أُرسلت");
       el.classList.toggle("pending", !!msg._pending);
     });
@@ -960,7 +960,15 @@
     const dup=messages.findIndex(function(m,i){return i!==ti&&m.id===saved.id;});
     if(dup>=0){ messages.splice(ti,1); removeMessageRow(tempId); return; }
     messages[ti]=Object.assign({},saved,{message_reactions:messages[ti].message_reactions||[],media:saved.media||messages[ti].media||[]});
-    replaceMessageRow(messages[ti], tempId);
+    // تحديث خفيف في الموضع: لا إعادة بناء للفقاعة عند كل تأكيد في التتابع
+    flushDomAppends();
+    const box=msgBoxEl(); const row=box&&box.querySelector('[data-msg-row="'+CSS.escape(String(tempId))+'"]');
+    if(row){ row.dataset.msgRow=messages[ti].id; const meta=row.querySelector(".chat-bubble-meta");
+      if(meta){ const read=msgReadByOthers(messages[ti]);
+        meta.innerHTML=esc(fmtTime(messages[ti].created_at))+(messages[ti].edited_at?" • معدّل":"")+
+          '<span class="chat-ticks" title="'+(read?"قرأها المستلم":"أُرسلت")+'">'+(read?"✓✓":"✓")+"</span>"; }
+      const bubble=row.querySelector(".chat-bubble"); if(bubble) bubble.dataset.msgId=messages[ti].id;
+    } else replaceMessageRow(messages[ti], tempId);
   }
 
   function toggleMsgSelection(id) {
@@ -1244,8 +1252,9 @@
     clearTimeout(markReadTimer);
     const convId = currentConvId;
     markReadTimer = setTimeout(function () {
-      ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId }).then(function () {}, function () {});
-    }, 600);
+      if (currentConvId === convId && !document.hidden)
+        ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId }).then(function () {}, function () {});
+    }, 1800);
   }
   function renderFromMemory() {
     const box = rootRef && rootRef.querySelector("#chatMessagesBox");
@@ -1348,7 +1357,7 @@
         if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
     };
-    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 8000 : 4000);
+    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 30000 : 15000);
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && currentConvId) { refreshMessages(); loadMemberReads(currentConvId); }
@@ -1368,11 +1377,32 @@
     if (currentConvId !== convId) return;
     const ch = ctxRef.sb.channel("chat_room_" + convId + "_" + Date.now(), { config: { broadcast: { self: false } } });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: "conversation_id=eq." + convId }, function (payload) { applyRealtimeMessage(payload); });
-    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, function () { scheduleRefresh(); });
-    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversation_members", filter: "conversation_id=eq." + convId }, function () { loadMemberReads(convId); });
-    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function () { scheduleRefresh(); });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, function (payload) {
+      const r = (payload && (payload.new || payload.old)) || {};
+      const m = messages.find(function (x) { return x.id === r.message_id; });
+      if (!m) return; // تفاعل في محادثة أخرى: لا تحديث كامل هنا
+      m.message_reactions = Array.isArray(m.message_reactions) ? m.message_reactions : [];
+      if (payload.eventType === "INSERT" && !m.message_reactions.some(function(x){return x.user_id===r.user_id&&x.emoji===r.emoji;}))
+        m.message_reactions.push(r);
+      else if (payload.eventType === "DELETE")
+        m.message_reactions = m.message_reactions.filter(function(x){return !(x.user_id===r.user_id&&x.emoji===r.emoji);});
+      else return;
+      replaceMessageRow(m);
+    });
+    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversation_members", filter: "conversation_id=eq." + convId }, function (payload) {
+      const r = payload && payload.new;
+      if (r && r.user_id && memberReadAt[r.user_id] !== r.last_read_at) { memberReadAt[r.user_id] = r.last_read_at; updateTicksDom(); }
+    });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function (payload) {
+      const r = (payload && (payload.new || payload.old)) || {};
+      if (r.message_id && messages.some(function (x) { return x.id === r.message_id; })) scheduleRefresh();
+    });
     ch.on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, function (payload) {
-      if (payload && payload.new && payload.new.id) profilesMap[payload.new.id] = Object.assign({}, profilesMap[payload.new.id], payload.new);
+      const conv = conversations.find(function (c) { return c.conversation_id === convId; });
+      const other = conv && getOtherUser(conv);
+      if (!payload || !payload.new || !other || payload.new.id !== other.id) return;
+      profilesMap[payload.new.id] = Object.assign({}, profilesMap[payload.new.id], payload.new);
+      if (conv.other_user) conv.other_user = Object.assign({}, conv.other_user, payload.new);
       updateRoomSub();
     });
     ch.on("broadcast", { event: "typing" }, function (payload) {
@@ -1433,35 +1463,42 @@
 
   // إرسال نصي متسلسل لكل محادثة: تظهر الرسائل فوراً، وتُحفظ واحدة تلو الأخرى بنفس الترتيب
   // (واتساب يعتمد اتصالاً دائماً وطابوراً محلياً؛ هنا Realtime + هذا الطابور). إعادة محاولة دون إسقاط بقية المعلّقة.
+  // إرسال مجمّع: أول رسالة تخرج فوراً، وما يتراكم أثناء رحلتها يُرسل دفعة واحدة
+  // في طلب واحد بدل طلب لكل رسالة — هذا أكبر تخفيف لزمن التتابع السريع.
   function enqueueTextSend(temp){
     const convId=temp.conversation_id;
-    const run=async function(){
-      for(let attempt=0; attempt<3; attempt++){
-        try{
-          const { data: saved, error } = await ctxRef.sb.from("messages").insert({
-            id: temp.id, conversation_id: convId, sender_id: temp.sender_id, body: temp.body,
-            reply_to_id: temp.reply_to_id, created_at: temp.created_at
-          }).select().single();
-          if(error) throw error;
-          if(currentConvId===convId) confirmPendingInPlace(temp.id, saved);
-          else { const i=messages.findIndex(function(m){return m.id===temp.id;}); if(i>=0) messages[i]=Object.assign({},saved,{message_reactions:[],media:[]}); }
-          pingNotifySoon();
-          return;
-        }catch(err){
-          // نسخة موجودة أصلاً (وصلت رغم انقطاع الرد): اعتبرها مؤكدة ولا تكرّرها
-          if(err && (err.code==="23505" || /duplicate|already exists/i.test(err.message||""))){
-            temp._pending=false; if(currentConvId===convId) replaceMessageRow(temp); pingNotifySoon(); return;
+    const q=sendChains[convId]||(sendChains[convId]={active:false,items:[]});
+    q.items.push(temp);
+    if(q.active) return;
+    q.active=true;
+    (async function pump(){
+      while(q.items.length){
+        const batch=q.items.splice(0,20);
+        let done=false;
+        for(let attempt=0; attempt<3 && !done; attempt++){
+          try{
+            const rows=batch.map(function(t){return {id:t.id,conversation_id:convId,sender_id:t.sender_id,body:t.body,reply_to_id:t.reply_to_id,created_at:t.created_at};});
+            const { data: saved, error } = await ctxRef.sb.from("messages").insert(rows).select();
+            if(error) throw error;
+            const byId={}; (saved||[]).forEach(function(r){byId[r.id]=r;});
+            batch.forEach(function(t){
+              const sv=byId[t.id]||t;
+              if(currentConvId===convId) confirmPendingInPlace(t.id, sv);
+              else { const i=messages.findIndex(function(m){return m.id===t.id;}); if(i>=0) messages[i]=Object.assign({},sv,{message_reactions:[],media:[]}); }
+            });
+            pingNotifySoon(); done=true;
+          }catch(err){
+            if(err && (err.code==="23505" || /duplicate|already exists/i.test(err.message||""))){
+              batch.forEach(function(t){ t._pending=false; if(currentConvId===convId) replaceMessageRow(t); });
+              pingNotifySoon(); done=true;
+            } else if(attempt<2) await new Promise(function(r){setTimeout(r,900*(attempt+1));});
+            else batch.forEach(function(t){ t._pending=false; t._failed=true; if(currentConvId===convId) replaceMessageRow(t); });
           }
-          if(attempt<2) await new Promise(function(r){setTimeout(r, 900*(attempt+1));});
-          else { temp._pending=false; temp._failed=true; if(currentConvId===convId) replaceMessageRow(temp); ctxRef.toast("تعذّر إرسال رسالة — اضغط عليها لإعادة المحاولة"); }
         }
+        if(!done) ctxRef.toast("تعذّر إرسال رسالة — اضغط عليها لإعادة المحاولة");
       }
-    };
-    // 3 مسارات متوازية: تأكيد أسرع في التتابع، والترتيب محفوظ بوقت الإنشاء وإدراج المستلم في الموضع الصحيح
-    const q=sendChains[convId]||(sendChains[convId]={active:0,items:[]});
-    q.items.push(run);
-    const pump=function(){ while(q.active<3&&q.items.length){ q.active++; const fn=q.items.shift(); fn().then(function(){q.active--;pump();},function(){q.active--;pump();}); } };
-    pump();
+      q.active=false;
+    })();
   }
   async function sendMessage(text, file) {
     if (!currentConvId) return;
@@ -1610,7 +1647,7 @@
     textInput.oninput = function () {
       growInput();
       const now = Date.now();
-      if (activeChannel && now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 4000 : 1200)) {
+      if (activeChannel && now - lastTypingSent > (window.ChatProNet && ChatProNet.slow() ? 6000 : 3000)) {
         lastTypingSent = now;
         activeChannel.send({ type: "broadcast", event: "typing", payload: { user_id: currentUserId() } });
       }

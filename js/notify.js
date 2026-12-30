@@ -338,9 +338,14 @@
     while (box.children.length > 3) box.firstChild.remove();
   }
 
+  let lastBadgeRun = 0;
   function scheduleRefresh() {
+    // حساب الشارات 11 استعلاماً: لا ينافس الرسائل أثناء المحادثة المفتوحة أو التتابع.
+    // أثناء محادثة مفتوحة نؤجله، وبين كل حسابين 8 ثوانٍ على الأقل، مع حساب أخير مضمون.
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshBadges, 300);
+    const inChat = !!window.__chatOpenConvId;
+    const wait = Math.max(inChat ? 10000 : 1500, 8000 - (Date.now() - lastBadgeRun));
+    refreshTimer = setTimeout(function () { lastBadgeRun = Date.now(); refreshBadges(); }, wait);
   }
 
   /* ===== Realtime ===== */
@@ -363,7 +368,14 @@
     if (!currentUser) return;
     const ch = sb.channel("notify_pro_" + Date.now());
     REALTIME_TABLES.forEach(function (tbl) {
-      ch.on("postgres_changes", { event: "*", schema: "public", table: tbl }, scheduleRefresh);
+      ch.on("postgres_changes", { event: "*", schema: "public", table: tbl }, function (payload) {
+        const row = (payload && (payload.new || payload.old)) || {};
+        if (window.__chatOpenConvId && (tbl === "messages" || tbl === "conversation_members" || tbl === "conversations") &&
+            (!row.conversation_id || row.conversation_id === window.__chatOpenConvId || row.id === window.__chatOpenConvId)) {
+          scheduleRefresh(); return; // مؤجل 10 ثوانٍ بفعل scheduleRefresh، لا حساب فوري
+        }
+        scheduleRefresh();
+      });
     });
     ch.subscribe(function (status) {
       if (status === "SUBSCRIBED") scheduleRefresh();
@@ -384,8 +396,8 @@
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
-      if (currentUser && document.getElementById("sectionsGrid")) applyBadges();
-    }, 2000);
+      if (currentUser && !window.__chatOpenConvId && document.getElementById("sectionsGrid")) applyBadges();
+    }, 10000);
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
