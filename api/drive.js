@@ -102,8 +102,23 @@ async function ensureFolders(){
   return next;
 }
 
+const SITE_ORIGINS=new Set(["https://yehya-chat.vercel.app",
+  "https://yehya-chat.yehyaa.workers.dev","https://yehyaismail.github.io"]);
 module.exports=async(req,res)=>{
   res.setHeader("cache-control","no-store");
+  // الموقع يعمل على ثلاثة نطاقات والبوابة على Vercel فقط: بدون CORS يفشل التوقيع
+  // من Workers/GitHub Pages فتظهر الصور مكسورة. الخصوصية تبقى بالتوكن والتوقيع.
+  const origin=req.headers.origin||"";
+  if(SITE_ORIGINS.has(origin)){
+    res.setHeader("Access-Control-Allow-Origin",origin);
+    res.setHeader("Vary","Origin");
+    res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers","Authorization,Content-Type,Range,If-None-Match");
+    res.setHeader("Access-Control-Expose-Headers","Content-Range,Accept-Ranges,Content-Length,ETag");
+    res.setHeader("Access-Control-Max-Age","86400");
+  }
+  res.setHeader("Cross-Origin-Resource-Policy","cross-origin");
+  if(req.method==="OPTIONS") return res.status(204).end();
   const u=new URL(req.url,"http://localhost");
   const action=u.searchParams.get("action")||"status";
   try{
