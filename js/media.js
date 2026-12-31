@@ -101,6 +101,8 @@
       rest.replace(/\.(mov|webm|mkv|avi|3gp|m4v|hevc)(\?.*)?$/i, ".mp4");
   }
   function videoPosterUrl(u) {
+    // فيديو Drive الخاص: الغلاف مصغّرة Drive الموقّعة (drive-media يوقّعها عند العرض)
+    if (/^drive:[A-Za-z0-9_-]{10,}$/.test(String(u || ""))) return safeUrl(u);
     const rest = cloudVideoRest(u);
     if (!rest) return "";
     return "https://res.cloudinary.com/nvthoael/video/upload/so_1,f_jpg,w_640,c_limit/" +
@@ -184,7 +186,7 @@
 
         ${canUpload() ? `
           <div class="m-upload-card">
-            <h3 class="m-upload-title">رفع ملف جديد إلى Cloudinary</h3>
+            <h3 class="m-upload-title">رفع ملف جديد إلى مكتبتك الخاصة</h3>
             <input type="file" id="mFileInput" style="display:none" accept="image/*,video/*,audio/*,.pdf">
             <div class="m-pick-row">
               <button class="m-pick-btn" id="mPickBtn">📎 اختر ملفاً</button>

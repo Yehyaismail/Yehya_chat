@@ -90,7 +90,8 @@
             else{
               if(e.tagName==="VIDEO"){
                 var poster=urls[e.dataset.driveId+":thumb"];
-                if(poster&&!e.getAttribute("poster")) e.setAttribute("poster",poster);
+                var curPoster=e.getAttribute("poster")||"";
+                if(poster&&(!curPoster||curPoster.indexOf("drive:")===0)) e.setAttribute("poster",poster);
                 if(!e.getAttribute("preload")) e.setAttribute("preload","metadata");
               }
               if(e.tagName==="AUDIO"&&!e.getAttribute("preload")) e.setAttribute("preload","metadata");
@@ -115,7 +116,10 @@
   function fix(el){
     if(!el||el.dataset.driveFixed) return;
     var src=el.getAttribute("src")||el.getAttribute("href")||"";
-    if(src.indexOf("drive:")!==0) return;
+    if(src.indexOf("drive:")!==0){
+      var p=el.getAttribute&&el.getAttribute("poster");
+      if(p&&p.indexOf("drive:")===0) src=p; else return;
+    }
     el.dataset.driveFixed="1";
     el.dataset.driveId=src.slice(6);
     var inLightbox=el.closest&&el.closest(".chat-img-lightbox,.m-lightbox,.mem-lightbox,.st-lightbox,.ft-lightbox");
@@ -130,6 +134,8 @@
   }
   function scan(root){
     if(root&&root.querySelectorAll) root.querySelectorAll("img,video,audio,a[href^=\"drive:\"]").forEach(fix);
+    // غلاف فيديو Drive في العارض: poster="drive:..." يُوقَّع كمصغّرة
+    if(root&&root.querySelectorAll) root.querySelectorAll("video[poster^=\"drive:\"]").forEach(fix);
   }
   scan(document);
   if(window.MutationObserver){
