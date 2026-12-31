@@ -56,28 +56,77 @@
       });
     });
   }
-  function sign(id){
-    return fetch(GATE+"?action=sign",{method:"POST",
+  // توقيع بالدفعات + تحميل المرئي فقط: طلب واحد لكل دفعة ظاهرة بدل طلب لكل عنصر
+  var urlCache={}, queue=[], queueTimer=null, pending={};
+  function signBatch(items){
+    var need=items.filter(function(x){return !urlCache[x.id+":"+x.v];});
+    if(!need.length) return Promise.resolve(urlCache);
+    return fetch(GATE+"?action=sign-batch",{method:"POST",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
-      body:JSON.stringify({id:id})})
+      body:JSON.stringify({items:need})})
       .then(function(r){if(!r.ok)throw new Error("sign");return r.json();})
-      .then(function(d){return d.url;});
+      .then(function(d){Object.assign(urlCache,d.urls||{});return urlCache;});
+  }
+  function enqueue(el){
+    if(pending[el.dataset.driveId]) return;
+    pending[el.dataset.driveId]=1; queue.push(el);
+    if(queueTimer) return;
+    queueTimer=setTimeout(function(){
+      queueTimer=null;
+      var batch=queue; queue=[];
+      var items=[];
+      batch.forEach(function(e){
+        items.push({id:e.dataset.driveId,v:e.dataset.driveVariant||"full"});
+        if(e.tagName==="VIDEO") items.push({id:e.dataset.driveId,v:"thumb"});
+      });
+      var tries=0;
+      (function attempt(){
+        signBatch(items).then(function(urls){
+          batch.forEach(function(e){
+            delete pending[e.dataset.driveId];
+            var url=urls[e.dataset.driveId+":"+(e.dataset.driveVariant||"full")];
+            if(!url){delete e.dataset.driveFixed;return;}
+            if(e.tagName==="A"){e.href=url;e.removeAttribute("target");}
+            else{
+              if(e.tagName==="VIDEO"){
+                var poster=urls[e.dataset.driveId+":thumb"];
+                if(poster&&!e.getAttribute("poster")) e.setAttribute("poster",poster);
+                if(!e.getAttribute("preload")) e.setAttribute("preload","metadata");
+              }
+              if(e.tagName==="AUDIO"&&!e.getAttribute("preload")) e.setAttribute("preload","metadata");
+              e.src=url;
+            }
+          });
+        }).catch(function(){
+          if(++tries<3) setTimeout(attempt,1200*tries);
+          else batch.forEach(function(e){delete pending[e.dataset.driveId];delete e.dataset.driveFixed;});
+        });
+      })();
+    },40);
+  }
+  var io=null;
+  if(window.IntersectionObserver){
+    io=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){io.unobserve(en.target);enqueue(en.target);}
+      });
+    },{rootMargin:"500px 0px"});
   }
   function fix(el){
     if(!el||el.dataset.driveFixed) return;
     var src=el.getAttribute("src")||el.getAttribute("href")||"";
     if(src.indexOf("drive:")!==0) return;
     el.dataset.driveFixed="1";
-    var tries=0;
-    (function attempt(){
-      sign(src.slice(6)).then(function(url){
-        if(el.tagName==="A"){el.href=url;el.removeAttribute("target");}
-        else el.src=url;
-      }).catch(function(){
-        if(++tries<3) setTimeout(attempt,1500*tries);
-        else delete el.dataset.driveFixed;
-      });
-    })();
+    el.dataset.driveId=src.slice(6);
+    var inLightbox=el.closest&&el.closest(".chat-img-lightbox,.m-lightbox,.mem-lightbox,.st-lightbox,.ft-lightbox");
+    el.dataset.driveVariant=(el.tagName==="IMG"&&!inLightbox)?"thumb":"full";
+    if(el.tagName==="IMG"){
+      if(!el.getAttribute("loading")) el.setAttribute("loading","lazy");
+      el.setAttribute("decoding","async");
+      el.removeAttribute("src");
+    }
+    if(el.tagName==="VIDEO"||el.tagName==="AUDIO") el.removeAttribute("src");
+    if(io&&!inLightbox) io.observe(el); else enqueue(el);
   }
   function scan(root){
     if(root&&root.querySelectorAll) root.querySelectorAll("img,video,audio,a[href^=\"drive:\"]").forEach(fix);

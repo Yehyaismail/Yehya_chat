@@ -9,6 +9,12 @@ const FOLDERS = { image: "صور الموقع", video: "فيديوهات الم�
 function body(req){return new Promise((res,rej)=>{const c=[];req.on("data",x=>c.push(x));req.on("end",()=>res(Buffer.concat(c)));req.on("error",rej);});}
 async function jsonBody(req){try{return JSON.parse((await body(req)).toString("utf8")||"{}");}catch(_){return{};}}
 function hmac(s){return crypto.createHmac("sha256",process.env.DRIVE_TOKEN_KEY||"").update(s).digest("base64url");}
+function sigOk(a,b){try{return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));}catch(_){return false;}}
+// انتهاء ثابت على حدود نصف ساعة: الرابط الموقّع نفسه يتكرر فيصيب كاش المتصفح/عامل الخدمة
+function bucketExp(){const B=30*60*1000;return Math.ceil((Date.now()+10*60*1000)/B)*B;}
+function mediaUrl(id,variant){const exp=bucketExp();const v=variant==="thumb"?"thumb":"full";
+  return "https://yehya-chat.vercel.app/api/drive?action=media&id="+encodeURIComponent(id)+
+    "&v="+v+"&exp="+exp+"&sig="+hmac(id+"."+v+"."+exp);}
 function enc(text){
   const key=Buffer.from(process.env.DRIVE_TOKEN_KEY,"hex");
   const iv=crypto.randomBytes(12);
@@ -148,35 +154,62 @@ module.exports=async(req,res)=>{
       if(!r.ok) return res.status(502).json({error:"drive_session_"+r.status});
       return res.status(200).json({session:r.headers.get("location")});
     }
-    if(action==="sign"){
+    if(action==="sign"||action==="sign-batch"){
       const me=await user(req); if(!me) return res.status(401).json({error:"unauthorized"});
       const b=await jsonBody(req);
-      const id=String(b.id||"");
-      if(!/^[A-Za-z0-9_-]{10,}$/.test(id)) return res.status(400).json({error:"bad_id"});
-      // الصلاحية: صف الوسائط يجب أن يكون مرئياً لهذا المستخدم بقواعد قاعدة البيانات
-      const r=await fetch(SUPABASE_URL+"/rest/v1/media?url=eq."+encodeURIComponent("drive:"+id)+"&select=id",
+      const items=(action==="sign"?[{id:b.id,v:b.v}]:(Array.isArray(b.items)?b.items:[]))
+        .slice(0,60).map(x=>({id:String(x&&x.id||""),v:x&&x.v==="thumb"?"thumb":"full"}))
+        .filter(x=>/^[A-Za-z0-9_-]{10,}$/.test(x.id));
+      if(!items.length) return res.status(400).json({error:"bad_id"});
+      const ids=[...new Set(items.map(x=>x.id))];
+      const q=ids.map(id=>'"drive:'+id+'"').join(",");
+      const r=await fetch(SUPABASE_URL+"/rest/v1/media?url=in.("+encodeURIComponent(q)+")&select=url",
         {headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+me._token}});
       const rows=r.ok?await r.json():[];
-      if(!rows.length){
+      const allowed=new Set(rows.map(x=>String(x.url).slice(6)));
+      if(allowed.size<ids.length){
         const p=await profile(me);
-        if(!p||p.role!=="admin") return res.status(403).json({error:"not_allowed"});
+        if(p&&p.role==="admin") ids.forEach(id=>allowed.add(id));
       }
-      const exp=Date.now()+10*60*1000;
-      const sig=hmac(id+"."+exp);
-      return res.status(200).json({url:"https://yehya-chat.vercel.app/api/drive?action=media&id="+
-        encodeURIComponent(id)+"&exp="+exp+"&sig="+sig});
+      const urls={};
+      for(const x of items) if(allowed.has(x.id)) urls[x.id+":"+x.v]=mediaUrl(x.id,x.v);
+      if(action==="sign"){
+        const url=urls[items[0].id+":"+items[0].v];
+        if(!url) return res.status(403).json({error:"not_allowed"});
+        return res.status(200).json({url});
+      }
+      return res.status(200).json({urls});
     }
     if(action==="media"){
       const id=u.searchParams.get("id")||"",exp=Number(u.searchParams.get("exp")||0),sig=u.searchParams.get("sig")||"";
-      if(Date.now()>exp||hmac(id+"."+exp)!==sig) return res.status(403).json({error:"expired"});
-      const headers={};
-      if(req.headers.range) headers.Range=req.headers.range;
-      const r=await driveFetch("/drive/v3/files/"+encodeURIComponent(id)+"?alt=media",{headers});
-      res.status(r.status);
-      for(const h of ["content-type","content-length","content-range","accept-ranges"]){
-        const v=r.headers.get(h); if(v) res.setHeader(h,v);
+      const v=u.searchParams.get("v")==="thumb"?"thumb":"full";
+      const ok=sigOk(hmac(id+"."+v+"."+exp),sig)||(v==="full"&&sigOk(hmac(id+"."+exp),sig));
+      if(Date.now()>exp||!ok) return res.status(403).json({error:"expired"});
+      let r=null;
+      if(v==="thumb"){
+        const meta=await driveFetch("/drive/v3/files/"+encodeURIComponent(id)+"?fields=thumbnailLink,mimeType");
+        if(meta.ok){
+          const d=await meta.json().catch(()=>({}));
+          if(d.thumbnailLink){
+            const t=String(d.thumbnailLink).replace(/=s\d+(-[a-z]+)?$/,"=s720");
+            r=await fetch(t,{headers:{Authorization:"Bearer "+(await accessToken())}});
+            if(!r.ok) r=null;
+          }
+        }
       }
-      res.setHeader("cache-control","private, max-age=300");
+      if(!r){
+        const headers={};
+        if(req.headers.range) headers.Range=req.headers.range;
+        if(req.headers["if-none-match"]) headers["If-None-Match"]=req.headers["if-none-match"];
+        r=await driveFetch("/drive/v3/files/"+encodeURIComponent(id)+"?alt=media",{headers});
+      }
+      if(r.status===304){res.status(304);res.setHeader("cache-control","private, max-age=1800");return res.end();}
+      res.status(r.status);
+      for(const h of ["content-type","content-length","content-range","accept-ranges","etag"]){
+        const val=r.headers.get(h); if(val) res.setHeader(h,val);
+      }
+      if(!res.getHeader("accept-ranges")&&v==="full") res.setHeader("accept-ranges","bytes");
+      res.setHeader("cache-control","private, max-age=1800, immutable");
       if(!r.body) return res.end();
       const reader=r.body.getReader();
       for(;;){const{done,value}=await reader.read();if(done)break;res.write(Buffer.from(value));}

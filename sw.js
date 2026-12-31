@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v141";
+const CACHE = "chatpro-offline-v142";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
@@ -16,7 +16,7 @@ const PRECACHE = [
   "/css/app.css?v=38",
   "/js/config.js?v=51",
   "/js/cloudinary.js?v=57",
-  "/js/drive-media.js?v=2",
+  "/js/drive-media.js?v=3",
   "/js/chat.js?v=88",
   "/js/memories.js?v=53",
   "/js/special_dates.js?v=51",
@@ -153,7 +153,9 @@ self.addEventListener("fetch", function (event) {
   // طلبات Range (تشغيل/تقديم الفيديو) تمر للشبكة مباشرة، لا تُخدَم من الكاش
   if (req.headers.get("range")) return;
   if ((url.hostname === "res.cloudinary.com" && req.destination === "image") ||
-      (url.origin === self.location.origin && url.pathname === "/api/media" && req.destination === "image")) {
+      (url.origin === self.location.origin && url.pathname === "/api/media" && req.destination === "image") ||
+      (url.origin === self.location.origin && url.pathname === "/api/drive" &&
+        url.searchParams.get("action") === "media" && req.destination === "image")) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(function (c) {
         return c.match(req).then(function (cached) {
