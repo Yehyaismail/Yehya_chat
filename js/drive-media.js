@@ -5,15 +5,23 @@
   var GATE="https://yehya-chat.vercel.app/api/drive";
   var statusCache=null;
   function token(){
-    try{
-      for(var i=0;i<localStorage.length;i++){
-        var k=localStorage.key(i);
-        if(k&&k.indexOf("auth-token")>=0){
-          var v=JSON.parse(localStorage.getItem(k)||"{}");
-          if(v&&v.access_token) return v.access_token;
+    // الجلسة قد تكون في localStorage أو sessionStorage (تذكّرني مطفأ)،
+    // وصيغتها قد تكون كائناً مباشراً أو داخل currentSession
+    var stores=[];
+    try{stores.push(localStorage);}catch(_){}
+    try{stores.push(sessionStorage);}catch(_){}
+    for(var j=0;j<stores.length;j++){
+      try{
+        for(var i=0;i<stores[j].length;i++){
+          var k=stores[j].key(i);
+          if(k&&k.indexOf("auth-token")>=0){
+            var v=JSON.parse(stores[j].getItem(k)||"{}");
+            var t=v&&(v.access_token||(v.currentSession&&v.currentSession.access_token));
+            if(t) return t;
+          }
         }
-      }
-    }catch(_){}
+      }catch(_){}
+    }
     return "";
   }
   function status(){
@@ -59,7 +67,13 @@
   // توقيع بالدفعات + تحميل المرئي فقط: طلب واحد لكل دفعة ظاهرة بدل طلب لكل عنصر
   var urlCache={}, queue=[], queueTimer=null, pending={};
   function signBatch(items){
-    var need=items.filter(function(x){return !urlCache[x.id+":"+x.v];});
+    var seen={},need=[];
+    items.forEach(function(x){
+      var key=x.id+":"+x.v,exp=0;
+      if(urlCache[key]){var m=/[?&]exp=(\d+)/.exec(urlCache[key]);exp=m?Number(m[1]):0;
+        if(exp&&exp<Date.now()+60000) delete urlCache[key];}
+      if(!urlCache[key]&&!seen[key]){seen[key]=1;need.push(x);}
+    });
     if(!need.length) return Promise.resolve(urlCache);
     return fetch(GATE+"?action=sign-batch",{method:"POST",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
@@ -68,8 +82,8 @@
       .then(function(d){Object.assign(urlCache,d.urls||{});return urlCache;});
   }
   function enqueue(el){
-    if(pending[el.dataset.driveId]) return;
-    pending[el.dataset.driveId]=1; queue.push(el);
+    if(el.dataset.driveQueued) return;
+    el.dataset.driveQueued="1"; queue.push(el);
     if(queueTimer) return;
     queueTimer=setTimeout(function(){
       queueTimer=null;
@@ -83,7 +97,7 @@
       (function attempt(){
         signBatch(items).then(function(urls){
           batch.forEach(function(e){
-            delete pending[e.dataset.driveId];
+            delete e.dataset.driveQueued;
             var url=urls[e.dataset.driveId+":"+(e.dataset.driveVariant||"full")];
             if(!url){delete e.dataset.driveFixed;return;}
             if(e.tagName==="A"){e.href=url;e.removeAttribute("target");}
@@ -100,7 +114,7 @@
           });
         }).catch(function(){
           if(++tries<3) setTimeout(attempt,1200*tries);
-          else batch.forEach(function(e){delete pending[e.dataset.driveId];delete e.dataset.driveFixed;});
+          else batch.forEach(function(e){delete e.dataset.driveQueued;delete e.dataset.driveFixed;});
         });
       })();
     },40);

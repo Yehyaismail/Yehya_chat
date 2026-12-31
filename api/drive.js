@@ -219,6 +219,9 @@ module.exports=async(req,res)=>{
         r=await driveFetch("/drive/v3/files/"+encodeURIComponent(id)+"?alt=media",{headers});
       }
       if(r.status===304){res.status(304);res.setHeader("cache-control","private, max-age=1800");return res.end();}
+      // الخطأ لا يُخزَّن أبداً: 404 مخزّن كان يبقي الوسائط مكسورة بعد إصلاحها
+      if(!r.ok){res.status(r.status);res.setHeader("cache-control","no-store");
+        return res.json({error:"drive_media_"+r.status});}
       res.status(r.status);
       for(const h of ["content-type","content-length","content-range","accept-ranges","etag"]){
         const val=r.headers.get(h); if(val) res.setHeader(h,val);
