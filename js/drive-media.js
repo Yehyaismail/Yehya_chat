@@ -1,0 +1,111 @@
+// drive-media.js — الوسائط الخاصة (محادثات/ذكريات/وسائط/صوتيات) إلى Google Drive الخاص.
+// المنهج ودراستي لا يمران هنا إطلاقاً ويبقيان على Cloudinary كما هما.
+(function(){
+  "use strict";
+  var GATE="https://yehya-chat.vercel.app/api/drive";
+  var statusCache=null;
+  function token(){
+    try{
+      for(var i=0;i<localStorage.length;i++){
+        var k=localStorage.key(i);
+        if(k&&k.indexOf("auth-token")>=0){
+          var v=JSON.parse(localStorage.getItem(k)||"{}");
+          if(v&&v.access_token) return v.access_token;
+        }
+      }
+    }catch(_){}
+    return "";
+  }
+  function status(){
+    if(statusCache) return Promise.resolve(statusCache);
+    return fetch(GATE+"?action=status").then(function(r){return r.json();})
+      .then(function(d){statusCache=d;return d;}).catch(function(){return{connected:false};});
+  }
+  function kindOf(file){
+    if(file.type.indexOf("video/")===0) return "video";
+    if(file.type.indexOf("audio/")===0) return "audio";
+    return "image";
+  }
+  function uploadPrivate(file,onProgress){
+    return status().then(function(st){
+      if(!st.connected) return null;
+      return fetch(GATE+"?action=upload-session",{method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
+        body:JSON.stringify({name:file.name,mime:file.type,size:file.size,kind:kindOf(file)})})
+      .then(function(r){if(!r.ok)throw new Error("session");return r.json();})
+      .then(function(d){
+        return new Promise(function(resolve,reject){
+          var xhr=new XMLHttpRequest();
+          xhr.open("PUT",d.session);
+          xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
+          if(onProgress) xhr.upload.onprogress=function(e){
+            if(e.lengthComputable) onProgress(Math.round(e.loaded/e.total*100));};
+          xhr.onload=function(){
+            if(xhr.status>=200&&xhr.status<300){
+              var meta={}; try{meta=JSON.parse(xhr.responseText||"{}");}catch(_){}
+              if(!meta.id) return reject(new Error("drive_no_id"));
+              resolve({cloudinary_public_id:"drive:"+meta.id,url:"drive:"+meta.id,
+                resource_type:kindOf(file)==="image"?"image":"video",
+                size_bytes:file.size,width:null,height:null,duration_seconds:null,
+                mime:file.type,original_filename:file.name,folder:"drive"});
+            } else reject(new Error("drive_upload_"+xhr.status));
+          };
+          xhr.onerror=function(){reject(new Error("drive_network"));};
+          xhr.send(file);
+        });
+      });
+    });
+  }
+  function sign(id){
+    return fetch(GATE+"?action=sign",{method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
+      body:JSON.stringify({id:id})})
+      .then(function(r){if(!r.ok)throw new Error("sign");return r.json();})
+      .then(function(d){return d.url;});
+  }
+  function fix(el){
+    if(!el||el.dataset.driveFixed) return;
+    var src=el.getAttribute("src")||"";
+    if(src.indexOf("drive:")!==0) return;
+    el.dataset.driveFixed="1";
+    sign(src.slice(6)).then(function(url){el.src=url;}).catch(function(){});
+  }
+  function scan(root){
+    if(root&&root.querySelectorAll) root.querySelectorAll("img,video,audio").forEach(fix);
+  }
+  scan(document);
+  if(window.MutationObserver){
+    new MutationObserver(function(ms){ms.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType!==1)return;
+        if(/^(IMG|VIDEO|AUDIO)$/.test(n.tagName)) fix(n);
+        scan(n);
+      });});}).observe(document.documentElement,{childList:true,subtree:true});
+  }
+  window.DriveMedia={
+    uploadPrivate:uploadPrivate,
+    status:status,
+    connect:function(){
+      return fetch(GATE+"?action=connect",{headers:{Authorization:"Bearer "+token()}})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.url)location.href=d.url;else alert("ربط Drive غير مهيأ بعد");});
+    }
+  };
+  // زر الربط يظهر في قائمة المشرف فقط عند وجودها
+  setInterval(function(){
+    if(document.getElementById("driveConnectBtn")) return;
+    var els=document.querySelectorAll("button,a,div");
+    for(var i=0;i<els.length;i++){
+      if((els[i].textContent||"").trim().indexOf("الإشعارات")>=0&&els[i].offsetParent){
+        var b=document.createElement("button");
+        b.id="driveConnectBtn";b.type="button";
+        b.textContent="🔒 ربط Google Drive للوسائط الخاصة";
+        b.style.cssText="display:block;width:100%;margin:6px 0;padding:10px;border-radius:12px;border:1px solid #ddd;background:#fff;font:inherit;cursor:pointer";
+        b.onclick=function(){window.DriveMedia.connect();};
+        els[i].parentNode.insertBefore(b,els[i].nextSibling);
+        status().then(function(st){if(st.connected)b.textContent="✅ Google Drive مربوط للوسائط الخاصة";});
+        break;
+      }
+    }
+  },3000);
+})();
