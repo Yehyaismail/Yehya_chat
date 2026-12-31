@@ -82,6 +82,19 @@
         scan(n);
       });});}).observe(document.documentElement,{childList:true,subtree:true});
   }
+  // تحويل رفع المحادثات والذكريات والوسائط فقط إلى Drive عند ربطه،
+  // وأي رفع آخر (دراستي/الملف الشخصي/الدليل) يبقى على Cloudinary كما هو.
+  if(window.CLCloud&&window.CLCloud.uploadAuto){
+    var origUpload=window.CLCloud.uploadAuto.bind(window.CLCloud);
+    window.CLCloud.uploadAuto=function(file,onProgress){
+      var stack=(new Error()).stack||"";
+      var priv=/chat\.js|memories\.js|media\.js/.test(stack);
+      if(!priv) return origUpload(file,onProgress);
+      return uploadPrivate(file,onProgress).then(function(r){
+        return r||origUpload(file,onProgress);
+      }).catch(function(){return origUpload(file,onProgress);});
+    };
+  }
   window.DriveMedia={
     uploadPrivate:uploadPrivate,
     status:status,
