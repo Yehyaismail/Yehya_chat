@@ -63,8 +63,10 @@
     });
   }
   function safeUrl(u) {
+    const s = String(u == null ? "" : u).trim();
+    if (/^drive:[A-Za-z0-9_-]{10,}$/.test(s)) return s; // وسائط خاصة في Drive، تُوقَّع عند العرض
     try {
-      const parsed = new URL(String(u == null ? "" : u).trim());
+      const parsed = new URL(s);
       return parsed.protocol === "https:" ? parsed.href : "#";
     } catch (_) {
       return "#";

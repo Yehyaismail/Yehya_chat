@@ -5,7 +5,7 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v140";
+const CACHE = "chatpro-offline-v141";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
@@ -16,30 +16,30 @@ const PRECACHE = [
   "/css/app.css?v=38",
   "/js/config.js?v=51",
   "/js/cloudinary.js?v=57",
-  "/js/drive-media.js?v=1",
-  "/js/chat.js?v=87",
-  "/js/memories.js?v=52",
+  "/js/drive-media.js?v=2",
+  "/js/chat.js?v=88",
+  "/js/memories.js?v=53",
   "/js/special_dates.js?v=51",
-  "/js/story.js?v=52",
-  "/js/future.js?v=52",
+  "/js/story.js?v=53",
+  "/js/future.js?v=53",
   "/js/daily.js?v=54",
   "/js/shared.js?v=51",
-  "/js/time_capsule.js?v=52",
-  "/js/surprise_box.js?v=52",
+  "/js/time_capsule.js?v=53",
+  "/js/surprise_box.js?v=53",
   "/js/guide.js?v=51",
-  "/js/media.js?v=54",
+  "/js/media.js?v=55",
   "/js/admin.js?v=55",
   "/js/admin_users.js?v=56",
-  "/js/admin_stats.js?v=57",
+  "/js/admin_stats.js?v=58",
   "/js/db_usage.js?v=51",
   "/js/notify.js?v=59",
-  "/js/profile.js?v=53",
+  "/js/profile.js?v=54",
   "/js/study.js?v=75",
   "/js/telemetry.js?v=1",
-  "/js/app.js?v=77",
+  "/js/app.js?v=78",
   "/js/vendor/supabase.js?v=1",
   "/js/auth-guard.js?v=1",
-  "/js/quick_links.js?v=57",
+  "/js/quick_links.js?v=58",
   "/js/back-button.js?v=57",
   "/js/media-fallback.js?v=3",
   "/js/offline.js?v=3",

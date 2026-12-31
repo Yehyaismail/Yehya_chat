@@ -158,8 +158,10 @@
     });
   }
   function safeUrl(u) {
+    const s = String(u == null ? "" : u).trim();
+    if (/^drive:[A-Za-z0-9_-]{10,}$/.test(s)) return s; // وسائط خاصة في Drive، تُوقَّع عند العرض
     try {
-      const parsed = new URL(String(u == null ? "" : u).trim());
+      const parsed = new URL(s);
       return parsed.protocol === "https:" ? parsed.href : "#";
     } catch (_) {
       return "#";
@@ -1781,9 +1783,9 @@
         created_at:temp.created_at}).select().single();
       if(msgErr) throw msgErr;
       // نسخة m4a من Cloudinary تشتغل على آيفون وأندرويد مهما كانت صيغة التسجيل
-      const playUrl=String(uploaded.url||"").replace("/video/upload/","/video/upload/f_m4a/").replace(/\.[a-z0-9]+(\?.*)?$/i,".m4a");
+      const playUrl=String(uploaded.url||"").indexOf("drive:")===0?uploaded.url:String(uploaded.url||"").replace("/video/upload/","/video/upload/f_m4a/").replace(/\.[a-z0-9]+(\?.*)?$/i,".m4a");
       const mediaRow={message_id:msg.id,owner_id:temp.sender_id,cloudinary_public_id:uploaded.cloudinary_public_id,
-        resource_type:uploaded.resource_type,url:playUrl,mime:"audio/mp4",size_bytes:uploaded.size_bytes,
+        resource_type:uploaded.resource_type,url:playUrl,mime:String(uploaded.url||"").indexOf("drive:")===0?(uploaded.mime||temp._voiceMime||"audio/mp4"):"audio/mp4",size_bytes:uploaded.size_bytes,
         width:null,height:null,duration_seconds:uploaded.duration_seconds||temp._voiceDur,
         original_filename:file.name,folder:uploaded.folder};
       const {error:medErr}=await ctxRef.sb.from("media").insert(mediaRow); if(medErr) throw medErr;
