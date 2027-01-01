@@ -651,7 +651,11 @@
         const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : "";
         let ok=false;
         try {
-          const r=await fetch("https://yehya-chat.vercel.app/api/welcome",{method:"POST",
+          const wr=await sb.rpc("ensure_welcome_conversation");
+          ok=!wr.error&&!!wr.data;
+        } catch(_){}
+        try {
+          const r=ok?{ok:true}:await fetch("https://yehya-chat.vercel.app/api/welcome",{method:"POST",
             headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:"{}"});
           ok=r.ok;
         } catch(_){}
