@@ -251,7 +251,15 @@
   let domAppendQueue = [], domFlushScheduled = false, notifyPingTimer = null;
   const sendChains = {}; // conversation_id -> Promise (إرسال متسلسل يحفظ الترتيب في الكلام السريع)
   function newMsgId(){ try{ return crypto.randomUUID(); }catch(_){ return "tmp-"+Date.now()+"-"+(++tempSeq); } }
-  function pingNotifySoon(){ clearTimeout(notifyPingTimer); notifyPingTimer=setTimeout(function(){ if(window.NotifyPro) window.NotifyPro.ping("message"); },10000); }
+  let lastNotifyPingAt = 0;
+  // إشعار البوت فوري مع أول رسالة (لا انتظار 10 ثوانٍ)؛ الخادم يمنع تكراره 20 ثانية،
+  // فنكتفي بطلب واحد في النافذة نفسها حتى لا نثقل الإرسال السريع.
+  function pingNotifySoon(){
+    const now = Date.now();
+    if (now - lastNotifyPingAt < 20000) return;
+    lastNotifyPingAt = now;
+    if (window.NotifyPro) window.NotifyPro.ping("message");
+  }
 
   function isAdminUser() {
     return !!(ctxRef && ctxRef.state && ctxRef.state.profile && ctxRef.state.profile.role === "admin");
@@ -401,6 +409,15 @@
     const ch = ctxRef.sb.channel("chat_typing_" + convId, { config: { broadcast: { self: false } } });
     ch.on("broadcast", { event: "typing" }, function (p) { setTyping(convId, p && p.payload); });
     ch.on("broadcast", { event: "typing_stop" }, function (p) { clearTyping(convId, p && p.payload && p.payload.user_id); });
+    // قراءة فورية: المستلم يبثّ لحظة قراءته فتتحول ✓✓ عند المرسل بلا انتظار قاعدة البيانات،
+    // وتبقى last_read_at في القاعدة هي المرجع عند الفتح/الاستطلاع.
+    ch.on("broadcast", { event: "read" }, function (p) {
+      const d = p && p.payload;
+      if (!d || !d.user_id || d.user_id === currentUserId() || currentConvId !== convId) return;
+      if (!memberReadAt[d.user_id] || String(d.at) > String(memberReadAt[d.user_id])) {
+        memberReadAt[d.user_id] = d.at; updateTicksDom();
+      }
+    });
     ch.subscribe();
     typingChannels[convId] = ch;
     const keys = Object.keys(typingChannels);
@@ -1385,14 +1402,29 @@
     banner.innerHTML = "";
   }
 
+  let lastMarkReadAt = 0, markReadPending = false;
+  function doMarkRead(convId) {
+    lastMarkReadAt = Date.now(); markReadPending = false;
+    // بثّ فوري للمرسل + حفظ في القاعدة بالتوازي
+    try {
+      const ch = ensureTypingChannel(convId);
+      if (ch) ch.send({ type: "broadcast", event: "read",
+        payload: { user_id: currentUserId(), at: new Date().toISOString() } });
+    } catch (_) {}
+    ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId }).then(function () {}, function () {});
+  }
   function scheduleMarkRead() {
-    if (!currentConvId) return;
-    clearTimeout(markReadTimer);
+    if (!currentConvId || document.hidden) return;
     const convId = currentConvId;
+    const since = Date.now() - lastMarkReadAt;
+    if (since >= 800) { doMarkRead(convId); return; } // أول قراءة فورية بلا تأخير
+    if (markReadPending) return; // رسائل متلاحقة: تحديث واحد لاحق يكفي
+    markReadPending = true;
+    clearTimeout(markReadTimer);
     markReadTimer = setTimeout(function () {
-      if (currentConvId === convId && !document.hidden)
-        ctxRef.sb.rpc("mark_conversation_read", { p_conversation_id: convId }).then(function () {}, function () {});
-    }, 1800);
+      if (currentConvId === convId && !document.hidden) doMarkRead(convId);
+      else markReadPending = false;
+    }, 800 - since);
   }
   function renderFromMemory() {
     const box = rootRef && rootRef.querySelector("#chatMessagesBox");
@@ -1493,6 +1525,7 @@
         if (error || !data || currentConvId !== convId) return;
         const tail = messages.filter(function (m) { return !m._pending; }).slice(-MSG_PAGE);
         const sig = function (list) { return list.map(function (m) { return m.id + "|" + (m.edited_at || "") + "|" + (m.deleted_at || ""); }).join(","); };
+        loadMemberReads(convId); // بديل إن صمتت قناة الأعضاء: ✓✓ تتحدث بالاستطلاع أيضاً
         if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
     };
@@ -1569,7 +1602,7 @@
     });
     ensureTypingChannel(convId);
     ch.subscribe(function (status) {
-      if (status === "SUBSCRIBED") { window.__chatResubDelay=2000; refreshMessages(); }
+      if (status === "SUBSCRIBED") { window.__chatResubDelay=2000; refreshMessages(); loadMemberReads(convId); }
       else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
         if (currentConvId === convId) {
           clearTimeout(resubTimer);

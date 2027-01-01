@@ -24,4 +24,7 @@ if(!chat.includes('resumeChat')) fail('chat resume fallback missing');
 if(!/pollTimer = setInterval\(tick, window\.ChatProNet && ChatProNet\.slow\(\) \? 25000 : 12000\)/.test(chat)) fail('chat poll fallback regressed');
 if(off.includes('isSlow() ? 9000 : 20000')) fail('message queue delay regressed');
 if(!off.includes('Math.min(flushDelay, 1500)')) fail('queue flush first-retry regressed');
+if(chat.includes('ping("message"); },10000)')) fail('telegram notify 10s delay returned');
+if(chat.includes('}, 1800);')) fail('mark-read debounce delay returned');
+if(!chat.includes('event: "read"')) fail('instant read broadcast missing');
 if(!process.exitCode) console.log('regression ok');
