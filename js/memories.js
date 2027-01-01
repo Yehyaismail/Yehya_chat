@@ -126,7 +126,12 @@
     if (mem.cover_url) return mem.cover_url;
     const mm = Array.isArray(mem.memory_media) ? mem.memory_media : [];
     const found = mm.find((x) => x.media && x.media.resource_type === "image" && x.media.url);
-    return found ? found.media.url : null;
+    if (found) return found.media.url;
+    // ذكرى فيديو فقط: الغلاف مصغّرة الفيديو الموقّعة (drive-media يوقّع img كمصغّرة)
+    const vid = mm.find((x) => x.media && x.media.url &&
+      ((x.media.mime || "").startsWith("video/") ||
+       (x.media.resource_type === "video" && !(x.media.mime || "").startsWith("audio/"))));
+    return vid ? vid.media.url : null;
   }
   function countVideos(mem) {
     const mm = Array.isArray(mem.memory_media) ? mem.memory_media : [];

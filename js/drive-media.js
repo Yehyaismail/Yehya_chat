@@ -128,8 +128,12 @@
     },{rootMargin:"500px 0px"});
   }
   function fix(el){
-    if(!el||el.dataset.driveFixed) return;
+    if(!el) return;
     var src=el.getAttribute("src")||el.getAttribute("href")||"";
+    // عنصر أُعيد استعماله لوسيط آخر: اسمح بإعادة التوقيع
+    if(el.dataset.driveFixed&&src.indexOf("drive:")===0&&src.slice(6)!==el.dataset.driveId)
+      delete el.dataset.driveFixed;
+    if(el.dataset.driveFixed) return;
     if(src.indexOf("drive:")!==0){
       var p=el.getAttribute&&el.getAttribute("poster");
       if(p&&p.indexOf("drive:")===0) src=p; else return;
@@ -154,12 +158,16 @@
   scan(document);
   if(window.MutationObserver){
     new MutationObserver(function(ms){ms.forEach(function(m){
+      if(m.type==="attributes"){fix(m.target);return;}
       m.addedNodes.forEach(function(n){
         if(n.nodeType!==1)return;
         if(/^(IMG|VIDEO|AUDIO|A)$/.test(n.tagName)) fix(n);
         scan(n);
-      });});}).observe(document.documentElement,{childList:true,subtree:true});
+      });});}).observe(document.documentElement,{childList:true,subtree:true,
+        attributes:true,attributeFilter:["src","poster","href"]});
   }
+  // إعادة مسح دورية: عنصر فشل توقيعه بعد المحاولات يُعاد توقيعه بدل بقائه مكسوراً
+  setInterval(function(){scan(document);},5000);
   // تحويل رفع المحادثات والذكريات والوسائط فقط إلى Drive عند ربطه،
   // وأي رفع آخر (دراستي/الملف الشخصي/الدليل) يبقى على Cloudinary كما هو.
   if(window.CLCloud&&window.CLCloud.uploadAuto){
