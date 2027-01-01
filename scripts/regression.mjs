@@ -27,4 +27,6 @@ if(!off.includes('Math.min(flushDelay, 1500)')) fail('queue flush first-retry re
 if(chat.includes('ping("message"); },10000)')) fail('telegram notify 10s delay returned');
 if(chat.includes('}, 1800);')) fail('mark-read debounce delay returned');
 if(!chat.includes('event: "read"')) fail('instant read broadcast missing');
+const app=read('js/app.js');
+if(!app.includes('validateNewPassword')||!app.includes('loginGuardFail')) fail('auth hardening missing');
 if(!process.exitCode) console.log('regression ok');

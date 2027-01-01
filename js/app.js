@@ -826,6 +826,27 @@
       showAuthMessage("تعذّر إكمال الدخول بـGoogle: " + reason);
     try { window.history.replaceState(null, "", window.location.origin + "/"); } catch (_) {}
   }
+
+  // حماية إضافية مجانية: كلمة مرور جديدة أقوى + تهدئة محاولات الدخول الفاشلة على الجهاز
+  function validateNewPassword(pw) {
+    if (!pw || pw.length < 8) throw new Error("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+    if (!/[A-Za-z\u0600-\u06FF]/.test(pw) || !/[0-9]/.test(pw)) throw new Error("كلمة المرور يجب أن تجمع حرفاً ورقماً على الأقل");
+    if (/^(password|12345678|qwerty123|abcd1234|11111111|00000000)$/i.test(pw)) throw new Error("كلمة المرور شائعة جداً، اختر غيرها");
+  }
+  function loginGuard() {
+    try { return JSON.parse(localStorage.getItem("chatpro-login-guard") || "{}"); } catch (_) { return {}; }
+  }
+  function loginGuardWait() {
+    var g = loginGuard(), wait = Math.ceil(((g.until || 0) - Date.now()) / 1000);
+    if (wait > 0) throw new Error("محاولات كثيرة، انتظر " + wait + " ثانية ثم حاول من جديد");
+  }
+  function loginGuardFail() {
+    var g = loginGuard(); g.fails = (g.fails || 0) + 1;
+    if (g.fails >= 5) g.until = Date.now() + Math.min(60, 5 * Math.pow(2, g.fails - 5)) * 1000;
+    try { localStorage.setItem("chatpro-login-guard", JSON.stringify(g)); } catch (_) {}
+  }
+  function loginGuardClear() { try { localStorage.removeItem("chatpro-login-guard"); } catch (_) {} }
+
   const loginForm = $("#loginForm");
   if (loginForm) {
     loginForm.onsubmit = async function (e) {
@@ -836,8 +857,10 @@
       const password = $("#passwordInput").value;
 
       try {
+        loginGuardWait();
         const res = await withAuthTimeout(sb.auth.signInWithPassword({ email, password }));
-        if (res.error) throw res.error;
+        if (res.error) { loginGuardFail(); throw res.error; }
+        loginGuardClear();
         state.user = res.data.user;
         const ok = await loadProfile();
         if (!ok) { showAuthMessage("تم الدخول لكن تعذر تحميل ملفك. أعد تحميل الصفحة وحاول من جديد."); return; }
@@ -864,7 +887,7 @@
       const confirm = $("#signupConfirm").value;
 
       try {
-        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+        validateNewPassword(password);
         if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
         const res = await withAuthTimeout(sb.auth.signUp({
@@ -911,6 +934,10 @@
       const email = $("#forgotEmail").value.trim();
 
       try {
+        var lastReset = 0;
+        try { lastReset = Number(localStorage.getItem("chatpro-reset-at") || 0); } catch (_) {}
+        if (Date.now() - lastReset < 60000) throw new Error("انتظر دقيقة قبل طلب رابط جديد");
+        try { localStorage.setItem("chatpro-reset-at", String(Date.now())); } catch (_) {}
         const res = await withAuthTimeout(sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname }));
         if (res.error) throw res.error;
         showAuthMessage("إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.", true);
@@ -932,7 +959,7 @@
       const confirm = $("#resetConfirm").value;
 
       try {
-        if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+        validateNewPassword(password);
         if (password !== confirm) throw new Error("كلمتا المرور غير متطابقتين");
 
         const res = await withAuthTimeout(sb.auth.updateUser({ password }));
