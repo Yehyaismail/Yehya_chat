@@ -12,3 +12,7 @@ window.APP_CONFIG = {
     uploadPreset: "chat_unsigned"
   }
 };
+// عميل Supabase واحد لكل الوحدات: جلسة واتصال Realtime واحد بدل 18 عميلاً متنافساً
+if (window.supabase && !window.ChatProSB) {
+  window.ChatProSB = window.supabase.createClient(window.APP_CONFIG.supabase.url, window.APP_CONFIG.supabase.key);
+}

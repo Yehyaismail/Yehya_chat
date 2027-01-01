@@ -826,7 +826,7 @@
       await loadConversations();
       const sig = JSON.stringify(conversations.map(function (c) { return [c.conversation_id, c.unread_count || 0, c.last_message && c.last_message.id, c.last_message && c.last_message.created_at]; }));
       if (sig !== listSig && !currentConvId) renderListView(listTab, listSearch, false, false);
-    }, 10000);
+    }, 30000);
   }
 
   /* ================= الرسائل ================= */
@@ -1476,7 +1476,7 @@
         if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
     };
-    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 30000 : 15000);
+    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 60000 : 30000);
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && currentConvId) { refreshMessages(); loadMemberReads(currentConvId); }
@@ -1512,11 +1512,13 @@
       const r = payload && payload.new;
       if (r && r.user_id && memberReadAt[r.user_id] !== r.last_read_at) { memberReadAt[r.user_id] = r.last_read_at; updateTicksDom(); }
     });
-    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides" }, function (payload) {
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "message_hides", filter: "user_id=eq." + currentUserId() }, function (payload) {
       const r = (payload && (payload.new || payload.old)) || {};
       if (r.message_id && messages.some(function (x) { return x.id === r.message_id; })) scheduleRefresh();
     });
-    ch.on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, function (payload) {
+    const _conv0=conversations.find(function(c){return c.conversation_id===convId;});
+    const _other0=_conv0&&getOtherUser(_conv0);
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "profiles", filter: _other0 ? "id=eq."+_other0.id : undefined }, function (payload) {
       const conv = conversations.find(function (c) { return c.conversation_id === convId; });
       const other = conv && getOtherUser(conv);
       if (!payload || !payload.new || !other || payload.new.id !== other.id) return;
@@ -1526,11 +1528,12 @@
     });
     ensureTypingChannel(convId);
     ch.subscribe(function (status) {
-      if (status === "SUBSCRIBED") { refreshMessages(); }
+      if (status === "SUBSCRIBED") { window.__chatResubDelay=2000; refreshMessages(); }
       else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
         if (currentConvId === convId) {
           clearTimeout(resubTimer);
-          resubTimer = setTimeout(function () { if (currentConvId === convId) subscribeRealtime(convId); }, 1500);
+          resubTimer = setTimeout(function () { if (currentConvId === convId) subscribeRealtime(convId); }, window.__chatResubDelay||2000);
+          window.__chatResubDelay=Math.min((window.__chatResubDelay||2000)*2,60000);
         }
       }
     });
@@ -1636,7 +1639,7 @@
         if (inp) inp.value = "";
         const replyId = replyTo ? replyTo.id : null;
         replyTo = null; renderComposerBanner();
-        const uploaded = await window.CLCloud.uploadAuto(file);
+        const uploaded = await window.DriveMedia.uploadPrivateOrThrow(file);
         const { data: msg, error: msgErr } = await ctxRef.sb.from("messages").insert({
           conversation_id: currentConvId, sender_id: currentUserId(), body: body || null,
           reply_to_id: replyId
@@ -1777,7 +1780,7 @@
     try{
       const ext=temp._voiceMime.indexOf("mp4")>=0?"m4a":(temp._voiceMime.indexOf("ogg")>=0?"ogg":"webm");
       const file=new File([temp._voiceBlob],"voice-"+Date.now()+"."+ext,{type:temp._voiceMime});
-      const uploaded=await window.CLCloud.uploadAuto(file);
+      const uploaded=await window.DriveMedia.uploadPrivateOrThrow(file);
       const {data:msg,error:msgErr}=await ctxRef.sb.from("messages").insert({id:temp.id,
         conversation_id:convId,sender_id:temp.sender_id,body:"🎤 رسالة صوتية",reply_to_id:temp.reply_to_id,
         created_at:temp.created_at}).select().single();
@@ -1825,8 +1828,8 @@
     // calls ring nowhere for up to a minute), then refresh once a minute.
     let ticks=0;
     setInterval(function(){ ticks++;
-      if(!callMe||!Object.keys(callChannels).length||ticks%12===0) tick();
-    },5000); }
+      if(!callMe||!Object.keys(callChannels).length||ticks%4===0) tick();
+    },15000); }
   function callOverlay(){ let el=document.getElementById("callOverlay"); if(el) return el;
     el=document.createElement("div"); el.id="callOverlay"; el.className="call-overlay"; document.body.appendChild(el); return el; }
   function paintCall(){ if(!callState) return; const el=callOverlay(); const c=callState;

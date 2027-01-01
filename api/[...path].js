@@ -1,6 +1,6 @@
 // دالة Vercel واحدة لكل /api/* (حد الخطة المجانية): تمرير إلى Cloudflare Worker
 const UPSTREAM = "https://yehya-chat.yehyaa.workers.dev";
-const ALLOWED = new Set(["activity","bookpage","convertpage","explain","homework","invite","invite-go","invite-open","media","notify","notify-admin","questions","turn"]);
+const ALLOWED = new Set(["activity","bookpage","convertpage","explain","homework","invite","invite-go","invite-open","media","notify","notify-admin","questions","turn","welcome"]);
 function readBody(req){return new Promise((resolve,reject)=>{const c=[];req.on("data",x=>c.push(x));req.on("end",()=>resolve(Buffer.concat(c)));req.on("error",reject);});}
 // /api/turn داخل Vercel مباشرة إن وُجد مفتاح TURN في متغيرات البيئة،
 // وإلا التمرير إلى Worker كما كان. المفتاح الطويل سرّ في البيئة فقط ولا يصل الواجهة.

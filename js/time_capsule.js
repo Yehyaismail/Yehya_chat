@@ -10,7 +10,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   /* ===== Styles ===== */
   if (!document.getElementById("time-capsule-styles")) {
@@ -653,7 +653,7 @@
         for (let i = 0; i < pendingFiles.length; i++) {
           const file = pendingFiles[i];
           saveBtn.textContent = `جاري رفع (${i + 1}/${pendingFiles.length})...`;
-          const uploaded = await window.CLCloud.uploadAuto(file);
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(file);
 
           const medRes = await sb.from("media").insert({
             message_id: null,

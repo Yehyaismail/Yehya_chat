@@ -24,9 +24,16 @@
     }
     return "";
   }
+  function fetchT(url,opts,ms){
+    opts=opts||{}; var ctrl=null,timer=null;
+    try{ctrl=new AbortController();opts.signal=ctrl.signal;
+      timer=setTimeout(function(){try{ctrl.abort();}catch(_){}},ms||15000);}catch(_){}
+    return fetch(url,opts).then(function(r){if(timer)clearTimeout(timer);return r;},
+      function(e){if(timer)clearTimeout(timer);throw e;});
+  }
   function status(){
     if(statusCache) return Promise.resolve(statusCache);
-    return fetch(GATE+"?action=status").then(function(r){return r.json();})
+    return fetchT(GATE+"?action=status",{},10000).then(function(r){return r.json();})
       .then(function(d){statusCache=d;return d;}).catch(function(){return{connected:false};});
   }
   function kindOf(file){
@@ -35,11 +42,13 @@
     return "image";
   }
   function uploadPrivate(file,onProgress){
+    var validation=window.CLCloud&&window.CLCloud.validateFile?window.CLCloud.validateFile(file):null;
+    if(validation) return Promise.reject(new Error(validation));
     return status().then(function(st){
-      if(!st.connected) return null;
-      return fetch(GATE+"?action=upload-session",{method:"POST",
+      if(!st.connected) throw new Error("تخزين الوسائط الخاصة غير مربوط حالياً، لم يُرفع الملف إلى أي تخزين عام");
+      return fetchT(GATE+"?action=upload-session",{method:"POST",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
-        body:JSON.stringify({name:file.name,mime:file.type,size:file.size,kind:kindOf(file)})})
+        body:JSON.stringify({name:file.name,mime:file.type,size:file.size,kind:kindOf(file)})},15000)
       .then(function(r){if(!r.ok)throw new Error("session");return r.json();})
       .then(function(d){
         return new Promise(function(resolve,reject){
@@ -58,7 +67,9 @@
                 mime:file.type,original_filename:file.name,folder:"drive"});
             } else reject(new Error("drive_upload_"+xhr.status));
           };
-          xhr.onerror=function(){reject(new Error("drive_network"));};
+          xhr.onerror=function(){reject(new Error("تعذر رفع الوسيط الخاص، تحقق من الاتصال وحاول مجدداً"));};
+          xhr.ontimeout=function(){reject(new Error("انتهت مهلة رفع الوسيط الخاص، حاول مجدداً"));};
+          xhr.timeout=180000;
           xhr.send(file);
         });
       });
@@ -75,9 +86,9 @@
       if(!urlCache[key]&&!seen[key]){seen[key]=1;need.push(x);}
     });
     if(!need.length) return Promise.resolve(urlCache);
-    return fetch(GATE+"?action=sign-batch",{method:"POST",
+    return fetchT(GATE+"?action=sign-batch",{method:"POST",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+token()},
-      body:JSON.stringify({items:need})})
+      body:JSON.stringify({items:need})},15000)
       .then(function(r){if(!r.ok)throw new Error("sign");return r.json();})
       .then(function(d){Object.assign(urlCache,d.urls||{});return urlCache;});
   }
@@ -167,33 +178,23 @@
         attributes:true,attributeFilter:["src","poster","href"]});
   }
   // إعادة مسح دورية: عنصر فشل توقيعه بعد المحاولات يُعاد توقيعه بدل بقائه مكسوراً
-  setInterval(function(){scan(document);},5000);
-  // تحويل رفع المحادثات والذكريات والوسائط فقط إلى Drive عند ربطه،
-  // وأي رفع آخر (دراستي/الملف الشخصي/الدليل) يبقى على Cloudinary كما هو.
-  if(window.CLCloud&&window.CLCloud.uploadAuto){
-    var origUpload=window.CLCloud.uploadAuto.bind(window.CLCloud);
-    window.CLCloud.uploadAuto=function(file,onProgress){
-      var stack=(new Error()).stack||"";
-      var priv=/chat\.js|memories\.js|media\.js|story\.js|future\.js|surprise_box\.js|time_capsule\.js|special_dates\.js/.test(stack);
-      if(!priv) return origUpload(file,onProgress);
-      return uploadPrivate(file,onProgress).then(function(r){
-        return r||origUpload(file,onProgress);
-      }).catch(function(){return origUpload(file,onProgress);});
-    };
-  }
+  setInterval(function(){if(!document.hidden)scan(document);},30000);
+  // الرفع الخاص صريح من الأقسام الخاصة، ولا رجوع أبداً إلى Cloudinary العام.
   window.DriveMedia={
     uploadPrivate:uploadPrivate,
+    uploadPrivateOrThrow:uploadPrivate,
     status:status,
     connect:function(){
-      return fetch(GATE+"?action=connect",{headers:{Authorization:"Bearer "+token()}})
+      return fetchT(GATE+"?action=connect",{headers:{Authorization:"Bearer "+token()}},15000)
         .then(function(r){return r.json();})
         .then(function(d){if(d.url)location.href=d.url;else alert("ربط Drive غير مهيأ بعد");});
     }
   };
   // زر الربط يظهر في قائمة المشرف فقط عند وجودها
-  setInterval(function(){
-    if(document.getElementById("driveConnectBtn")) return;
-    var els=document.querySelectorAll("button,a,div");
+  var driveBtnTimer=setInterval(function(){
+    if(document.getElementById("driveConnectBtn")){clearInterval(driveBtnTimer);return;}
+    var drawer=document.getElementById("sideDrawer")||document;
+    var els=drawer.querySelectorAll("button,a");
     for(var i=0;i<els.length;i++){
       if((els[i].textContent||"").trim().indexOf("الإشعارات")>=0&&els[i].offsetParent){
         var b=document.createElement("button");
@@ -206,5 +207,5 @@
         break;
       }
     }
-  },3000);
+  },10000);
 })();

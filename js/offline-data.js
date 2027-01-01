@@ -43,6 +43,20 @@
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
+  function currentUserId() {
+    try {
+      var stores=[localStorage,sessionStorage];
+      for(var j=0;j<stores.length;j++) for(var i=0;i<stores[j].length;i++){
+        var k=stores[j].key(i);
+        if(k&&k.indexOf("-auth-token")>0){
+          var v=JSON.parse(stores[j].getItem(k)||"null");
+          var sess=v&&v.access_token?v:(v&&v.currentSession);
+          if(sess&&sess.user&&sess.user.id)return sess.user.id;
+        }
+      }
+    } catch(_){}
+    return "";
+  }
   var _cacheMem = null, _queueMem = null, _cacheSaveTimer = null;
   function cacheAll() { if (!_cacheMem) _cacheMem = lsGet(CACHE_KEY, {}); return _cacheMem; }
   function queueAll() { if (!_queueMem) _queueMem = lsGet(QUEUE_KEY, []); return _queueMem; }
@@ -69,7 +83,9 @@
 
   function fetchTimeout(url, init, ms) {
     var ctrl = null, timer = null, opts = Object.assign({}, init || {});
-    try { ctrl = new AbortController(); opts.signal = ctrl.signal; timer = setTimeout(function(){ try{ctrl.abort();}catch(_){} }, ms||12000); } catch(_){}
+    try { ctrl = new AbortController(); var orig=opts.signal;
+      if(orig){ if(orig.aborted) ctrl.abort(); else if(orig.addEventListener) orig.addEventListener("abort",function(){try{ctrl.abort();}catch(_){}},{once:true}); }
+      opts.signal = ctrl.signal; timer = setTimeout(function(){ try{ctrl.abort();}catch(_){} }, ms||12000); } catch(_){}
     return nativeFetch(url, opts).then(function(r){ if(timer)clearTimeout(timer); return r; }, function(e){ if(timer)clearTimeout(timer); throw e; });
   }
   function saveCache(key, text) {
@@ -91,6 +107,7 @@
       var q = queueAll(), changed = false;
       q.forEach(function (item) {
         if (item.method !== "POST") return;
+        if (item.owner_id && currentUserId() && item.owner_id !== currentUserId()) return;
         var table = (item.url.match(/\/rest\/v1\/([^?/]+)/) || [])[1];
         if (!table || key.indexOf("/rest/v1/" + table + "?") < 0) return;
         var rows = JSON.parse(item.body || "null");
@@ -138,7 +155,13 @@
   function isMsgInsert(item) {
     return item && item.method === "POST" && /\/rest\/v1\/messages(\?|$)/.test(item.url || "");
   }
-  function pendingMsgCount() { return queueAll().filter(isMsgInsert).length; }
+  function pendingMsgCount() {
+    var uid=currentUserId();
+    return queueAll().filter(isMsgInsert).reduce(function(n,item){
+      if(item.owner_id&&uid&&item.owner_id!==uid)return n;
+      try{var rows=JSON.parse(item.body||"null");return n+(Array.isArray(rows)?rows.length:1);}catch(_){return n+1;}
+    },0);
+  }
   // إسقاط رسائل معلّقة حُذفت من الخادم حتى لا تُعاد إرسالها ولا تبقى في العدّاد
   function dropQueuedMessages(ids) {
     if (!ids || !ids.length) return 0;
@@ -160,7 +183,7 @@
       var seen = {}, q = queueAll().filter(function (item) {
         if (!item || item.method !== "POST" || /\/rest\/v1\/rpc\//.test(item.url || "")) return false;
         if (isMsgInsert(item)) {
-          if (item.t && Date.now() - item.t > 24 * 3600 * 1000) return false; // معلّقة قديمة جداً: لا تُحيي محادثة نُظّفت
+          if (item.t && Date.now() - item.t > 30 * 24 * 3600 * 1000) return false; // معلّقة قديمة جداً: لا تُحيي محادثة نُظّفت
           try {
             var rows = JSON.parse(item.body || "null");
             var id = (Array.isArray(rows) ? rows[0] : rows) || {};
@@ -202,8 +225,9 @@
       var cur = queueAll();
       if (!cur.length) { flushing = false; updateBanner(); return Promise.resolve(sent); }
       var idx = -1;
-      for (var i = 0; i < cur.length; i++) { var key = cur[i].t + "|" + cur[i].url + "|" + (cur[i].body || ""); if (!tried[key]) { idx = i; tried[key] = 1; break; } }
-      if (idx < 0) { flushing = false; updateBanner(); scheduleFlush(); return Promise.resolve(sent); }
+      var uid=currentUserId();
+      for (var i = 0; i < cur.length; i++) { if(cur[i].owner_id&&uid&&cur[i].owner_id!==uid) continue; var key = cur[i].t + "|" + cur[i].url + "|" + (cur[i].body || ""); if (!tried[key]) { idx = i; tried[key] = 1; break; } }
+      if (idx < 0) { flushing = false; updateBanner(); return Promise.resolve(sent); }
       var item = cur[idx];
       var _t0 = Date.now();
         return fetchTimeout(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body }, 12000)
@@ -300,7 +324,7 @@
 
     // قراءة: شبكة أولاً واحفظ آخر نسخة، وبغير نت اعرض المحفوظة
     if (method === "GET" || (rpc && READ_RPC[rpc])) {
-      var key = method + " " + url.href + (body ? " " + body : "");
+      var key = (currentUserId()||"anon") + " " + method + " " + url.href + (body ? " " + body : "");
       if (!navigator.onLine) {
         var hit = cachedResponse(key);
         if (hit) return Promise.resolve(hit);
@@ -360,7 +384,7 @@
       }
       var q = queueAll();
       var dup = sendBody && q.some(function (x) { return x.url === url.href && x.body === sendBody; });
-      if (!dup) q.push({ url: url.href, method: method, headers: headersObj(init && init.headers), body: sendBody, t: Date.now() });
+      if (!dup) q.push({ url: url.href, method: method, headers: headersObj(init && init.headers), body: sendBody, t: Date.now(), owner_id: currentUserId() || null });
       queueSave(q);
       updateBanner();
       var prefer = headersObj(init && init.headers)["prefer"] || "";

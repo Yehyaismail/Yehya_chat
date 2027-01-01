@@ -11,7 +11,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   /* ===== Styles ===== */
   if (!document.getElementById("notify-pro-styles")) {
@@ -344,7 +344,7 @@
     // أثناء محادثة مفتوحة نؤجله، وبين كل حسابين 8 ثوانٍ على الأقل، مع حساب أخير مضمون.
     clearTimeout(refreshTimer);
     const inChat = !!window.__chatOpenConvId;
-    const wait = Math.max(inChat ? 10000 : 1500, 8000 - (Date.now() - lastBadgeRun));
+    const wait = Math.max(inChat ? 20000 : 3000, 20000 - (Date.now() - lastBadgeRun));
     refreshTimer = setTimeout(function () { lastBadgeRun = Date.now(); refreshBadges(); }, wait);
   }
 
@@ -357,7 +357,7 @@
     "memories", "story_chapters", "shared_notes", "future_goals"
   ];
 
-  let realtimeRetry = null;
+  let realtimeRetry = null, realtimeRetryDelay = 2000;
   async function setupRealtime() {
     teardownRealtime();
     try {
@@ -378,10 +378,11 @@
       });
     });
     ch.subscribe(function (status) {
-      if (status === "SUBSCRIBED") scheduleRefresh();
+      if (status === "SUBSCRIBED") { realtimeRetryDelay=2000; }
       else if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") && currentUser) {
         clearTimeout(realtimeRetry);
-        realtimeRetry = setTimeout(function () { if (currentUser) setupRealtime(); }, 2000);
+        realtimeRetry = setTimeout(function () { if (currentUser) setupRealtime(); }, realtimeRetryDelay);
+        realtimeRetryDelay=Math.min(realtimeRetryDelay*2,60000);
       }
     });
     channels = [ch];
@@ -397,7 +398,7 @@
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
       if (currentUser && !window.__chatOpenConvId && document.getElementById("sectionsGrid")) applyBadges();
-    }, 10000);
+    }, 30000);
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }

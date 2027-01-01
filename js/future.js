@@ -9,7 +9,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   /* ===== Styles ===== */
   if (!document.getElementById("future-pro-styles")) {
@@ -481,7 +481,7 @@
       try {
         if (coverFile) {
           saveBtn.textContent = "جاري رفع الغلاف...";
-          const uploaded = await window.CLCloud.uploadAuto(coverFile);
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(coverFile);
           cover_url = uploaded.url;
           await sb.from("media").insert({
             message_id: null,
@@ -530,7 +530,7 @@
         for (let i = 0; i < galleryFiles.length; i++) {
           const file = galleryFiles[i];
           saveBtn.textContent = `جاري رفع (${i + 1}/${galleryFiles.length})...`;
-          const uploaded = await window.CLCloud.uploadAuto(file);
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(file);
 
           const medRes = await sb.from("media").insert({
             message_id: null,

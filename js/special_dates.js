@@ -6,7 +6,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   if (!document.getElementById("special-dates-styles")) {
     const style = document.createElement("style");
@@ -572,7 +572,7 @@
       try {
         if (pendingFile) {
           saveBtn.textContent = "جاري رفع الصورة...";
-          const uploaded = await window.CLCloud.uploadAuto(pendingFile);
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(pendingFile);
           photo_url = uploaded.url;
           try {
             await sb.from("media").insert({

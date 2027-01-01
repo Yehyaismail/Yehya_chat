@@ -511,6 +511,15 @@
     const storageUsers = storageRes.data || [];
 
     if (!window.Chart) {
+      try {
+        await new Promise(function(resolve,reject){
+          const sc=document.createElement("script");
+          sc.src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+          sc.onload=resolve; sc.onerror=reject; document.head.appendChild(sc);
+        });
+      } catch (_) {}
+    }
+    if (!window.Chart) {
       body.innerHTML += `<div class="as-empty">تعذر تحميل مكتبة الرسوم البيانية (Chart.js).</div>`;
       return;
     }

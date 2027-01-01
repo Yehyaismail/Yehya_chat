@@ -1036,6 +1036,50 @@ export default {
         return json({ iceServers: servers, ttl: 3600 });
       } catch (_) { return json({ error: "turn_unreachable" }, 502); }
     }
+    if (url.pathname === "/api/welcome") {
+      if (request.method !== "POST") return json({ error: "method" }, 405);
+      const origin = request.headers.get("Origin") || "";
+      if (origin && new URL(origin).host !== url.host &&
+          !/\.vercel\.app$/.test(new URL(origin).host) &&
+          !/\.github\.io$/.test(new URL(origin).host)) return json({ error: "origin" }, 403);
+      let body = {}; try { body = await request.json(); } catch (_) {}
+      const auth = await verifyUser(env, requestToken(request, body));
+      if (!auth || auth.errorCode) return json({ error: "unauthorized" }, 401);
+      if (auth.user.id === OWNER_ID) return json({ ok: true, owner: true });
+      const svc = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || env.SB_SERVICE_KEY;
+      if (!svc) return json({ error: "welcome_not_configured" }, 503);
+      const headers = { apikey: svc, Authorization: "Bearer " + svc, "Content-Type": "application/json" };
+      try {
+        const mine = await fetch(SB_URL + "/rest/v1/conversation_members?select=conversation_id&user_id=eq." + encodeURIComponent(auth.user.id), { headers });
+        const rows = mine.ok ? await mine.json() : [];
+        for (const row of rows || []) {
+          const q = await fetch(SB_URL + "/rest/v1/conversations?select=id,type&id=eq." + encodeURIComponent(row.conversation_id), { headers });
+          const convs = q.ok ? await q.json() : [];
+          if (!convs[0] || convs[0].type !== "direct") continue;
+          const mq = await fetch(SB_URL + "/rest/v1/conversation_members?select=user_id&conversation_id=eq." + encodeURIComponent(row.conversation_id), { headers });
+          const members = mq.ok ? await mq.json() : [];
+          if (members.some(m => m.user_id === OWNER_ID)) return json({ ok: true, conversation_id: row.conversation_id, existing: true });
+        }
+        const cr = await fetch(SB_URL + "/rest/v1/conversations", { method: "POST",
+          headers: Object.assign({}, headers, { Prefer: "return=representation" }),
+          body: JSON.stringify({ type: "direct", created_by: OWNER_ID }) });
+        if (!cr.ok) return json({ error: "welcome_create_failed", status: cr.status }, 502);
+        const created = await cr.json();
+        const convId = created && created[0] && created[0].id;
+        if (!convId) return json({ error: "welcome_create_failed" }, 502);
+        const mr = await fetch(SB_URL + "/rest/v1/conversation_members", { method: "POST",
+          headers: Object.assign({}, headers, { Prefer: "return=minimal" }),
+          body: JSON.stringify([
+            { conversation_id: convId, user_id: OWNER_ID, role: "owner" },
+            { conversation_id: convId, user_id: auth.user.id, role: "member" }
+          ]) });
+        if (!mr.ok) {
+          await fetch(SB_URL + "/rest/v1/conversations?id=eq." + encodeURIComponent(convId), { method: "DELETE", headers });
+          return json({ error: "welcome_members_failed", status: mr.status }, 502);
+        }
+        return json({ ok: true, conversation_id: convId });
+      } catch (_) { return json({ error: "welcome_unreachable" }, 502); }
+    }
     if (url.pathname === "/api/activity") {
       if (request.method !== "POST") return json({ error: "method" }, 405);
       const origin = request.headers.get("Origin") || "";

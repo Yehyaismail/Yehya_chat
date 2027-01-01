@@ -243,7 +243,7 @@
         progress.style.display = "block";
         progressBar.style.width = "0%";
         try {
-          const uploaded = await window.CLCloud.uploadAuto(selectedFile, (p) => {
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(selectedFile, (p) => {
             progressBar.style.width = p + "%";
           });
           const { error } = await ctxRef.sb.from("media").insert({

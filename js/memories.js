@@ -592,7 +592,7 @@
         for (let i = 0; i < pendingFiles.length; i++) {
           const file = pendingFiles[i];
           saveBtn.textContent = `جاري رفع (${i + 1}/${pendingFiles.length})...`;
-          const uploaded = await window.CLCloud.uploadAuto(file);
+          const uploaded = await window.DriveMedia.uploadPrivateOrThrow(file);
 
           if (uploaded.resource_type === "image" && !firstUploadedImage) {
             firstUploadedImage = uploaded.url;

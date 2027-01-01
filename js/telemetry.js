@@ -149,7 +149,7 @@
     clearInterval(heartbeat);
     heartbeat = setInterval(function () {
       if (document.visibilityState === "visible") send(false);
-    }, 30000);
+    }, 120000);
   }
   function end() {
     if (!cur) return;
@@ -324,5 +324,9 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindSecret);
   else bindSecret();
-  setInterval(bindSecret, 3000);
+  var bindTimer=setInterval(function(){
+    bindSecret();
+    var a=document.getElementById("appName"),b=document.getElementById("drawerAppName");
+    if(a&&b&&a.__tlmBound&&b.__tlmBound)clearInterval(bindTimer);
+  },3000);
 })();

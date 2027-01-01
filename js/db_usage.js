@@ -5,7 +5,7 @@
   if (!window.APP_CONFIG || !window.supabase) return;
 
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   if (document.getElementById("db-usage-styles")) return;
   const style = document.createElement("style");

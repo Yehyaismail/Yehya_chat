@@ -9,7 +9,7 @@
   window.__PUSH_NOTIFY_LOADED__ = true;
   if (!window.APP_CONFIG || !window.supabase) return;
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
   let myRole = null, entryPinged = false, myUserId = null;
   const ASSISTANT_ID = "62ffab46-079c-446f-936d-b5da3789e3b5"; // لا إشعار بدخوله فقط
 

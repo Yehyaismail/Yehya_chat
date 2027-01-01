@@ -10,7 +10,7 @@
 
   const OWNER_ID = "069e6836-c0c7-40c9-a22f-81299ee92b10"; // يحيى: رسالة أي مستخدم تظهر له ولصاحبها فقط
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
 
   /* ===== Styles ===== */
   if (!document.getElementById("daily-pro-styles")) {

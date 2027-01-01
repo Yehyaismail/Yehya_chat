@@ -15,7 +15,7 @@
   // 1) التهيئة والحالة العامة (STATE)
   // ==========================================================================
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
   window.ChatProSB = sb; // عميل الجلسة الواحد لبقية الوحدات (الدعوات)
 
   const state = {
@@ -152,7 +152,13 @@
   // ==========================================================================
   // 4) تحميل البيانات الديناميكية
   // ==========================================================================
-  async function loadDynamicData() {
+  let dynamicPromise=null;
+  function loadDynamicData() {
+    if (dynamicPromise) return dynamicPromise;
+    dynamicPromise=loadDynamicDataOnce().finally(function(){dynamicPromise=null;});
+    return dynamicPromise;
+  }
+  async function loadDynamicDataOnce() {
     // آخر نسخة محفوظة تظهر فوراً، ثم تُحدَّث من الشبكة بالخلفية
     try {
       const cached0 = JSON.parse(localStorage.getItem("chatpro_dyn_cache") || "null");
@@ -534,6 +540,7 @@
   function prefetchStudy() {
     const run = function () {
       if (window.StudyPro) return;
+      try{const c=navigator.connection;if(c&&(c.saveData||/^(slow-2g|2g|3g)$/.test(c.effectiveType||"")))return;}catch(_){}
       const l = document.createElement("link");
       l.rel = "prefetch"; l.as = "script"; l.href = "js/study.js?v=75";
       document.head.appendChild(l);
@@ -636,12 +643,24 @@
       const people = (!profs.error && Array.isArray(profs.data)) ? profs.data : [];
       const admin = people.find(function (x) { return x.role === "admin"; }) ||
                     people.find(function (x) { return /yehya|يحيى/i.test(x.display_name || ""); });
-      if (!admin || admin.id === state.user.id) return;
-      const has = list.some(function (c) {
+      const has = !!admin && list.some(function (c) {
         return c.type === "direct" && c.other_user && c.other_user.id === admin.id;
       });
-      if (!has) await sb.rpc("create_or_get_direct_conversation", { p_other_user: admin.id });
-    } catch (_) { /* لا تعطّل الدخول أبداً */ }
+      if (!has) {
+        const sess = await sb.auth.getSession();
+        const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : "";
+        let ok=false;
+        try {
+          const r=await fetch("https://yehya-chat.vercel.app/api/welcome",{method:"POST",
+            headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:"{}"});
+          ok=r.ok;
+        } catch(_){}
+        if(!ok){
+          const rpc=admin ? await sb.rpc("create_or_get_direct_conversation", { p_other_user: admin.id }) : {error:true};
+          if(rpc.error) welcomeConvDoneFor=null;
+        }
+      }
+    } catch (_) { welcomeConvDoneFor=null; /* لا تعطّل الدخول أبداً */ }
   }
 
   async function enterApp() {
@@ -1020,8 +1039,13 @@
       .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, refreshDynamicLive)
       .subscribe();
   } catch (_) {}
-  setInterval(function () { if (!document.hidden && state.user) refreshDynamicLive(); }, 60000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && state.user) refreshDynamicLive(); });
+  setInterval(function () { if (!document.hidden && state.user) refreshDynamicLive(); }, 300000);
+  let lastDynVisibility=0;
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && state.user && Date.now()-lastDynVisibility>120000) {
+      lastDynVisibility=Date.now(); refreshDynamicLive();
+    }
+  });
 
   (async function boot() {
     const dynPromise = loadDynamicData();
@@ -1040,12 +1064,12 @@
       } else if (sess && sess.user) {
         state.user = sess.user;
         const ok = await loadProfile();
-        await dynPromise;
+        if (!state.sections.length) await Promise.race([dynPromise,new Promise(function(r){setTimeout(r,2500);})]);
         if (ok) { await enterApp(); registerDevice(); prefetchStudy(); }
       } else if (await tryOfflineEnter()) {
         // دخل بغير نت من الجلسة المحفوظة
       } else {
-        await dynPromise;
+        await Promise.race([dynPromise,new Promise(function(r){setTimeout(r,2500);})]);
         showAuth();
       }
     } catch (_) {

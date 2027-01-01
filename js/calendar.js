@@ -10,7 +10,7 @@
   window.__CALENDAR_PRO_LOADED__ = true;
   if (!window.APP_CONFIG || !window.supabase) return;
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabase.url, cfg.supabase.key);
+  const sb = (window.ChatProSB || window.supabase.createClient(cfg.supabase.url, cfg.supabase.key));
   const MARK = "__CAL_ALERT__";
 
   if (!document.getElementById("calendar-pro-styles")) {

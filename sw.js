@@ -5,56 +5,59 @@
 // - Supabase / Cloudinary / أي API: شبكة فقط، لا تُحفظ أبداً في الكاش
 // عند نشر تحديث جديد ارفع رقم النسخة هنا ليُستبدل الكاش القديم.
 // ============================================================================
-const CACHE = "chatpro-offline-v147";
+const CACHE = "chatpro-offline-v148";
+const STUDY_CACHE = "chatpro-study-v1";
 const BOOK_CACHE = "chatpro-book-pages-v2";
 const MEDIA_CACHE = "chatpro-media-v1";
 
-const PRECACHE = [
-  "/",
+const PRECACHE = ["/",
   "/manifest.webmanifest",
   "/icon.svg",
-  "/css/app.css?v=38",
-  "/js/config.js?v=51",
-  "/js/cloudinary.js?v=57",
-  "/js/drive-media.js?v=5",
-  "/js/chat.js?v=88",
-  "/js/memories.js?v=53",
-  "/js/special_dates.js?v=51",
-  "/js/story.js?v=53",
-  "/js/future.js?v=53",
-  "/js/daily.js?v=54",
-  "/js/shared.js?v=51",
-  "/js/time_capsule.js?v=53",
-  "/js/surprise_box.js?v=53",
-  "/js/guide.js?v=51",
-  "/js/media.js?v=56",
-  "/js/admin.js?v=55",
-  "/js/admin_users.js?v=56",
-  "/js/admin_stats.js?v=58",
-  "/js/db_usage.js?v=51",
-  "/js/notify.js?v=59",
-  "/js/profile.js?v=54",
-  "/js/study.js?v=75",
-  "/js/telemetry.js?v=1",
-  "/js/app.js?v=79",
+  "/js/compat.js?v=1",
+  "/js/offline-data.js?v=8",
   "/js/vendor/supabase.js?v=1",
   "/js/auth-guard.js?v=1",
-  "/js/quick_links.js?v=58",
+  "/js/config.js?v=52",
+  "/js/cloudinary.js?v=57",
+  "/js/drive-media.js?v=7",
+  "/js/chat.js?v=89",
+  "/js/memories.js?v=55",
+  "/js/special_dates.js?v=52",
+  "/js/story.js?v=54",
+  "/js/future.js?v=54",
+  "/js/daily.js?v=55",
+  "/js/shared.js?v=52",
+  "/js/time_capsule.js?v=54",
+  "/js/surprise_box.js?v=54",
+  "/js/guide.js?v=52",
+  "/js/media.js?v=57",
+  "/js/admin.js?v=55",
+  "/js/admin_users.js?v=57",
+  "/js/admin_stats.js?v=59",
+  "/js/db_usage.js?v=52",
+  "/js/notify.js?v=60",
+  "/js/profile.js?v=55",
+  "/js/calendar.js?v=3",
+  "/js/telemetry.js?v=2",
+  "/js/app.js?v=80",
+  "/js/quick_links.js?v=59",
   "/js/back-button.js?v=57",
   "/js/media-fallback.js?v=3",
   "/js/offline.js?v=3",
-  "/js/push-notify.js?v=8",
-  "/js/compat.js?v=1",
-  "/js/offline-data.js?v=7",
-  "/js/calendar.js?v=2",
-  "/js/invite.js?v=11"
-];
+  "/js/push-notify.js?v=9",
+  "/js/invite.js?v=11",
+  "/js/study.js?v=75"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
       // كل ملف على حدة حتى لا يفشل التثبيت كله بسبب ملف واحد
       return Promise.all(PRECACHE.map(function (url) {
+        if (url.indexOf("/js/study.js") === 0) {
+          return caches.open(STUDY_CACHE).then(function (sc) {
+            return sc.match(url).then(function (hit) { return hit || sc.add(url); });
+          }).catch(function () {});
+        }
         return cache.add(url).catch(function () { /* يُحفظ لاحقاً عند أول طلب */ });
       }));
     }).then(function () { return self.skipWaiting(); })
@@ -64,7 +67,7 @@ self.addEventListener("install", function (event) {
 self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== BOOK_CACHE && k !== MEDIA_CACHE; })
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== BOOK_CACHE && k !== MEDIA_CACHE && k !== STUDY_CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -177,11 +180,11 @@ self.addEventListener("fetch", function (event) {
   if (isStatic || isCdnLib) {
     // كاش أولاً (يعمل بغير نت) مع تحديث صامت بالخلفية عند توفر النت
     event.respondWith(
-      caches.match(req, { ignoreSearch: false }).then(function (cached) {
+      (url.pathname === "/js/study.js" ? caches.open(STUDY_CACHE).then(function(c){return c.match(req);}) : caches.match(req, { ignoreSearch: false })).then(function (cached) {
         const network = fetch(req).then(function (res) {
           if (res && (res.ok || res.type === "opaque")) {
             const copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+            caches.open(url.pathname === "/js/study.js" ? STUDY_CACHE : CACHE).then(function (c) { c.put(req, copy); });
           }
           return res;
         }).catch(function () { return cached; });
