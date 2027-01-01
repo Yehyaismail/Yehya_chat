@@ -212,8 +212,10 @@
   var flushing = false, flushDelay = 5000, flushTimer = null;
   function scheduleFlush() {
     clearTimeout(flushTimer);
-    flushTimer = setTimeout(function () { flushQueue(); }, flushDelay);
-    flushDelay = Math.min(flushDelay * 2, 60000); // تراجع تدريجي: 5،10،20،40،60 ثانية
+    // أول محاولة بعد ثانية ونصف فقط؛ التراجع التدريجي يبدأ من فشل الإفراغ نفسه
+    // (كان تأخير متراكم حتى 60 ثانية يبقي «معلّقة» رغم عودة النت)
+    flushTimer = setTimeout(function () { flushQueue(); }, Math.min(flushDelay, 1500));
+    flushDelay = Math.min(Math.max(flushDelay, 3000) * 2, 60000);
   }
   function flushQueue() {
     if (flushing || !navigator.onLine) return Promise.resolve(0);
@@ -288,7 +290,7 @@
   window.addEventListener("offline", updateBanner);
   window.addEventListener("online", function () { updateBanner(); flushQueue(); });
   document.addEventListener("DOMContentLoaded", function () { updateBanner(); flushQueue(); });
-  setInterval(function () { if (navigator.onLine && queueAll().length && !flushing) flushQueue(); }, 45000);
+  setInterval(function () { if (navigator.onLine && queueAll().length && !flushing) flushQueue(); }, 20000);
 
   var bgRefresh = {};
   var READ_RPC = { get_accessible_profiles: 1, get_my_conversations: 1, get_my_permissions: 1, get_special_dates_summary: 1 };
@@ -331,7 +333,7 @@
       }
       // نت ضعيف: اعرض المحفوظة فوراً للأقسام، لكن المحادثات شبكة أولاً حتى لا تظهر نسخة قديمة
       var chatCritical = /\/rest\/v1\/(messages|conversation_members|message_hides|message_reactions)(\?|$)/.test(url.pathname + url.search) ||
-        /\/rpc\/(get_my_conversations|mark_conversation_read)$/.test(url.pathname);
+        /\/rpc\/(get_my_conversations|get_accessible_profiles|mark_conversation_read)$/.test(url.pathname);
       if (isSlow() && !chatCritical) {
         var hitS = cachedResponse(key);
         if (hitS) {
@@ -346,10 +348,10 @@
         }
       }
       var _rt0 = Date.now();
-      var _netReq = fetchTimeout(url.href, init, chatCritical ? 9000 : 15000);
+      var _netReq = fetchTimeout(url.href, init, chatCritical ? 6000 : 15000);
       if (chatCritical) {
         _netReq = Promise.race([_netReq, new Promise(function (_, rej) {
-          setTimeout(function () { rej(new Error("chat_timeout")); }, 9000);
+          setTimeout(function () { rej(new Error("chat_timeout")); }, 6000);
         })]);
       }
       return _netReq.then(function (res) {
@@ -407,12 +409,13 @@
       } catch (_) {}
     }
     var _wt0 = Date.now();
-    var req = fetchTimeout(url.href, sendInit, 22000).then(function (res) {
+    var req = fetchTimeout(url.href, sendInit, 12000).then(function (res) {
       noteSlow(Date.now() - _wt0); return res;
     });
     if (!queueable) return req;
     // نت ضعيف: لا تنتظر طويلاً؛ علّقها في الطابور وتُرسل تلقائياً
-    var limit = isSlow() ? 9000 : 20000;
+    var isMsg = /\/rest\/v1\/messages$/.test(url.pathname);
+    var limit = isMsg ? (isSlow() ? 5000 : 7000) : 12000;
     return Promise.race([
       req,
       new Promise(function (resolve) { setTimeout(function () { resolve("__timeout__"); }, limit); })

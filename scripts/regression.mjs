@@ -18,4 +18,10 @@ for(const f of fs.readdirSync(new URL('../js/',import.meta.url)).filter(x=>x.end
 }
 if(!read('js/offline-data.js').includes('owner_id')) fail('queue owner isolation missing');
 if(!read('js/notify.js').includes('20000 -')) fail('badge throttle regressed');
+const chat=read('js/chat.js'), off=read('js/offline-data.js');
+if(!chat.includes('readChatListCache')) fail('instant cached chat list missing');
+if(!chat.includes('resumeChat')) fail('chat resume fallback missing');
+if(!/pollTimer = setInterval\(tick, window\.ChatProNet && ChatProNet\.slow\(\) \? 25000 : 12000\)/.test(chat)) fail('chat poll fallback regressed');
+if(off.includes('isSlow() ? 9000 : 20000')) fail('message queue delay regressed');
+if(!off.includes('Math.min(flushDelay, 1500)')) fail('queue flush first-retry regressed');
 if(!process.exitCode) console.log('regression ok');

@@ -274,19 +274,31 @@
   }
   function fitChatHeight() {}
 
+  function chatListCacheKey(){ return "chatpro_chatlist_" + (currentUserId() || "anon"); }
+  function readChatListCache(){
+    try { const v = JSON.parse(localStorage.getItem(chatListCacheKey()) || "null");
+      if (v && Array.isArray(v.conversations)) { conversations = v.conversations;
+        if (v.profiles) profilesMap = v.profiles; return true; } } catch (_) {}
+    return false;
+  }
+  function writeChatListCache(){
+    try { localStorage.setItem(chatListCacheKey(), JSON.stringify(
+      { conversations: conversations, profiles: profilesMap })); } catch (_) {}
+  }
   async function loadProfiles() {
-    profilesMap = {};
     try {
-      const { data, error } = await ctxRef.sb.rpc("get_accessible_profiles");
+      const { data, error } = await withTimeout(ctxRef.sb.rpc("get_accessible_profiles"), 6000);
       if (error) {
         const me = ctxRef.state.profile;
         if (me) profilesMap[me.id] = me;
         return;
       }
-      (data || []).forEach(function (p) { profilesMap[p.id] = p; });
+      const next = {};
+      (data || []).forEach(function (p) { next[p.id] = p; });
+      if (Object.keys(next).length) profilesMap = next;
     } catch (_) {
       const me = ctxRef.state.profile;
-      if (me) profilesMap[me.id] = me;
+      if (me && !profilesMap[me.id]) profilesMap[me.id] = me;
     }
   }
 
@@ -309,13 +321,16 @@
     }
   }
   async function loadConversations() {
-    const { data, error } = await ctxRef.sb.rpc("get_my_conversations");
+    let data, error;
+    try { ({ data, error } = await withTimeout(ctxRef.sb.rpc("get_my_conversations"), 6000)); }
+    catch (e) { error = e; }
     if (error) {
-      ctxRef.toast("خطأ في جلب المحادثات: " + error.message);
-      conversations = [];
+      // مسار احتياطي: أبقِ آخر قائمة معروفة بدل فراغ/تعليق، وحدّث لاحقاً بصمت
+      if (!conversations.length) ctxRef.toast("خطأ في جلب المحادثات: " + (error.message || error));
       return;
     }
     conversations = data || [];
+    writeChatListCache();
     const orphans = conversations.filter(isOrphanConv);
     if (orphans.length) cleanupOrphanConvs(orphans);
   }
@@ -388,6 +403,10 @@
     ch.on("broadcast", { event: "typing_stop" }, function (p) { clearTyping(convId, p && p.payload && p.payload.user_id); });
     ch.subscribe();
     typingChannels[convId] = ch;
+    const keys = Object.keys(typingChannels);
+    if (keys.length > 8) keys.filter(function(k){ return k !== convId && k !== currentConvId; })
+      .slice(0, keys.length - 8).forEach(function(k){
+        try { ctxRef.sb.removeChannel(typingChannels[k]); } catch (_) {} delete typingChannels[k]; });
     return ch;
   }
   function sendTyping(convId, stop) {
@@ -826,7 +845,7 @@
       await loadConversations();
       const sig = JSON.stringify(conversations.map(function (c) { return [c.conversation_id, c.unread_count || 0, c.last_message && c.last_message.id, c.last_message && c.last_message.created_at]; }));
       if (sig !== listSig && !currentConvId) renderListView(listTab, listSearch, false, false);
-    }, 30000);
+    }, 15000);
   }
 
   /* ================= الرسائل ================= */
@@ -856,7 +875,7 @@
         let q = ctxRef.sb.from("messages").select("*, message_reactions(*), media(*)")
           .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(MSG_PAGE);
         if (beforeIso) q = q.lt("created_at", beforeIso);
-        const { data, error } = await withTimeout(q, attempt ? 12000 : 7000);
+        const { data, error } = await withTimeout(q, attempt ? 9000 : 6000);
         if (error) throw error;
         if (!keepOlderState) hasOlderMessages = (data || []).length >= MSG_PAGE;
         const list = (data || []).slice().reverse();
@@ -1057,7 +1076,8 @@
     if(!msgBoxEl()) return;
     if(domAppendQueue.some(function(m){return m.id===msg.id;})) return;
     domAppendQueue.push(msg);
-    if(!domFlushScheduled){ domFlushScheduled=true; requestAnimationFrame(flushDomAppends); }
+    if(!domFlushScheduled){ domFlushScheduled=true; requestAnimationFrame(flushDomAppends);
+      setTimeout(function(){ if(domFlushScheduled) flushDomAppends(); }, 350); }
   }
   function replaceMessageRow(msg, oldId){
     flushDomAppends();
@@ -1420,7 +1440,7 @@
   }
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshMessages, window.ChatProNet && ChatProNet.slow() ? 2500 : 700);
+    refreshTimer = setTimeout(refreshMessages, window.ChatProNet && ChatProNet.slow() ? 1500 : 350);
   }
   // مزامنة تزايدية: نطبّق حدث Realtime نفسه دون إعادة تحميل كل الرسائل
   function applyRealtimeMessage(payload) {
@@ -1476,11 +1496,32 @@
         if (sig(data.slice().reverse()) !== sig(tail)) { refreshMessages(); scheduleMarkRead(); }
       } catch (_) {}
     };
-    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 60000 : 30000);
+    pollTimer = setInterval(tick, window.ChatProNet && ChatProNet.slow() ? 25000 : 12000);
+    // مراقب قناة صامتة: إن ماتت القناة دون حدث خطأ (تعليق iOS) أعد الاشتراك
+    let lastWatch = 0;
+    const watch = setInterval(function () {
+      if (currentConvId !== convId) { clearInterval(watch); return; }
+      if (document.hidden) return;
+      const st = activeChannel && activeChannel.state;
+      if (st && st !== "joined" && Date.now() - lastWatch > 20000) {
+        lastWatch = Date.now(); subscribeRealtime(convId);
+      }
+    }, 10000);
+  }
+  let lastResumeAt = 0;
+  function resumeChat() {
+    if (!currentConvId || Date.now() - lastResumeAt < 5000) return;
+    lastResumeAt = Date.now();
+    refreshMessages(); loadMemberReads(currentConvId);
+    const st = activeChannel && activeChannel.state;
+    if (!activeChannel || (st && st !== "joined")) subscribeRealtime(currentConvId);
+    if (window.ChatProOffline) ChatProOffline.flush();
   }
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && currentConvId) { refreshMessages(); loadMemberReads(currentConvId); }
+    if (document.visibilityState === "visible") resumeChat();
   });
+  window.addEventListener("pageshow", resumeChat);
+  window.addEventListener("focus", resumeChat);
   window.addEventListener("online", function () {
     if (currentConvId) { refreshMessages(); subscribeRealtime(currentConvId); }
     if (window.ChatProOffline) ChatProOffline.flush();
@@ -1489,7 +1530,7 @@
   async function subscribeRealtime(convId) {
     unsubscribeChannel();
     try {
-      const sess = await ctxRef.sb.auth.getSession();
+      const sess = await withTimeout(ctxRef.sb.auth.getSession(), 3000).catch(function(){ return null; });
       const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : null;
       if (tok && ctxRef.sb.realtime && ctxRef.sb.realtime.setAuth) ctxRef.sb.realtime.setAuth(tok);
     } catch (_) {}
@@ -2109,10 +2150,13 @@
     },
     async render(container, ctx) {
       rootRef = container; ctxRef = ctx;
-      rootRef.innerHTML = `<div class="panel"><p>جاري تحميل المحادثات...</p></div>`;
       touchLastSeen();
+      const hadCache = readChatListCache();
+      if (hadCache) renderListView("all", "", false, false); // فوري من الجهاز
+      else rootRef.innerHTML = `<div class="panel"><p>جاري تحميل المحادثات...</p></div>`;
       await Promise.all([loadProfiles(), loadConversations()]);
-      renderListView("all", "", false, false);
+      writeChatListCache();
+      if (!currentConvId) renderListView("all", "", false, false);
       if (pendingConvId) { const pc = pendingConvId; pendingConvId = null; openConversation(pc); }
     }
   };
