@@ -46,7 +46,7 @@
   var _cacheMem = null, _queueMem = null, _cacheSaveTimer = null;
   function cacheAll() { if (!_cacheMem) _cacheMem = lsGet(CACHE_KEY, {}); return _cacheMem; }
   function queueAll() { if (!_queueMem) _queueMem = lsGet(QUEUE_KEY, []); return _queueMem; }
-  function queueSave(q) { _queueMem = q; queueSave(q); }
+  function queueSave(q) { _queueMem = q; lsSet(QUEUE_KEY, q); }
   function cacheSaveSoon() {
     // كتابة الكاش كله (حتى 3.5MB) كانت متزامنة مع كل قراءة فتجمّد الواجهة أثناء التتابع.
     // الآن تُجمَّع وتُكتب مرة واحدة في وقت خامل.
@@ -67,6 +67,11 @@
     return new Response(JSON.stringify(obj), { status: status || 200, headers: { "Content-Type": "application/json" } });
   }
 
+  function fetchTimeout(url, init, ms) {
+    var ctrl = null, timer = null, opts = Object.assign({}, init || {});
+    try { ctrl = new AbortController(); opts.signal = ctrl.signal; timer = setTimeout(function(){ try{ctrl.abort();}catch(_){} }, ms||12000); } catch(_){}
+    return nativeFetch(url, opts).then(function(r){ if(timer)clearTimeout(timer); return r; }, function(e){ if(timer)clearTimeout(timer); throw e; });
+  }
   function saveCache(key, text) {
     if (!text || text.length > MAX_ENTRY) return;
     var all = cacheAll();
@@ -201,33 +206,7 @@
       if (idx < 0) { flushing = false; updateBanner(); scheduleFlush(); return Promise.resolve(sent); }
       var item = cur[idx];
       var _t0 = Date.now();
-      var preCheck = Promise.resolve(false);
-      if (isMsgInsert(item)) {
-        try {
-          var row0 = JSON.parse(item.body || "null"); row0 = Array.isArray(row0) ? row0[0] : row0;
-          if (row0 && row0.id && row0.conversation_id) {
-            var base = item.url.replace(/\/rest\/v1\/messages.*$/, "/rest/v1/messages");
-            var hdrs = freshAuth(Object.assign({}, item.headers));
-            preCheck = nativeFetch(base + "?select=id,created_at&conversation_id=eq." + row0.conversation_id + "&order=created_at.desc&limit=1", { headers: hdrs })
-              .then(function (r) { return r.ok ? r.json() : null; })
-              .then(function (latest) {
-                if (!latest || !latest.length) return false;
-                if (latest[0].id === row0.id) return true; // وصلت فعلاً
-                var mine = row0.created_at ? new Date(row0.created_at).getTime() : item.t;
-                return new Date(latest[0].created_at).getTime() > mine + 5 * 60 * 1000; // توجد رسائل أحدث: هذه حُذفت/تجاوزها الزمن
-              }).catch(function () { return false; });
-          }
-        } catch (_) {}
-      }
-      return preCheck.then(function (stale) {
-        if (stale) {
-          var rest0 = queueAll();
-          var at0 = rest0.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
-          if (at0 >= 0) rest0.splice(at0, 1);
-          queueSave(rest0); updateBanner();
-          return next();
-        }
-        return nativeFetch(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body })
+        return fetchTimeout(item.url, { method: item.method, headers: freshAuth(Object.assign({}, item.headers)), body: item.body }, 12000)
         .then(function (res) {
           var rest = queueAll();
           var at = rest.findIndex(function (x) { return x.t === item.t && x.url === item.url && x.body === item.body; });
@@ -248,9 +227,8 @@
           noteSlow(9999); updateBanner();
           return next();
         });
-      });
     }
-    return next();
+    return next().catch(function(){ flushing=false; updateBanner(); scheduleFlush(); return sent; });
   }
   window.ChatProOffline = { flush: flushQueue, pending: pendingMsgCount, dropMessages: dropQueuedMessages };
 
@@ -301,7 +279,7 @@
 
     // الجلسة بغير نت: ابقَ مسجلاً من الجلسة المحفوظة
     if (url.pathname.indexOf("/auth/v1/") === 0) {
-      if (navigator.onLine) return nativeFetch(input, init);
+      if (navigator.onLine) return fetchTimeout(url.href, init, 15000);
       var s = storedSession();
       if (s && /\/auth\/v1\/token/.test(url.pathname)) {
         return Promise.resolve(jsonResponse({
@@ -344,7 +322,7 @@
         }
       }
       var _rt0 = Date.now();
-      var _netReq = nativeFetch(input, init);
+      var _netReq = fetchTimeout(url.href, init, chatCritical ? 9000 : 15000);
       if (chatCritical) {
         _netReq = Promise.race([_netReq, new Promise(function (_, rej) {
           setTimeout(function () { rej(new Error("chat_timeout")); }, 9000);
@@ -405,7 +383,7 @@
       } catch (_) {}
     }
     var _wt0 = Date.now();
-    var req = nativeFetch(input, sendInit).then(function (res) {
+    var req = fetchTimeout(url.href, sendInit, 22000).then(function (res) {
       noteSlow(Date.now() - _wt0); return res;
     });
     if (!queueable) return req;

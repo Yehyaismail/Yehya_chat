@@ -259,11 +259,14 @@
   // ==========================================================================
   // 6) البروفايل والصلاحيات وفحص الحظر
   // ==========================================================================
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (_, reject) { setTimeout(function(){ reject(new Error("timeout")); }, ms); })]);
+  }
   async function loadProfile() {
     if (!state.user) return false;
     try {
       const permPromise = sb.rpc("get_my_permissions").then(function (r) { return r; }, function () { return null; });
-      let res = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
+      let res = await withTimeout(sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle(), 8000);
       if (res.error && !navigator.onLine) throw res.error;
       let data = res.data;
 
@@ -290,7 +293,7 @@
       try { localStorage.setItem("chatpro_profile_cache", JSON.stringify(data)); } catch (_) {}
 
       try {
-        const permRes = await permPromise;
+        const permRes = await withTimeout(permPromise, 5000).catch(function(){ return null; });
         state.permissions = permRes && Array.isArray(permRes.data) ? permRes.data : [];
       } catch (_) {
         state.permissions = [];
@@ -301,7 +304,7 @@
       state.permOverrides = { grant: [], revoke: [] };
       if (data.role !== "admin") {
         try {
-          const ov = await sb.from("app_settings").select("value").eq("key", "user_permissions").maybeSingle();
+          const ov = await withTimeout(sb.from("app_settings").select("value").eq("key", "user_permissions").maybeSingle(), 5000);
           const mine = ov && ov.data && ov.data.value && ov.data.value[state.user.id];
           if (mine) {
             state.permOverrides = { grant: mine.grant || [], revoke: mine.revoke || [] };
@@ -772,7 +775,7 @@
     return Promise.race([
       promise,
       new Promise(function (_, reject) {
-        setTimeout(function () { reject(new Error("network timeout")); }, 20000);
+        setTimeout(function () { reject(new Error("network timeout")); }, 15000);
       })
     ]);
   }
